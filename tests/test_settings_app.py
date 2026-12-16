@@ -220,7 +220,8 @@ def test_server_page(win):
 
 def test_language_switch_and_rtl(win, monkeypatch):
     win.lang.setCurrentIndex(win.lang.findData("fr"))
-    assert win.nav.item(0).text() == "Base de données" and win.data["language"] == "fr"
+    database = [k for k, _c in window.PAGES].index("nav.database")
+    assert win.nav.page_item(database).text() == "Base de données" and win.data["language"] == "fr"
     assert win.windowTitle() == "Paramètres de MCP for Primavera P6"
     assert win.layoutDirection() == Qt.LayoutDirection.LeftToRight
     monkeypatch.setattr(i18n, "RTL", {"fr"})  # stands for Arabic until its catalog exists
@@ -249,7 +250,7 @@ def test_clients_page_offers_registers_and_ignores(qtbot, env, golden, tmp_path)
     assert states["cursor"] == "not_registered" and states["vscode"] == "not_installed"
     assert w.banner.isVisibleTo(w) and "Cursor" in w.banner.text()
     w.banner_btn.click()
-    assert w.nav.currentRow() == window.CLIENTS_PAGE and page.selected() == "cursor"
+    assert w.nav.page_at(w.nav.currentRow()) == window.CLIENTS_PAGE and page.selected() == "cursor"
     assert page.register()
     qtbot.waitUntil(lambda: page.job is None, timeout=15000)
     cfg = json.loads((tmp_path / "User" / ".cursor" / "mcp.json").read_text(encoding="utf-8"))
@@ -977,8 +978,8 @@ def test_skill_cards_keyboard_menu_and_names(qtbot, win, monkeypatch):
     three_skills(win)
     assert win.save()  # Revert, at the end, goes back to these three
     page = win.page(SkillsPage)
-    win.nav.setCurrentRow(win.pages.index(page))
-    win.resize(1400, 900)
+    win.nav.set_page(win.pages.index(page))
+    win.resize(1500, 900)
     win.show()
     qtbot.waitExposed(win)
     win.activateWindow()
@@ -1057,8 +1058,8 @@ def test_list_rows_line_up_and_fit_the_window(qtbot, win):
     from p6mcp.settings_app.guidance_pages import SkillsPage
     three_skills(win)
     page = win.page(SkillsPage)
-    win.nav.setCurrentRow(win.pages.index(page))
-    win.resize(1400, 900)
+    win.nav.set_page(win.pages.index(page))
+    win.resize(1500, 900)
     win.show()
     qtbot.waitExposed(win)
     page.toggle.buttons[LIST].click()
@@ -1183,7 +1184,7 @@ def test_skill_cards_mirror_right_to_left(qtbot, win, monkeypatch):
     three_skills(win)
     win.build(win.pages.index(win.page(SkillsPage)))
     page = win.page(SkillsPage)
-    win.resize(1400, 900)
+    win.resize(1500, 900)
     win.show()
     qtbot.waitExposed(win)
     win.activateWindow()

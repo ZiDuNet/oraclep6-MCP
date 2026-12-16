@@ -650,7 +650,8 @@ class CardView(QScrollArea):
             return 1
         gap = self.grid.horizontalSpacing()
         card = max([self.fontMetrics().averageCharWidth() * CARD_MIN_CHARS]  # or a wider card (long translations)
-                   + [it.minimumSizeHint().width() for it in self.items])
+                   + [it.layout().minimumSize().width() if it.layout() is not None else it.minimumSizeHint().width()
+                      for it in self.items])
         return max(1, (self.avail() + gap) // (card + gap))
 
     def _layout(self) -> None:

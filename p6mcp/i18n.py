@@ -23,6 +23,12 @@ _cat: dict[str, str] = {}
 _ref: dict[str, str] = {}
 
 
+def _workspace_strings(code: str) -> dict[str, str]:
+    """Workspace shell entries, loaded with the same English fallback as the legacy catalog."""
+    from p6mcp.settings_app import ui_strings
+    return dict(ui_strings.COMMON, **getattr(ui_strings, code.upper(), {}))
+
+
 def _load(code: str) -> dict[str, str]:
     path = os.path.join(LOCALE_DIR, f"{code}.json")
     try:
@@ -64,8 +70,8 @@ def resolve(lang: Optional[str]) -> str:
 def set_language(lang: Optional[str]) -> str:
     global _lang, _cat, _ref
     _lang = resolve(lang)
-    _ref = _load("en")
-    _cat = dict(_ref, **_load(_lang)) if _lang != "en" else _ref
+    _ref = dict(_load("en"), **_workspace_strings("en"))
+    _cat = dict(_ref, **_load(_lang), **_workspace_strings(_lang)) if _lang != "en" else _ref
     return _lang
 
 

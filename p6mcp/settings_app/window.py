@@ -6,14 +6,14 @@ import copy
 from typing import Optional
 
 from PySide6.QtCore import Qt, QUrl
-from PySide6.QtGui import QCloseEvent, QDesktopServices, QKeySequence, QPalette, QShortcut
-from PySide6.QtWidgets import (QComboBox, QHBoxLayout, QLabel, QListWidget, QMainWindow, QMessageBox, QPushButton,
-                               QScrollArea, QStackedWidget, QVBoxLayout, QWidget)
+from PySide6.QtGui import QCloseEvent, QDesktopServices, QKeySequence, QShortcut
+from PySide6.QtWidgets import (QComboBox, QFrame, QHBoxLayout, QLabel, QMainWindow, QMessageBox,
+                               QPushButton, QScrollArea, QStackedWidget, QVBoxLayout, QWidget)
 
 from p6mcp import __version__, config, core_skills, i18n, settings_logic, startup
 from p6mcp.i18n import tr
 from p6mcp.settings_app import a11y
-from p6mcp.settings_app.common import brand_pixmap, muted, pill
+from p6mcp.settings_app.common import pill
 from p6mcp.settings_app.about_pages import AboutPage, LogsPage
 from p6mcp.settings_app.clients_page import ClientsPage
 from p6mcp.settings_app.guidance_pages import InstructionsPage, SkillsPage
@@ -21,13 +21,55 @@ from p6mcp.settings_app.pages import DatabasePage, ServerPage, StartupPage, Tool
 from p6mcp.settings_app.remote_page import RemotePage
 from p6mcp.settings_app.shop_page import ShopPage
 from p6mcp.settings_app.tray import app_icon
+from p6mcp.settings_app.navigation import Navigation, PAGE_ROLE
+from p6mcp.settings_app import theme
+from p6mcp.settings_app.wizard import SetupWizard
+from p6mcp.settings_app.workspace import DashboardPage
 
-PAGES = (("nav.database", DatabasePage), ("nav.startup", StartupPage), ("nav.server", ServerPage),
+PAGES = (("nav.home", DashboardPage), ("nav.database", DatabasePage), ("nav.startup", StartupPage),
+         ("nav.server", ServerPage),
          ("nav.remote", RemotePage), ("nav.clients", ClientsPage), ("nav.tools", ToolsPage),
          ("nav.instructions", InstructionsPage),
          ("nav.skills", SkillsPage), ("nav.shop", ShopPage), ("nav.logs", LogsPage), ("nav.about", AboutPage))
 CLIENTS_PAGE = [cls for _k, cls in PAGES].index(ClientsPage)
-HEADER_HEIGHT = 48  # logical pixels of the logo header
+HEADER_HEIGHT = 68  # logical pixels of the product header
+
+NAVIGATION = (
+    ("nav.section.workspace", (
+        ("nav.home", "dashboard"),
+    )),
+    ("nav.section.connections", (
+        ("nav.database", "database"),
+        ("nav.server", "server"),
+        ("nav.remote", "remote"),
+    )),
+    ("nav.section.ai", (
+        ("nav.clients", "client"),
+        ("nav.skills", "skills"),
+        ("nav.shop", "shop"),
+        ("nav.instructions", "guide"),
+    )),
+    ("nav.section.system", (
+        ("nav.tools", "tools"),
+        ("nav.startup", "settings"),
+        ("nav.logs", "logs"),
+        ("nav.about", "help"),
+    )),
+)
+
+PAGE_TITLES = {
+    "nav.database": ("page.database.title", "page.database.intro"),
+    "nav.server": ("page.server.title", "page.server.intro"),
+    "nav.remote": ("page.remote.title", "page.remote.intro"),
+    "nav.clients": ("page.clients.title", "page.clients.intro"),
+    "nav.skills": ("page.skills.title", "page.skills.intro"),
+    "nav.shop": ("page.shop.title", "page.shop.intro"),
+    "nav.instructions": ("page.instructions.title", "page.instructions.intro"),
+    "nav.tools": ("page.tools.title", "page.tools.intro"),
+    "nav.startup": ("page.startup.title", "page.startup.intro"),
+    "nav.logs": ("page.logs.title", "page.logs.intro"),
+    "nav.about": ("page.about.title", "page.about.intro"),
+}
 
 V4_NOTICE_KEY = "notice_4_0"  # settings_ui.json: the 4.0 notice was shown
 V4_NOTES_URL = "https://github.com/nizarhamza/p6-mcp/releases/tag/v4.0.0"
@@ -69,15 +111,79 @@ class SettingsWindow(QMainWindow):
         self.setWindowIcon(app_icon())
         self.setLayoutDirection(Qt.LayoutDirection.RightToLeft if i18n.is_rtl() else Qt.LayoutDirection.LeftToRight)
         root = QWidget()
+        root.setObjectName("settingsRoot")
         lay = QVBoxLayout(root)
-        self.header = QLabel()
-        dark = self.palette().color(QPalette.ColorRole.Window).lightness() < 128
-        logo = brand_pixmap("p6mcp-lockup-on-dark" if dark else "p6mcp-lockup", HEADER_HEIGHT,
-                            self.devicePixelRatioF())
-        if logo is not None:
-            self.header.setPixmap(logo)
-        self.header.setVisible(logo is not None)
-        lay.addWidget(self.header, 0, Qt.AlignmentFlag.AlignLeft)
+        lay.setContentsMargins(0, 0, 0, 0)
+        lay.setSpacing(0)
+        top = QFrame()
+        top.setObjectName("topBar")
+        top.setFixedHeight(HEADER_HEIGHT)
+        top_lay = QHBoxLayout(top)
+        top_lay.setContentsMargins(24, 0, 24, 0)
+        top_lay.setSpacing(12)
+        self.header = QLabel(tr("app.brand"))
+        self.header.setObjectName("brandName")
+        brand_icon = QLabel()
+        brand_icon.setPixmap(app_icon().pixmap(32, 32))
+        top_lay.addWidget(brand_icon)
+        top_lay.addWidget(self.header)
+        top_lay.addStretch(1)
+        self.wizard_btn = QPushButton(tr("app.wizard"))
+        self.wizard_btn.setIcon(theme.icon("guide", theme.ACCENT_DARK))
+        self.wizard_btn.clicked.connect(self.open_wizard)
+        top_lay.addWidget(self.wizard_btn)
+        self.lang_label = QLabel(tr("app.language"))
+        top_lay.addWidget(self.lang_label)
+        self.lang = QComboBox()
+        self.lang_label.setBuddy(self.lang)
+        self.lang.addItem(tr("app.language.auto"), "auto")
+        for code in i18n.available():
+            self.lang.addItem(i18n.NAMES.get(code, code), code)
+        self.lang.setMinimumContentsLength(12)
+        idx = self.lang.findData(self.data.get("language", "auto"))
+        self.lang.setCurrentIndex(max(idx, 0))
+        self.lang.currentIndexChanged.connect(self._language)
+        top_lay.addWidget(self.lang)
+        if not a11y.high_contrast():
+            self.lang.setStyleSheet("QComboBox { background: white; color: #172638; }"
+                                    "QComboBox QAbstractItemView { background: white; color: #172638; }")
+        lay.addWidget(top)
+
+        body = QHBoxLayout()
+        body.setContentsMargins(0, 0, 0, 0)
+        body.setSpacing(0)
+        side = QFrame()
+        side.setObjectName("sideBar")
+        side_lay = QVBoxLayout(side)
+        side_lay.setContentsMargins(0, 14, 0, 12)
+        side_lay.setSpacing(10)
+        self.nav = Navigation()
+        a11y.name(self.nav, tr("app.nav"))
+        side_lay.addWidget(self.nav, 1)
+        nav_footer = QLabel(tr("app.local", version=__version__))
+        nav_footer.setObjectName("navFooter")
+        nav_footer.setAlignment(Qt.AlignmentFlag.AlignCenter)
+        side_lay.addWidget(nav_footer)
+        body.addWidget(side)
+
+        content = QVBoxLayout()
+        content.setContentsMargins(16, 24, 16, 18)
+        content.setSpacing(16)
+        title_row = QHBoxLayout()
+        title_col = QVBoxLayout()
+        title_col.setSpacing(5)
+        self.page_title = QLabel()
+        self.page_title.setObjectName("pageTitle")
+        self.page_description = QLabel()
+        self.page_description.setObjectName("pageDescription")
+        self.page_description.setWordWrap(True)
+        title_col.addWidget(self.page_title)
+        title_col.addWidget(self.page_description)
+        title_row.addLayout(title_col, 1)
+        self.status = a11y.live(QLabel())
+        self.status.setWordWrap(True)
+        title_row.addWidget(self.status, 0, Qt.AlignmentFlag.AlignTop)
+        content.addLayout(title_row)
         self.banner = QLabel()  # read by _banner() when it appears or changes
         self.banner.setWordWrap(True)
         self.banner.setVisible(False)
@@ -85,73 +191,132 @@ class SettingsWindow(QMainWindow):
         self.banner_btn.clicked.connect(lambda: self._banner_action and self._banner_action())
         self._banner_action = None
         brow = QHBoxLayout()
+        brow.setContentsMargins(0, 0, 0, 0)
         brow.addWidget(self.banner, 1)
         brow.addWidget(self.banner_btn)
-        lay.addLayout(brow)
+        content.addLayout(brow)
 
-        body = QHBoxLayout()
-        self.nav = QListWidget()
-        a11y.name(self.nav, tr("app.nav"))
-        self.nav.setItemDelegate(a11y.MnemonicDelegate(self.nav))
         self.stack = QStackedWidget()
         self.pages = []
-        for key, cls in PAGES:
-            self.nav.addItem(tr(key))
+        for _key, cls in PAGES:
             page_w = cls(self)
             self.pages.append(page_w)
             scroll = QScrollArea()
             scroll.setWidgetResizable(True)
             scroll.setFrameShape(QScrollArea.Shape.NoFrame)
+            scroll.viewport().setAutoFillBackground(False)
             scroll.setWidget(page_w)
             self.stack.addWidget(scroll)
-        fm = self.nav.fontMetrics()
-        self.nav.setFixedWidth(max(fm.horizontalAdvance(tr(k)) for k, _ in PAGES) + fm.height() * 3)
-        self.nav.currentRowChanged.connect(self.stack.setCurrentIndex)
-        body.addWidget(self.nav)
-        body.addWidget(self.stack, 1)
+        self._populate_nav()
+        self.nav.currentRowChanged.connect(self._page_selected)
+        self.stack.currentChanged.connect(self._sync_page)
+        content.addWidget(self.stack, 1)
+        body.addLayout(content, 1)
         lay.addLayout(body, 1)
 
         bottom = QHBoxLayout()
-        self.lang_label = QLabel(tr("app.language"))
-        bottom.addWidget(self.lang_label)
-        self.lang = QComboBox()
-        self.lang_label.setBuddy(self.lang)
-        self.lang.addItem(tr("app.language.auto"), "auto")
-        for code in i18n.available():
-            self.lang.addItem(i18n.NAMES.get(code, code), code)
-        idx = self.lang.findData(self.data.get("language", "auto"))
-        self.lang.setCurrentIndex(max(idx, 0))
-        self.lang.currentIndexChanged.connect(self._language)
-        bottom.addWidget(self.lang)
+        bottom.setContentsMargins(26, 9, 26, 12)
+        bottom.setSpacing(10)
+        self.save_note = QLabel(tr("app.save.hint"))
+        self.save_note.setObjectName("brandCaption")
+        bottom.addWidget(self.save_note)
         bottom.addStretch(1)
-        self.status = a11y.live(QLabel())
-        bottom.addWidget(self.status)
         self.revert_btn = QPushButton(tr("app.revert"))
         self.revert_btn.clicked.connect(self.revert)
         self.save_btn = QPushButton(tr("app.save"))
         self.save_btn.setDefault(True)
+        self.save_btn.setProperty("primary", True)
         self.save_btn.clicked.connect(self.save)
         bottom.addWidget(self.revert_btn)
         bottom.addWidget(self.save_btn)
         lay.addLayout(bottom)
-        lay.addWidget(muted(QLabel(tr("app.footer", version=__version__))))
 
         self.setCentralWidget(root)
+        theme.apply(root)
+        if not a11y.high_contrast():
+            self.setStyleSheet(self.styleSheet() + """
+                #homeTitle { font-size: 25px; font-weight: 650; color: #143a51; }
+                #homeEyebrow { font-size: 11px; font-weight: 650; color: #087f8c; }
+                #cardTitle { font-size: 14px; font-weight: 650; }
+                #mainNavigation { border: 0; background: transparent; outline: 0; }
+                QPushButton[wizardStep="true"] { text-align: left; padding: 0 10px; }
+            """)
         self._access_keys()
         a11y.tie_forms(root)
-        self.nav.setCurrentRow(page)
+        QWidget.setTabOrder(self.wizard_btn, self.lang)
+        QWidget.setTabOrder(self.lang, self.banner_btn)
+        self.nav.set_page(page)
+        self._sync_page(page)
+        self._apply_button_styles()
         fm = self.fontMetrics()
-        # wide enough for the widest page without a horizontal scroll bar (sizes follow the font: large Windows
-        # text), within the screen
+        # The content area stays wide on normal desktops and contracts for scaling, small screens and translations.
         bar = self.style().pixelMetric(self.style().PixelMetric.PM_ScrollBarExtent, None, self)
-        widest = max(p.minimumSizeHint().width() for p in self.pages) + bar + self.nav.width() + fm.height() * 3
-        width = max(self.width(), fm.averageCharWidth() * 110, widest)
-        height = max(self.height(), fm.height() * 40)
+        widest = max(p.minimumSizeHint().width() for p in self.pages) + bar + self.nav.width() + fm.height() * 7
+        width = max(self.width(), fm.averageCharWidth() * 125, min(widest, 1480))
+        height = max(self.height(), fm.height() * 43)
         screen = self.screen().availableGeometry() if self.screen() is not None else None
         if screen is not None:
             width, height = min(width, screen.width()), min(height, screen.height())
+        side.setFixedWidth(224)
         self.resize(width, height)
         self.page_changed()
+
+    def _apply_button_styles(self) -> None:
+        """Mark each page's principal action without changing existing custom button styling."""
+        if a11y.high_contrast():
+            return
+        preferred = {
+            "nav.database": "test_btn",
+            "nav.clients": "reg_btn",
+            "nav.skills": "add_btn",
+            "nav.shop": "reload_btn",
+            "nav.server": "port_check",
+            "nav.remote": "setup_btn",
+            "nav.logs": "check_btn",
+        }
+        for index, page in enumerate(self.pages):
+            button = getattr(page, preferred.get(PAGES[index][0], ""), None)
+            if button is not None:
+                button.setProperty("primary", True)
+
+    def _populate_nav(self) -> None:
+        self.nav.clear()
+        for section, entries in NAVIGATION:
+            if section is None:
+                continue
+            self.nav.add_section(section)
+            for key, icon_name in entries:
+                self.nav.add_page(key, icon_name)
+                self.nav.item(self.nav.count() - 1).setData(
+                    PAGE_ROLE, [name for name, _cls in PAGES].index(key))
+
+    def _page_selected(self, row: int) -> None:
+        page = self.nav.page_at(row)
+        if page is not None:
+            self.stack.setCurrentIndex(page)
+
+    def _sync_page(self, row: int) -> None:
+        if row < 0 or row >= len(PAGES):
+            return
+        key = PAGES[row][0]
+        title_key, description_key = PAGE_TITLES.get(key, (key, "page.default.intro"))
+        self.page_title.setText(tr(title_key))
+        self.page_description.setText(tr(description_key))
+        if key == "nav.home":
+            self.page_title.setText(tr("nav.home"))
+            self.page_description.setText(tr("home.page.intro"))
+        if self.nav.page_at(self.nav.currentRow()) != row:
+            self.nav.set_page(row)
+        # The QStackedWidget keeps the page's own tab chain intact as its current widget changes.
+        self.page_changed()
+
+    def open_page(self, key: str) -> None:
+        self.stack.setCurrentIndex([name for name, _cls in PAGES].index(key))
+
+    def open_wizard(self) -> None:
+        dialog = SetupWizard(self)
+        dialog.go(getattr(self, "_wizard_step", 0))
+        dialog.open()
 
     # -- keyboard and screen readers
     def _access_keys(self) -> None:
@@ -169,7 +334,9 @@ class SettingsWindow(QMainWindow):
         a11y.give_keys([self.save_btn, self.revert_btn], taken)
         for row, (key, _cls) in enumerate(PAGES):
             text = a11y.with_key(tr(key), taken)
-            item = self.nav.item(row)
+            item = self.nav.page_item(row)
+            if item is None:
+                continue
             item.setData(a11y.MNEMONIC_ROLE, text)
             letter = a11y.mnemonic_of(text)
             if letter:
@@ -191,7 +358,7 @@ class SettingsWindow(QMainWindow):
 
     def go_to(self, row: int) -> None:
         """Show page row and put the keyboard on the page list (Alt + the page's letter)."""
-        self.nav.setCurrentRow(row)
+        self.nav.set_page(row)
         self.nav.setFocus(Qt.FocusReason.ShortcutFocusReason)
 
     def _save_key(self) -> None:
@@ -209,7 +376,7 @@ class SettingsWindow(QMainWindow):
 
     def _contrast_changed(self, *_args) -> None:
         a11y.apply_contrast_mode()
-        self.build(self.nav.currentRow())
+        self.build(self.nav.page_at(self.nav.currentRow()) or 0)
 
     # -- state
     def dirty(self) -> bool:
@@ -220,9 +387,15 @@ class SettingsWindow(QMainWindow):
         self.page_changed()
 
     def page_changed(self) -> None:
+        if not hasattr(self, "save_btn"):
+            return  # a background client scan can finish while the window is being constructed
         dirty = self.dirty()
         self.save_btn.setEnabled(dirty)
         self.revert_btn.setEnabled(dirty and self.saved is not None)
+        if hasattr(self, "save_note"):
+            self.save_note.setText(tr("app.save.hint.dirty" if dirty else "app.save.hint"))
+        if hasattr(self, "pages"):
+            self.page(DashboardPage).refresh()
         if dirty:
             pill(self.status, "warn", tr("app.unsaved"))
         else:
@@ -260,7 +433,7 @@ class SettingsWindow(QMainWindow):
         self._banner()
 
     def open_clients(self) -> None:
-        self.nav.setCurrentRow(CLIENTS_PAGE)
+        self.open_page("nav.clients")
 
     def _banner(self) -> None:
         self._set_banner_button(None)
@@ -404,7 +577,7 @@ class SettingsWindow(QMainWindow):
         code = self.lang.currentData()
         self.data = dict(self.data, language=code)
         i18n.set_language(code)
-        self.build(self.nav.currentRow())
+        self.build(self.nav.page_at(self.nav.currentRow()) or 0)
 
     def error(self, text: str) -> None:
         QMessageBox.warning(self, tr("app.title"), text)

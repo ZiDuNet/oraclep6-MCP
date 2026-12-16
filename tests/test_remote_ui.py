@@ -22,6 +22,14 @@ HOST = "nps.example.com"
 SERVER = HOST + ":8024"
 
 
+@pytest.fixture(autouse=True)
+def english_ui():
+    """These assertions target English; do not inherit another xdist test's process-wide language."""
+    i18n.set_language("en")
+    yield
+    i18n.set_language("en")
+
+
 @pytest.fixture
 def env(tmp_path, monkeypatch):
     monkeypatch.setenv("P6MCP_CONFIG", str(tmp_path / "config.json"))

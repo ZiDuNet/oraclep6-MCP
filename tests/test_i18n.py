@@ -12,7 +12,8 @@ ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 
 def catalog(code):
     with open(os.path.join(i18n.LOCALE_DIR, f"{code}.json"), encoding="utf-8") as fh:
-        return {k: v for k, v in json.load(fh).items() if not k.startswith("_")}
+        legacy = {k: v for k, v in json.load(fh).items() if not k.startswith("_")}
+    return dict(legacy, **i18n._workspace_strings(code))
 
 
 def used_keys() -> set:

@@ -1,0 +1,103 @@
+"""Sectioned, keyboard-accessible navigation for the settings workspace."""
+
+from __future__ import annotations
+
+from PySide6.QtCore import QSize, Qt
+from PySide6.QtGui import QColor, QFont, QPainter
+from PySide6.QtWidgets import QListWidget, QListWidgetItem, QStyle, QStyledItemDelegate, QStyleOptionViewItem
+
+from p6mcp.i18n import tr
+from p6mcp.settings_app import a11y
+from p6mcp.settings_app.theme import ACCENT_DARK, BORDER, INK, MUTED, icon
+
+SECTION_ROLE = int(Qt.ItemDataRole.UserRole) + 31
+ICON_ROLE = int(Qt.ItemDataRole.UserRole) + 32
+PAGE_ROLE = int(Qt.ItemDataRole.UserRole) + 33
+
+
+class NavigationDelegate(QStyledItemDelegate):
+    def paint(self, painter: QPainter, option: QStyleOptionViewItem, index) -> None:
+        painter.save()
+        rect = option.rect
+        if index.data(SECTION_ROLE):
+            painter.setPen(QColor(MUTED))
+            font = QFont(option.font)
+            font.setPointSizeF(max(8, font.pointSizeF() - 1))
+            font.setBold(True)
+            painter.setFont(font)
+            painter.drawText(rect.adjusted(20, 10, -10, 0), Qt.AlignmentFlag.AlignVCenter, index.data())
+            painter.restore()
+            return
+        selected = bool(option.state & QStyle.StateFlag.State_Selected)
+        hovered = bool(option.state & QStyle.StateFlag.State_MouseOver)
+        if selected or hovered:
+            painter.setPen(Qt.PenStyle.NoPen)
+            painter.setBrush(QColor("#dceff0" if selected else "#edf3f7"))
+            painter.drawRoundedRect(rect.adjusted(10, 3, -10, -3), 7, 7)
+        if selected:
+            painter.setBrush(QColor(ACCENT_DARK))
+            painter.drawRoundedRect(rect.left() + 10, rect.top() + 12, 4, rect.height() - 24, 2, 2)
+        icon_value = index.data(ICON_ROLE)
+        if icon_value is not None:
+            icon_value.paint(painter, rect.left() + 24, rect.top() + (rect.height() - 22) // 2, 22, 22)
+        painter.setPen(QColor(ACCENT_DARK if selected else INK))
+        font = QFont(option.font)
+        font.setBold(selected)
+        painter.setFont(font)
+        text_rect = rect.adjusted(58, 0, -14, 0)
+        if option.direction == Qt.LayoutDirection.RightToLeft:
+            text_rect = rect.adjusted(14, 0, -58, 0)
+        painter.drawText(text_rect, Qt.AlignmentFlag.AlignVCenter | Qt.AlignmentFlag.AlignLeading, index.data())
+        if not a11y.high_contrast():
+            painter.setPen(QColor(BORDER))
+        painter.restore()
+
+    def sizeHint(self, option, index) -> QSize:
+        height = option.fontMetrics.height()
+        return QSize(220, height + (18 if index.data(SECTION_ROLE) else 26))
+
+
+class Navigation(QListWidget):
+    """The list keeps page indexes aligned with SettingsWindow.pages; section rows cannot receive focus."""
+
+    def __init__(self):
+        super().__init__()
+        self.setObjectName("mainNavigation")
+        if a11y.high_contrast():
+            self.setItemDelegate(a11y.MnemonicDelegate(self))
+        else:
+            self.setItemDelegate(NavigationDelegate(self))
+        self.setSpacing(2)
+        self.setHorizontalScrollBarPolicy(Qt.ScrollBarPolicy.ScrollBarAlwaysOff)
+        self.setVerticalScrollMode(QListWidget.ScrollMode.ScrollPerPixel)
+        self.setMouseTracking(True)
+        self.setUniformItemSizes(False)
+
+    def add_section(self, key: str) -> None:
+        item = QListWidgetItem(tr(key))
+        item.setFlags(Qt.ItemFlag.NoItemFlags)
+        item.setData(SECTION_ROLE, True)
+        item.setSizeHint(self.fontMetrics().size(Qt.TextFlag.TextSingleLine, tr(key)))
+        self.addItem(item)
+
+    def add_page(self, key: str, icon_name: str) -> None:
+        item = QListWidgetItem(tr(key))
+        item.setData(ICON_ROLE, icon(icon_name))
+        item.setData(SECTION_ROLE, False)
+        item.setToolTip(tr(key))
+        self.addItem(item)
+
+    def set_page(self, page: int) -> None:
+        """Select a page by its index in PAGES, independently of section header rows."""
+        for row in range(self.count()):
+            if self.item(row).data(PAGE_ROLE) == page:
+                self.setCurrentRow(row)
+                return
+
+    def page_at(self, row: int):
+        item = self.item(row)
+        return item.data(PAGE_ROLE) if item is not None else None
+
+    def page_item(self, page: int):
+        return next((self.item(row) for row in range(self.count())
+                     if self.item(row).data(PAGE_ROLE) == page), None)

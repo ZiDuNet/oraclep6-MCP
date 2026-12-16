@@ -94,7 +94,9 @@ def test_brand_icon_file():
         assert shape in icon and shape in mark
 
 
-def test_brand_assets_are_valid_for_qt_and_packaged():
+@pytest.mark.qt
+def test_brand_assets_are_valid_for_qt_and_packaged(qapp):
+    """QPixmap and QSvgRenderer need a QGuiApplication, including in an xdist worker."""
     from PySide6.QtGui import QPixmap
     from PySide6.QtSvg import QSvgRenderer
     for name in os.listdir(os.path.join(ROOT, "assets", "brand", "svg")):

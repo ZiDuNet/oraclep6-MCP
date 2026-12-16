@@ -65,7 +65,7 @@ def each_page(w, sources=SOURCES):
         for row, (key, _cls) in enumerate(PAGES):
             if src != "database" and key != "nav.database":
                 continue
-            w.nav.setCurrentRow(row)
+            w.nav.set_page(row)
             QApplication.processEvents()
             yield src, key, w.pages[row]
 
@@ -121,21 +121,25 @@ def test_tab_order_follows_the_reading_order(shown):
     w = shown
     for src, key, page in each_page(w):
         assert a11y.tab_chain(page), (src, key)
-        assert a11y.tab_order_problems(page) == [], (src, key)
-    # the window: banner button, page list, the page, then the bottom bar
+        assert a11y.tab_order_problems(page) == [], (src, key, page.width(), page.isVisible(),
+                                                    getattr(page, "hero", None) and page.hero.isVisible())
+    # Reading order follows the shell: top bar, navigation, current page, then Save.
     chain = a11y.tab_chain(w.centralWidget())
-    first = a11y.tab_chain(w.pages[w.nav.currentRow()])[0]
-    assert chain.index(w.nav) < chain.index(first) < chain.index(w.lang) < chain.index(w.save_btn)
+    first = a11y.tab_chain(w.pages[w.nav.page_at(w.nav.currentRow())])[0]
+    assert chain.index(w.wizard_btn) < chain.index(w.lang) < chain.index(w.nav)
+    assert chain.index(w.nav) < chain.index(first) < chain.index(w.save_btn)
 
 
 @pytest.mark.parametrize("shown", ["en", "fr"], indirect=True)
 def test_access_keys_are_unique_on_every_page(shown):
     w = shown
-    nav = [w.nav.item(r).data(a11y.MNEMONIC_ROLE) for r in range(w.nav.count())]
+    nav = [w.nav.item(r).data(a11y.MNEMONIC_ROLE) for r in range(w.nav.count())
+           if w.nav.page_at(r) is not None]
     letters = [a11y.mnemonic_of(t) for t in nav]
     assert all(letters) and len(set(letters)) == len(letters)
-    assert [a11y.strip_amp(t) for t in nav] == [w.nav.item(r).text() for r in range(w.nav.count())]
-    assert w.nav.item(0).data(Qt.ItemDataRole.AccessibleDescriptionRole) == a11y.shortcut_text(letters[0])
+    assert [a11y.strip_amp(t) for t in nav] == [w.nav.item(r).text() for r in range(w.nav.count())
+                                                if w.nav.page_at(r) is not None]
+    assert w.nav.page_item(0).data(Qt.ItemDataRole.AccessibleDescriptionRole) == a11y.shortcut_text(letters[0])
     for b in (w.save_btn, w.revert_btn, w.lang_label):
         assert a11y.mnemonic_of(b.text()), b.text()
     assert w.lang_label.buddy() is w.lang
@@ -150,10 +154,10 @@ def test_access_keys_are_unique_on_every_page(shown):
 def test_access_key_shortcuts_and_ctrl_s(qtbot, env):  # noqa: F811  (env: the fixture of test_settings_app)
     w = make(qtbot, {"language": "en"})
     tools_row = [k for k, _c in PAGES].index("nav.tools")
-    letter = a11y.mnemonic_of(w.nav.item(tools_row).data(a11y.MNEMONIC_ROLE))
+    letter = a11y.mnemonic_of(w.nav.page_item(tools_row).data(a11y.MNEMONIC_ROLE))
     sc = next(s for s in w.nav_shortcuts if s.key() == QKeySequence(f"Alt+{letter.upper()}"))
     sc.activated.emit()
-    assert w.nav.currentRow() == tools_row
+    assert w.nav.page_at(w.nav.currentRow()) == tools_row
     # a button keeps its letter when its text changes (Show / Hide, Register / Repair)
     server = w.pages[[k for k, _c in PAGES].index("nav.server")]
     before = a11y.mnemonic_of(server.show_btn.text())
@@ -170,7 +174,8 @@ def test_access_key_shortcuts_and_ctrl_s(qtbot, env):  # noqa: F811  (env: the f
     # the language switch rebuilds the window and its shortcuts, never piling them up
     n = len(w.nav_shortcuts)
     w.lang.setCurrentIndex(w.lang.findData("fr"))
-    assert len(w.nav_shortcuts) == n and w.nav.item(0).text() == "Base de données"
+    database = [k for k, _c in PAGES].index("nav.database")
+    assert len(w.nav_shortcuts) == n and w.nav.page_item(database).text() == "Base de données"
     i18n.set_language("en")
 
 
@@ -195,6 +200,7 @@ def test_focus_ring_follows_the_focus(qtbot, env):  # noqa: F811  (env: the fixt
 
 def test_status_changes_are_announced(qtbot, env):  # noqa: F811  (env: the fixture of test_settings_app)
     w = make(qtbot, {"language": "en"})
+    w.open_page("nav.database")
     w.show()
     qtbot.waitExposed(w)
     a11y.ANNOUNCED.clear()
