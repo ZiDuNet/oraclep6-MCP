@@ -53,6 +53,12 @@ def test_french_is_accented():
     assert fr["nav.database"] == "Base de données" and fr["db.state.failed"].startswith("Échec")
 
 
+def test_chinese_skill_actions_use_skill_not_technique():
+    zh = catalog("zh")
+    assert zh["cl.skill.install"] == "安装技能"
+    assert "技巧" not in " ".join(value for key, value in zh.items() if key.startswith("cl.skill."))
+
+
 def test_fallback_rtl_and_resolution(monkeypatch):
     assert i18n.set_language("fr") == "fr" and i18n.tr("nav.tools") == "Outils et sécurité"
     assert i18n.tr("db.projects", n=2, eps=1, bl=0).startswith("projets")
