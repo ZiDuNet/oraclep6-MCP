@@ -445,11 +445,10 @@ can turn off under **Tools and safety** (the core set then comes from the copy s
 **The data returned by the tools goes to the AI model your MCP client uses**, which may be a cloud service. For
 confidential schedules, use a local model (for example in LM Studio).
 
-**Remote access** (off by default) adds one path: the tool results of claude.ai and ChatGPT pass through your own
-Cloudflare account (the relay and the tunnel; TLS ends at Cloudflare's edge) on their way to the AI vendor. The
-database is never uploaded; with **Allow file downloads and uploads** on, an export you download and an XER you
-send from your browser pass through the same relay and tunnel (never through the AI vendor). During the setup the app calls the Cloudflare API with your token;
-when a client connects it reads that client's public metadata document (claude.ai, chatgpt.com); with the IP
+**Remote access** (off by default) adds one path: tool results pass through your NPS server and HTTPS
+reverse proxy on their way to the AI vendor. The database is never uploaded; with **Allow file downloads and
+uploads** on, an export you download and an XER you send from your browser pass through the same tunnel. When a
+client connects the app reads that client's public metadata document (claude.ai, chatgpt.com); with the IP
 allowlist on it reads OpenAI's published address list once a day.
 
 ## P6 skills
@@ -525,29 +524,27 @@ hosted by the notification area app, for clients that need HTTP or to share one 
 
 ## Remote access (claude.ai and ChatGPT in the browser)
 
-**Since 3.2.** Remote access lets claude.ai and ChatGPT, in the browser or on a phone, use MCP for Primavera P6
-on your PC. Off by default; turn it on under **Remote access** in the Settings window.
+Remote access uses the **ZiDuNet/nps** client bundled with the full Windows app. NPC opens an outbound tunnel
+from this PC to your NPS server and forwards the NPS TCP tunnel to the remote MCP service on `127.0.0.1:39218`.
+No inbound port is opened on this PC. Each connection still requires OAuth approval on this PC.
 
-How it works: the AI app calls an HTTPS address in **your own Cloudflare account** (free plan, no domain needed:
-`https://p6mcp-<your PC>.<your account>.workers.dev/mcp`). A small relay there passes the requests through a
-tunnel that this PC opens to Cloudflare (no inbound port, nothing to configure on your network) to a remote
-access server on this PC, which listens on `127.0.0.1` only. No server of this project is involved.
+1. Enter the **NPS server address**, including its Bridge port, for example `nps.example.com:8024`, and the
+   **NPC vkey**. The app creates `%LOCALAPPDATA%\P6MCP\logs\npc.conf` containing the Bridge address and vkey.
+   The vkey is also stored in Windows Credential Manager and is masked in the UI.
+2. On the server, configure an HTTPS reverse proxy to the NPS tunnel port for that vkey. The NPS tunnel's target
+   is the local remote MCP service, `127.0.0.1:39218` by default. Preserve the public `Host` header and overwrite
+   `X-Forwarded-For` and `X-Real-IP` with the client address. The proxy may use any domain, IP or port. Enter its
+   origin under **Public MCP address (optional)** when it differs from `https://<NPS-host>`.
+3. Click **Save connection**, tick **Turn on remote access**, and save. The notification area app supervises both
+   the remote MCP server and NPC. Copy the displayed `https://<host>/mcp` address into the MCP client.
+4. In claude.ai use Customize, Connectors, Add custom connector. In ChatGPT use Settings, Apps and Connectors,
+   Advanced settings, Developer mode, then Add custom MCP server with OAuth authentication. Approve the code on
+   this PC as described by the connection page.
 
-1. Create a free Cloudflare account, then click **Create the API token** in the Settings window: Cloudflare opens
-   with the four permissions ticked (Account Settings Read, Cloudflare Tunnel Edit, Workers Scripts Edit,
-   Connectivity Directory Admin). Paste the token and click **Set up**. The token is used once and never saved:
-   delete it in Cloudflare afterwards. A domain of your own on Cloudflare works too.
-2. Tick **Turn on remote access** and save. The notification area app runs the remote access server and the tunnel.
-3. Copy the **connector address** and add it:
-   - **claude.ai**: Customize, Connectors, Add custom connector (works in Claude on the phone and in Claude
-     Desktop too, since the connector belongs to your account);
-   - **ChatGPT**: Settings, Apps and Connectors, Advanced settings, Developer mode, then Add custom MCP server,
-     authentication OAuth (tested with the Free plan, edits included, on 2026-11-26).
-4. The browser page shows a 6-character code and a **Connect with this PC** button. Click it: the **Approve a
-   connection** window opens on the PC with the code filled in; tick **Allow edits** if you want this connection
-   to edit, and approve. The button is only offered in the browser that started the connection, and the PC
-   accepts it only from your own connector address, so a request started by someone else cannot be approved by a
-   click. The other way: open **Approve a connection** from the tray notification or menu and type the code.
+The app does not change your NPS server or reverse proxy. NPS tunnel ports, TLS and server-side Basic
+authentication stay under your server configuration. MCP clients supply Basic credentials as required by the
+proxy. **Clear connection** stops local access and removes the local address and saved vkey, leaving server-side
+configuration available for inspection.
 
 What a remote client gets:
 
@@ -555,8 +552,7 @@ What a remote client gets:
   (Tools and safety) and a connection approved with edits, and every edit still takes the dry run and your
   confirmation in the chat, with a backup first and an edit log entry naming the app;
 - file exports (XER, Excel, Word or HTML dashboard, look-ahead, Word reports) and XER import only with **Allow file
-  downloads and uploads**
-  on (off by default; see below);
+  downloads and uploads** on (off by default; see below);
 - never: deleting, restoring a backup, the skill shop; `p6_sql_select` reads P6's password columns as empty;
 - local paths shown as file names; results up to 100,000 characters (long lists continue on the next page).
 
@@ -568,20 +564,6 @@ then restart remote access). A remote client cannot name a folder of your PC, so
   app shows a **download link**. It opens a page with a **Download** button in your browser; the link works once
   and for 15 minutes, then the file is deleted. Export again for a new link.
 - **XER import**: ask the AI app to read or import an XER. It gives you an **upload link**: the page takes one
-  `.xer` file (up to 50 MB) from your computer or phone, checks that it is an XER and keeps it on the PC for an
-  hour. The AI app then inspects it and imports it with the usual dry run and your confirmation (import also needs
-  **Allow edits from remote clients** and a connection approved with edits).
-- Links carry only a random token, work once, expire after 15 minutes, and stop working when you end the
-  connection; only the connection that asked for an upload can read it. The relay needs no update for this
-  (no Repair).
-
-Connections are OAuth: an access token for an hour, renewed for 30 days of use; **Connected apps** lists them,
-with **End connection**. Every request, sign-in and tool call is written to an audit log
-(`%LOCALAPPDATA%\P6MCP\remote\audit_*.jsonl`, 90 days; no values, tokens or query strings). Optional: accept only
-Anthropic's and OpenAI's published addresses. The tray menu has **Stop remote access now**.
-
-The PC must be on, with you signed in to Windows and the notification area app running (it keeps the PC awake
-while remote access is on). When it is off, the AI app says that the PC is not reachable.
 
 ## Excel dashboard
 

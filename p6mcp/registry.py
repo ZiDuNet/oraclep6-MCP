@@ -26,6 +26,7 @@ from p6mcp import __version__ as _pkg_version
 from p6mcp import config as _config
 from p6mcp import confirm as _confirm
 from p6mcp import deprecations as _dep
+from p6mcp import i18n as _i18n
 from p6mcp import instructions as _instructions
 from p6mcp import messages as _messages
 from p6mcp import policy as _policy
@@ -160,7 +161,7 @@ assert set(get_args(RelType)) == set(REL_TYPES)
 assert set(ACT_HOURS) <= set(ACT_FIELDS)
 
 # built-in lines the user kept plus their own ones (Settings, Instructions page), fixed at startup
-INSTRUCTIONS = _instructions.build(_state.STARTUP.raw)
+INSTRUCTIONS = _instructions.build(_state.STARTUP.raw, _i18n.resolve(_state.STARTUP.raw.get("language")))
 
 SERVER_VERSION = _pkg_version  # reported to clients as serverInfo.version where the SDK supports it
 _version_kw = {"version": SERVER_VERSION}  # serverInfo.version

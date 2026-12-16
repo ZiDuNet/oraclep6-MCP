@@ -27,6 +27,7 @@ config.json
 
 # Local database verification, generated plans and one-off development scripts
 verification/
+references/
 .p6-*.py
 .tool-messages-zh-*-generator.py
 .tool-messages-zh-generator.py

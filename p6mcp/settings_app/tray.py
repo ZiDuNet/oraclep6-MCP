@@ -292,8 +292,8 @@ class TrayApp(QObject):
 
     @staticmethod
     def _public_origin():
-        host = config.load().remote_public_host
-        return f"https://{host}" if host else None
+        st = config.load()
+        return st.remote_public_url or (f"https://{st.remote_public_host}" if st.remote_public_host else None)
 
     def _paired(self, req: dict, code: str) -> None:
         """The browser page on this PC sent the code of a waiting request: fill it in its approval window."""

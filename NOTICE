@@ -9,8 +9,10 @@ binaries, schema documentation or sample data is distributed with this product.
 
 The Windows builds include third-party open source components (Python, Qt for Python, the MCP
 Python SDK and their dependencies), each under its own license. The installer also includes
-cloudflared, Cloudflare's tunnel connector, unchanged (Apache License 2.0,
-https://github.com/cloudflare/cloudflared), used by the remote access feature.
+npc, the NPS tunnel client from ZiDuNet/nps, unchanged (GNU General Public License 3.0,
+https://github.com/ZiDuNet/nps), used by the remote access feature. Its license is included as
+_internal/npc/NPC-LICENSE.txt. Its corresponding source code and build instructions are available
+from that repository and release tag v1.1.61.
 
 The landing site (site/) includes third-party files under their own licenses: the IBM Plex Sans
 and JetBrains Mono fonts (SIL Open Font License 1.1, see site/assets/fonts). Its images are captures

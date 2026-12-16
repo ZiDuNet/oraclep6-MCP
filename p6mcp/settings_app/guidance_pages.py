@@ -24,7 +24,7 @@ from PySide6.QtWidgets import (QAbstractItemView, QCheckBox, QComboBox, QDialog,
                                QSizePolicy, QSpacerItem, QTableWidget, QTableWidgetItem, QVBoxLayout,
                                QWidget)
 
-from p6mcp import core_skills, instructions, settings_logic, shop, skills
+from p6mcp import core_skills, i18n, instructions, settings_logic, shop, skills
 from p6mcp.i18n import tr
 from p6mcp.settings_app import a11y
 from p6mcp.settings_app.cards import (GRID, LIST, Badge, Card, CardView, Elided, Flow, ViewToggle, bold,
@@ -104,7 +104,8 @@ class InstructionsPage(QWidget):
         self._loading = True
         self.builtin.clear()
         for ln in instructions.BUILTIN:
-            it = QListWidgetItem(ln.text + (" " + tr("ins.locked") if ln.locked else ""))
+            text = instructions.line_text(ln, d, i18n.language())
+            it = QListWidgetItem(text + (" " + tr("ins.locked") if ln.locked else ""))
             it.setData(Qt.ItemDataRole.UserRole, ln.id)
             if ln.locked:
                 it.setFlags(Qt.ItemFlag.ItemIsEnabled)
@@ -123,7 +124,7 @@ class InstructionsPage(QWidget):
         if self.custom.count():
             self.custom.setCurrentRow(min(max(row, 0), self.custom.count() - 1))
         self._loading = False
-        self.preview.setPlainText(instructions.build(d))
+        self.preview.setPlainText(instructions.build(d, i18n.language()))
         self._buttons()
 
     def _buttons(self) -> None:

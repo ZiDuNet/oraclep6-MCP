@@ -59,6 +59,50 @@ def test_chinese_skill_actions_use_skill_not_technique():
     assert "技巧" not in " ".join(value for key, value in zh.items() if key.startswith("cl.skill."))
 
 
+def test_chinese_instructions_keep_tool_names_and_cover_sources():
+    from p6mcp import instructions
+
+    text = instructions.build({"language": "zh"}, "zh")
+    assert "单机版 SQLite" in text and "p6_project_summary" in text
+    assert "dry_run=true" in text and "confirmation_token" in text
+    assert "按 F9 排程" in text
+    eppm = instructions.build({"data_source": "eppm", "language": "zh"}, "zh")
+    assert "EPPM" in eppm and "p6_eppm_push" in eppm and "p6_eppm_schedule" in eppm
+    assert "SQL Server 或 Oracle" in instructions.build({"data_source": "pmdb"}, "zh")
+
+
+def test_chinese_remote_page_describes_the_nps_reverse_proxy():
+    zh = catalog("zh")
+    assert zh["remote.setup"] == "NPS / NPC 连接设置"
+    assert zh["remote.nps.server"] == "NPS 服务器地址"
+    assert "39218" in zh["remote.nps.proxy"].format(port=39218)
+    assert "主机名一致" not in zh["remote.nps.proxy"]
+    assert "Basic" in zh["remote.nps.public_note"]
+    assert "反向代理" in zh["remote.nps.proxy"] and "npc.conf" in zh["remote.nps.note"]
+    for lang in ("en", "fr", "zh"):
+        text = "\n".join(catalog(lang).values())
+        assert "Cloudflare" not in text
+
+
+def test_chinese_ui_uses_consistent_product_and_p6_terms():
+    zh = catalog("zh")
+    assert zh["nav.clients"] == "MCP 客户端"
+    assert zh["cl.col.client"] == "客户端"
+    assert zh["tools.profile"] == "工具配置"
+    assert zh["srv.transport"] == "传输方式"
+    assert zh["srv.port"] == "端口"
+    assert zh["xer.counts"] == "作业：{tasks}，逻辑关系：{links}"
+    for key, text in zh.items():
+        if key.startswith("_"):
+            continue
+        assert "MCP 客户" not in text or "MCP 客户端" in text, key
+    text = "\n".join(zh.values())
+    for bad in ("刀具轮廓", "工具轮廓", "运输", "港口", "（跑步）", "请勿再次报价",
+                "再次优惠", "读店里", "技能店", "VS 代码", "Primavera 的 MCP", "MCP 适用于",
+                "MCP 前往", "甲骨文", "微软 SQL 服务器", "页数", "秘密存储", "API 代币"):
+        assert bad not in text, bad
+
+
 def test_fallback_rtl_and_resolution(monkeypatch):
     assert i18n.set_language("fr") == "fr" and i18n.tr("nav.tools") == "Outils et sécurité"
     assert i18n.tr("db.projects", n=2, eps=1, bl=0).startswith("projets")

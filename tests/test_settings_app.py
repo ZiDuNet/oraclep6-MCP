@@ -430,6 +430,7 @@ def test_tray_app(qtbot, env):
     from p6mcp.settings_app import tray as tray_mod
     from PySide6.QtWidgets import QApplication
     config.save({"language": "en", "transport": "http"})
+    i18n.set_language("en")
     sup = FakeSupervisor(supervisor.State(supervisor.STARTING, 40200, 1))
     app = tray_mod.TrayApp(QApplication.instance(), sup)
     try:

@@ -21,7 +21,7 @@ from typing import Any, Optional
 from p6mcp import config
 
 KEEP_DAYS = 90
-# the caller's IP of the running request, as the relay (or Cloudflare's edge) reports it; set by RemoteGuard
+# the caller's IP of the running request, as the trusted reverse proxy reports it; set by RemoteGuard
 CLIENT_IP: contextvars.ContextVar[Optional[str]] = contextvars.ContextVar("p6_remote_client_ip", default=None)
 _lock = threading.Lock()
 _pruned: Optional[date] = None

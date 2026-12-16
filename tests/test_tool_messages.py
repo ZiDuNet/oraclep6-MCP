@@ -131,6 +131,35 @@ def test_catalogs_are_complete_with_the_same_placeholders():
     assert [problem for problem in TM.problems("zh", found) if not problem.startswith("house style zh:")] == []
 
 
+def test_chinese_catalog_preserves_program_identifiers_and_examples():
+    zh = TM.load("zh")
+    for en, text in zh.items():
+        # These are values read by code, not prose to translate.
+        identifiers = re.findall(r"\b[A-Za-z][A-Za-z0-9]*(?:_[A-Za-z0-9]+)+\b", en)
+        identifiers += re.findall(r"\b[A-Za-z][A-Za-z0-9_]*(?==)", en)
+        for identifier in identifiers:
+            assert identifier in text, (identifier, en, text)
+        for example in re.findall(r"(?<=\=)\.\.\.|(?<=\[)\.\.\.(?=\])|(?<=: )\.\.\.(?=[,}])", en):
+            assert example in text, (en, text)
+        if "MCP for Primavera P6" in en:
+            assert "MCP for Primavera P6" in text, en
+
+
+def test_chinese_catalog_uses_consistent_product_and_p6_terms():
+    zh = TM.load("zh")
+    text = "\n".join(zh.values())
+    for bad in ("安装技巧", "试运行", "MCP for MCP", "星期日能", "Activity ID",
+                "前任", "后继", "无序链接", "乱序链接", "失序链接", "条清明细",
+                "Completed=", "except=", "benchmark_dates", "密码=", "太阳",
+                "浮动量", "浮动时间", "浮点数", "在 MCP 中没有为 Primavera P6",
+                "Primavera P6 设置（数据库）的 MCP", "Primavera P6 设置 中"):
+        assert bad not in text, bad
+    assert zh["{n} assignments"] == "{n} 项资源分配"
+    assert zh["Sun"] == "星期日"
+    assert zh["create_eps needs eps_id and eps_name, e.g. {{'eps_id': 'PV-01', 'eps_name': 'Solar PV'}}"] \
+        == "create_eps 需要 eps_id 和 eps_name，例如 {{'eps_id': 'PV-01', 'eps_name': 'Solar PV'}}"
+
+
 def test_french_catalog_house_style():
     fr = TM.load("fr")
     for en, text in fr.items():

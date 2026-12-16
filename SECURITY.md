@@ -42,10 +42,10 @@ Planned, early and late dates and float are never written: P6 recalculates them 
   queries. XER-only mode never writes.
 - The HTTP transport listens on 127.0.0.1 only and requires a bearer token (kept in the Windows
   Credential Manager) on every request; Host and Origin headers are checked against DNS rebinding.
-- Remote access (claude.ai and ChatGPT in the browser, 3.2, off by default) goes through the user's own
-  Cloudflare account: a relay Worker adds a secret the local remote access server requires on every request (a
-  local process or a web page reaching `127.0.0.1` directly is refused), and a tunnel this PC opens (no inbound
-  port). Clients sign in with OAuth 2.1 (PKCE S256, client metadata documents fetched only from claude.ai,
+- Remote access (claude.ai and ChatGPT in the browser, off by default) goes through the user's NPS server: the
+  bundled NPC opens an outbound tunnel to the local remote access server, which requires the public Host on every
+  request. The HTTPS reverse proxy must preserve that Host and overwrite the forwarding headers. Clients sign in
+  with OAuth 2.1 (PKCE S256, client metadata documents fetched only from claude.ai,
   claude.com, chatgpt.com and openai.com, redirect addresses on an allowlist, tokens bound to the connector
   address, stored as SHA-256 hashes, refresh tokens rotated and a reused one ending the connection). Each
   connection is approved on the PC: the user types the code the browser shows, or clicks Connect with this PC on
@@ -70,9 +70,9 @@ Planned, early and late dates and float are never written: P6 recalculates them 
   a token, a file name or file contents, and request paths are logged with the token left out.
   Password columns read as empty in their `p6_sql_select`, local paths are reduced to file names, request rates
   are limited, and every request, sign-in and tool call goes to an audit log (no values, tokens or query
-  strings). The Cloudflare API token is used once during setup and never stored; the tunnel token and relay
-  secret are in the Windows Credential Manager; `cloudflared` is shipped unchanged and pinned by its published
-  SHA256.
+  strings). The NPC vkey is in the Windows Credential Manager and in the user-selected persistent configuration
+  `%LOCALAPPDATA%\P6MCP\logs\npc.conf`; the UI masks it by default and never puts it on the command line. NPC from
+  ZiDuNet/nps is shipped unchanged and pinned by its release archive and executable SHA256 values.
 - Registering with an MCP client edits only the `p6mcp` entry of that client's configuration file,
   after a timestamped backup, and refuses a file it cannot parse.
 - Without remote access, the only network requests go to GitHub: the update check (releases of this

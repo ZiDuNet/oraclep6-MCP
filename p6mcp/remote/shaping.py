@@ -1,7 +1,7 @@
 """What a remote result may carry.
 
 - Local paths are redacted to their file name: a remote client has no use for the folder layout of this PC, and
-  the result travels through the user's Cloudflare account and the AI vendor. A value that is a whole absolute
+  the result travels through the user's NPS server and AI vendor. A value that is a whole absolute
   path becomes its file name; a path inside a sentence (a plan line, a message) is replaced the same way, up to
   the first space.
 - Size budget: a result must stay under MAX_CHARS characters of JSON (claude.ai documents about 150,000; M0

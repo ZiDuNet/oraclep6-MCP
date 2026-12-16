@@ -1,48 +1,73 @@
-"""Remote access setup as the Settings app applies it (no Qt here).
-
-apply_setup(): the result of cloudflare.setup() becomes settings (mode, public host, ids in remote_cf) and two
-Credential Manager entries (tunnel token, relay secret). clear(): the reverse, after cloudflare.remove() or when the
-user gives up the setup. Both return a new config dict; the caller saves it (config.save).
-"""
+"""Apply and clear the NPS/NPC remote-access settings."""
 
 from __future__ import annotations
 
 import copy
 from typing import Optional
+from urllib.parse import urlsplit, urlunsplit
 
-from p6mcp import credentials
+from p6mcp import config, credentials
 from p6mcp.remote import RELAY_SECRET_KEY
-from p6mcp.remote.cloudflare import SetupResult
-from p6mcp.remote.supervise import TUNNEL_TOKEN_KEY
+from p6mcp.remote.supervise import NPC_VKEY_KEY
+
+NPC_CONFIG_KEYS = ("remote_mode", "remote_nps_server", "remote_public_host", "remote_public_url", "remote_cf")
 
 
-def apply_setup(data: dict, result: SetupResult) -> dict:
-    """Store the secrets, return the config with the new public address (a new address voids old connections)."""
-    credentials.set(TUNNEL_TOKEN_KEY, result.tunnel_token)
-    if result.relay_secret:
-        credentials.set(RELAY_SECRET_KEY, result.relay_secret)
-    else:
-        credentials.delete(RELAY_SECRET_KEY)
+def public_origin(value: Optional[str]) -> Optional[str]:
+    if value is None or value == "":
+        return None
+    if not isinstance(value, str):
+        raise ValueError("The public MCP origin must be text.")
+    if not value.strip():
+        return None
+    try:
+        parsed = urlsplit(value.strip())
+        port = parsed.port
+    except ValueError as e:
+        raise ValueError("Enter a valid public MCP origin as http(s)://host[:port].") from e
+    if (parsed.scheme.lower() not in ("http", "https") or not parsed.hostname
+            or parsed.username is not None or parsed.password is not None
+            or (parsed.path not in ("", "/", "/mcp")) or parsed.query or parsed.fragment
+            or (port is not None and not 1 <= port <= 65535)):
+        raise ValueError("Enter the public MCP origin as http(s)://host[:port], with no credentials or path.")
+    return urlunsplit((parsed.scheme.lower(), parsed.netloc.lower(), "", "", ""))
+
+
+def public_address(data: dict) -> Optional[str]:
+    """The explicit reverse-proxy origin, or the compatible NPS-host default."""
+    return data.get("remote_public_url") or (
+        f"https://{data['remote_public_host']}" if data.get("remote_public_host") else None)
+
+
+def nps_default_origin(server: str) -> str:
+    parsed = urlsplit(server if "://" in server else "tcp://" + server)
+    host = f"[{parsed.hostname}]" if ":" in parsed.hostname else parsed.hostname
+    return f"https://{host}"
+
+
+def apply_setup(data: dict, server: str, vkey: str, public_url: Optional[str] = None) -> dict:
+    if not config.nps_server_ok(server):
+        raise ValueError("Enter the NPS Bridge address and port, for example nps.example.com:8024.")
+    if not vkey or not vkey.strip() or "\n" in vkey or "\r" in vkey:
+        raise ValueError("Enter a non-empty, single-line NPC vkey.")
+    origin = public_origin(public_url)
+    credentials.set(NPC_VKEY_KEY, vkey.strip())
+    credentials.delete(RELAY_SECRET_KEY)
     out = copy.deepcopy(data)
-    out.update(remote_mode=result.mode, remote_public_host=result.public_host, remote_cf=result.ids())
+    # Keep the effective host in the legacy field for existing authorization and file-link code.
+    host = urlsplit(origin or nps_default_origin(server)).netloc
+    out.update(remote_mode="domain", remote_nps_server=server, remote_public_host=host, remote_public_url=origin,
+               remote_cf=None)
     return out
 
 
-def relay_secret() -> Optional[str]:
-    """The current relay secret (a repair keeps it, so the running relay and server stay in step)."""
-    try:
-        return credentials.get(RELAY_SECRET_KEY)
-    except credentials.SecretStoreError:
-        return None
-
-
 def clear(data: dict) -> dict:
-    """Forget the Cloudflare setup on this PC: secrets removed, remote access off, address and ids cleared."""
-    for key in (TUNNEL_TOKEN_KEY, RELAY_SECRET_KEY):
+    for key in (NPC_VKEY_KEY, RELAY_SECRET_KEY, "remote:tunnel_token"):
         try:
             credentials.delete(key)
         except credentials.SecretStoreError:
             pass
     out = copy.deepcopy(data)
-    out.update(remote_enabled=False, remote_public_host=None, remote_cf=None)
+    out.update(remote_enabled=False, remote_public_host=None, remote_public_url=None, remote_nps_server=None,
+               remote_cf=None)
     return out

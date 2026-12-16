@@ -91,17 +91,18 @@ DEFAULTS: dict[str, Any] = {
     # these keys as unknown ones and never starts the remote access server.
     "remote_enabled": False,      # master switch (the tray app runs the remote access server and the tunnel)
     "remote_privacy_ack": False,  # the user read what leaves the PC (first enable)
-    "remote_mode": "relay",       # relay: Worker on the user's free workers.dev address; domain: their own domain
-    "remote_public_host": None,   # public host name only (no scheme, no port), written by the Cloudflare setup
+    "remote_mode": "relay",       # NPS setup changes this to domain; legacy default kept for existing settings
+    "remote_public_host": None,   # effective public host (legacy field, also used by existing OAuth grants)
+    "remote_public_url": None,    # optional public origin of the NPS domain proxy, independent of the Bridge address
     "remote_port": 39218,         # local port of the remote access server (127.0.0.1 only)
+    "remote_nps_server": None,    # NPS Bridge address, host:port (the NPC vkey is in Credential Manager)
     "remote_pair_port": 39219,    # 3.3: loopback port of the tray app for the Connect button of the browser page
     "remote_allow_writes": False,  # edits from remote clients, independent from allow_writes
     "remote_allow_files": False,  # 3.7: file handoff (one-time download links of exports, XER upload page)
     "remote_keep_awake": True,    # keep the PC awake while remote access is on
     "remote_ip_allowlist": False,  # accept only the published Anthropic and OpenAI ranges
     "remote_extra_redirect_uris": [],  # Advanced: OAuth callback URLs accepted besides claude.ai and chatgpt.com
-    "remote_cf": None,            # ids of what the Cloudflare setup created (repair, removal): account_id, tunnel_id,
-                                  #   service_id, script, zone_id, dns_record_id; no token or secret
+    "remote_cf": None,            # legacy relay ids, retained only so older config files remain readable
 }
 
 
@@ -257,6 +258,22 @@ def remote_host_ok(host) -> bool:
         r"(?=.{1,253}$)([a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?\.)+[a-z][a-z0-9-]{0,61}[a-z0-9]", host) is not None
 
 
+def nps_server_ok(server) -> bool:
+    """An NPS Bridge endpoint (host:port, IPv6 in brackets) or its ws(s) URL."""
+    from urllib.parse import urlsplit
+    if not isinstance(server, str) or not server or server != server.strip():
+        return False
+    try:
+        parsed = urlsplit(server if "://" in server else "tcp://" + server)
+        if (parsed.scheme not in ("tcp", "ws", "wss") or parsed.username is not None
+                or parsed.password is not None or parsed.query or parsed.fragment or not parsed.hostname
+                or (parsed.path not in ("", "/") and parsed.scheme == "tcp") or parsed.port is None):
+            return False
+        return bool(parsed.hostname) and 1 <= parsed.port <= 65535
+    except ValueError:
+        return False
+
+
 def _check_remote(out: dict) -> list[str]:
     errs = []
     if out["remote_mode"] not in REMOTE_MODES:
@@ -275,10 +292,26 @@ def _check_remote(out: dict) -> list[str]:
         errs.append("remote_pair_port must be a whole number between 1024 and 65535")
     elif pport in (out["http_port"], port):
         errs.append("remote_pair_port must differ from http_port and remote_port")
-    host = out["remote_public_host"]
-    if host is not None and not remote_host_ok(host):
-        errs.append("remote_public_host must be a host name in lower case (no https://, no port, no path), "
-                    f"got {host!r}")
+    server = out["remote_nps_server"]
+    if server is not None and not nps_server_ok(server):
+        errs.append("remote_nps_server must be a host and NPS Bridge port, for example nps.example.com:8024")
+    public = out["remote_public_url"]
+    if public is not None:
+        from p6mcp.remote.manage import public_origin
+        try:
+            normalized = public_origin(public)
+        except ValueError as e:
+            errs.append(str(e))
+        else:
+            if normalized != public:
+                errs.append("remote_public_url must be a normalized http(s) origin with no path or credentials")
+    else:
+        from p6mcp.remote.manage import public_origin
+        if out["remote_public_host"] is not None:
+            try:
+                public_origin(f"https://{out['remote_public_host']}")
+            except ValueError as e:
+                errs.append(str(e))
     cf = out["remote_cf"]
     cf_keys = ("account_id", "tunnel_id", "service_id", "script", "zone_id", "dns_record_id")
     if cf is not None and (not isinstance(cf, dict) or set(cf) - set(cf_keys)
@@ -540,6 +573,8 @@ class Settings:
     remote_enabled: bool = False
     remote_mode: str = "relay"
     remote_public_host: Optional[str] = None
+    remote_public_url: Optional[str] = None
+    remote_nps_server: Optional[str] = None
     remote_port: int = 39218
     remote_allow_writes: bool = False
     remote_allow_files: bool = False
@@ -673,7 +708,9 @@ def load(override: Optional[dict] = None) -> Settings:
         p6_user=os.environ.get("P6_USER") or cfg["p6_user"], trusted_schemas=tuple(cfg["trusted_schemas"]),
         transport=cfg["transport"], http_port=cfg["http_port"], log_level=cfg["log_level"],
         remote_enabled=cfg["remote_enabled"], remote_mode=cfg["remote_mode"],
-        remote_public_host=cfg["remote_public_host"], remote_port=cfg["remote_port"],
+        remote_public_host=cfg["remote_public_host"], remote_public_url=cfg["remote_public_url"],
+        remote_nps_server=cfg["remote_nps_server"],
+        remote_port=cfg["remote_port"],
         remote_allow_writes=cfg["remote_allow_writes"], remote_allow_files=cfg["remote_allow_files"],
         config_path=path, config_error=err, migrated=tuple(steps), raw=cfg)
 

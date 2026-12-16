@@ -107,14 +107,16 @@ On a clean Windows 10 or 11 user account, with no Python installed:
       password (only the right one is stored; the P6 version and project count shown), Copy now by Project ID and by
       EPS, `p6_cpm_validate` match rate 1.0 and `p6_health_check` equal to the same project in a standalone
       database, a write tool refused, `p6_pmdb_refresh` after a change in P6. Not yet run on a real server.
-- [ ] Remote access (with a Cloudflare test account, never a customer's): Settings, Remote access, Create the API
-      token (four permissions ticked), Set up; Turn on remote access, Save: the tray shows "Remote access on" (this
-      runs the **bundled** cloudflared: the 3.2.0 draft failed here, cloudflared is under `P6MCP\_internal`);
-      add the connector address in claude.ai, approve by typing the browser's code in the PC window, list the
-      projects; a write dry run and its apply (with Allow edits); End connection in Connected apps: the AI app asks
-      to reconnect; Stop remote access now: the AI app says the PC is not reachable; Remove from Cloudflare leaves
-      the account as it was.
+- [ ] Remote access with a test ZiDuNet/nps server: Settings, Remote access, enter
+      the NPS Bridge address and vkey, Save connection; configure the public HTTPS reverse proxy to NPS TCP port
+      managed by the NPS panel with the public Host preserved. The public origin may differ from the Bridge
+      host; enter it in Public MCP address. Turn on remote access, Save: the tray runs the bundled NPC under
+      `P6MCP\_internal\npc` and `%LOCALAPPDATA%\P6MCP\logs\npc.conf` holds the Bridge configuration; add
+      the connector address in an MCP client, approve by typing the browser's code in the PC window, list the
+      projects; a write dry run and its apply (with Allow edits); End connection in Connected apps: the client
+      asks to reconnect; Stop remote access now: the client cannot reach the PC; Clear connection removes only
+      the local address and vkey, leaving the NPS server configuration intact.
 - [ ] Run at startup: sign out and in, the tray icon is there (minimized).
 - [ ] Upgrade over the previous version while the tray app runs: setup asks to close it; settings kept.
 - [ ] Uninstall: the p6mcp client entries and the startup entry are gone; settings, backups and logs stay; the
-      remote access secrets (`remote:tunnel_token`, `remote:relay_secret`) are gone from the Credential Manager.
+      remote access secret (`remote:npc_vkey`) is gone from the Credential Manager.

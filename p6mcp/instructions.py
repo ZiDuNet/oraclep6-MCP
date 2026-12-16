@@ -55,6 +55,43 @@ EPPM_LINE = ("P6 EPPM server mode: tools read a local working copy (p6_eppm_pull
              "Send them with p6_eppm_push after the user's yes. Where a tool or skill says to press F9 in P6, use "
              "p6_eppm_schedule instead, with the user's yes.")
 
+# The default build() stays English for compatibility. The Qt page and a server configured for
+# Simplified Chinese request these translations explicitly. Tool names, parameters and result keys
+# stay literal because clients pass them back to the tools.
+ZH = {
+    HEADER: "Primavera P6 Professional 数据库（单机版 SQLite）。",
+    EPPM_HEADER: "Primavera P6 EPPM 服务器，通过已拉取项目的本地工作副本读取数据。",
+    PMDB_HEADER: "SQL Server 或 Oracle 上的 Primavera P6 Professional（本地只读副本）。",
+    CUSTOM_HEADER: "用户自定义指令（每次回答都要遵循）：",
+    EPPM_LINE: "P6 EPPM 服务器模式：工具读取 p6_eppm_pull 创建的本地工作副本，编辑仅修改该副本。"
+               "经用户明确同意后，使用 p6_eppm_push 推送更改。工具或技能要求在 P6 中按 F9 时，"
+               "改为在用户明确同意后调用 p6_eppm_schedule。",
+}
+ZH.update({
+    ln.text: text for ln, text in zip(BUILTIN, (
+        "使用项目 ID 指代项目（p6_list_projects），使用作业 ID 指代作业。",
+        "工期和浮时以各作业日历的天数表示。",
+        "时滞天数采用项目的时滞日历选项（参见 lag_rule）。",
+        "日期和浮时取自 P6 上次排程（F9）的结果，编辑不会自动重新排程。",
+        "写入需要两次调用：dry_run=true（默认）返回变更计划和 confirmation_token。"
+        "用户明确同意后，使用 dry_run=false 和该令牌再次调用，并在要求时提供 confirmation_text。"
+        "必须关闭 P6，然后请用户在 P6 中按 F9 排程。",
+        "p6_diagnose 用于解释配置错误。",
+        "不得直接写入计划日期。新作业通过 p6_add_activities 或 p6_import_xer 创建。",
+        "列表工具返回 {total, offset, returned, next_offset, rows}。传入 offset=next_offset 获取下一页，"
+        "null 表示最后一页。数据行省略 null 值，缺少键即表示 null。detail='full' 返回所有键，"
+        "fields= 仅保留指定键。",
+        "先调用 p6_project_summary 查看项目概览。",
+        "仅在没有其他合适工具时使用 p6_sql_select。",
+    ), strict=True)
+})
+ZH.update({
+    BUILTIN[3].eppm: "日期和浮时取自服务器上次排程的结果，编辑不会自动重新排程。",
+    BUILTIN[4].eppm: "写入需要两次调用：dry_run=true（默认）返回变更计划和 confirmation_token。"
+                      "用户明确同意后，使用 dry_run=false 和该令牌再次调用，并在要求时提供 confirmation_text。",
+    BUILTIN[6].eppm: "不得直接写入计划日期。新作业在 P6 EPPM 中添加，然后重新拉取。",
+})
+
 
 def enabled(line: Line, cfg: Optional[dict]) -> bool:
     return line.locked or line.id not in set((cfg or {}).get("instructions_disabled") or [])
@@ -70,16 +107,26 @@ def custom_lines(cfg: Optional[dict]) -> list[str]:
     return out
 
 
-def build(cfg: Optional[dict] = None) -> str:
-    """The instructions sent to clients under these settings (None: the built-in text)."""
+def _text(text: str, lang: Optional[str]) -> str:
+    return ZH.get(text, text) if lang == "zh" else text
+
+
+def line_text(line: Line, cfg: Optional[dict] = None, lang: Optional[str] = None) -> str:
+    """One built-in line for the settings page, including the P6 EPPM variant when it applies."""
+    eppm = (cfg or {}).get("data_source") == "eppm"
+    return _text(line.eppm if eppm and line.eppm else line.text, lang)
+
+
+def build(cfg: Optional[dict] = None, lang: Optional[str] = None) -> str:
+    """The instructions sent to clients under these settings (None: the built-in English text)."""
     eppm = (cfg or {}).get("data_source") == "eppm"
     head = EPPM_HEADER if eppm else PMDB_HEADER if (cfg or {}).get("data_source") == "pmdb" else HEADER
-    lines = [head] + ["- " + (ln.eppm if eppm and ln.eppm else ln.text) for ln in BUILTIN if enabled(ln, cfg)]
+    lines = [_text(head, lang)] + ["- " + line_text(ln, cfg, lang) for ln in BUILTIN if enabled(ln, cfg)]
     if eppm:
-        lines.append("- " + EPPM_LINE)
+        lines.append("- " + _text(EPPM_LINE, lang))
     mine = custom_lines(cfg)
     if mine:
-        lines += [CUSTOM_HEADER] + ["- " + t for t in mine]
+        lines += [_text(CUSTOM_HEADER, lang)] + ["- " + t for t in mine]
     return "\n".join(lines)
 
 

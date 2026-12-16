@@ -1,5 +1,4 @@
-"""Remote access, milestone M4: the Settings Remote access page, the approval window and the tray's remote access
-part, driven offscreen with pytest-qt (dialogs answered, Credential Manager and Cloudflare faked)."""
+"""Remote access UI, approval window and tray, with Credential Manager faked."""
 
 import json
 import os
@@ -12,7 +11,6 @@ pytest.importorskip("PySide6")
 pytest.importorskip("pytestqt")
 
 from p6mcp import config, i18n  # noqa: E402
-from p6mcp.remote import cloudflare  # noqa: E402
 from p6mcp.remote.store import Store  # noqa: E402
 from p6mcp.settings_app import remote_page  # noqa: E402
 from p6mcp.settings_app.approval import ApprovalDialog  # noqa: E402
@@ -20,10 +18,8 @@ from p6mcp.settings_app.clients_page import ClientsPage  # noqa: E402
 from p6mcp.settings_app.remote_page import RemotePage  # noqa: E402
 from p6mcp.settings_app.window import SettingsWindow  # noqa: E402
 
-HOST = "p6mcp-pc.someone.workers.dev"
-RESULT = cloudflare.SetupResult(account_id="a" * 32, mode="relay", public_host=HOST, tunnel_id="t-1",
-                                tunnel_token="tunnel-token", relay_secret="relay-secret", service_id="s-1",
-                                script="p6mcp-pc", steps=["Token checked"])
+HOST = "nps.example.com"
+SERVER = HOST + ":8024"
 
 
 @pytest.fixture
@@ -76,76 +72,51 @@ def page(w) -> RemotePage:
 
 def test_not_set_up(win):
     p = page(win)
-    assert p.status.text().startswith("Not set up") and p.setup_btn.text().replace("&", "") == "Set up"
+    assert p.status.text().startswith("Not configured") and p.setup_btn.text().replace("&", "") == "Save connection"
     assert not p.enabled.isEnabled() and not p.remove_btn.isEnabled() and p.address.text() == ""
     p.run_setup()
-    assert "Paste a Cloudflare API token" in p.progress.text()
-    p.domain.setChecked(True)
-    p.token.setText("tok")
-    p.domain_host.setText("not a host!")
+    assert "NPS Bridge address" in p.progress.text()
+    p.server.setText(SERVER)
     p.run_setup()
-    assert "host name" in p.progress.text() and p.job is None
+    assert "NPC vkey" in p.progress.text()
 
 
-def test_setup_saves_at_once_and_keeps_other_edits(qtbot, win, env, monkeypatch):
-    seen = {}
-
-    def fake_setup(token, mode, port, account_id, host, relay_secret=None, progress=None):
-        seen.update(token=token, mode=mode, port=port, keep=relay_secret)
-        progress("Token checked")
-        return RESULT
-    monkeypatch.setattr(remote_page.cloudflare, "setup", fake_setup)
+def test_setup_saves_at_once_and_keeps_other_edits(qtbot, win, env):
     win.set_data(dict(win.data, p6_user="TYPED"))  # an unsaved edit elsewhere
     p = page(win)
-    p.token.setText("  tok  ")
+    p.server.setText(SERVER)
+    p.token.setText("  npc-secret  ")
     p.run_setup()
-    qtbot.waitUntil(lambda: p.job is None, timeout=10000)
-    assert seen == {"token": "tok", "mode": "relay", "port": 39218, "keep": None}
     disk = json.loads(open(config.config_path(), encoding="utf-8").read())
-    assert disk["remote_public_host"] == HOST and disk["remote_cf"]["tunnel_id"] == "t-1"
+    assert disk["remote_public_host"] == HOST and disk["remote_nps_server"] == SERVER
     assert "p6_user" not in disk or disk["p6_user"] != "TYPED"  # the other edit was not saved with it
     assert win.data["p6_user"] == "TYPED" and win.dirty()
-    assert env["vault"] == {"remote:tunnel_token": "tunnel-token", "remote:relay_secret": "relay-secret"}
-    assert p.token.text() == "" and p.address.text() == f"https://{HOST}/mcp" and "Done" in p.progress.text()
-    assert p.setup_btn.text().replace("&", "") == "Repair" and p.enabled.isEnabled()  # "&": its access key
-    assert "tunnel-token" not in json.dumps(disk)
-    p.token.setText("tok")
-    p.run_setup()  # repair keeps the relay secret
-    qtbot.waitUntil(lambda: p.job is None, timeout=10000)
-    assert seen["keep"] == "relay-secret"
-
-
-def test_account_choice(qtbot, win, monkeypatch):
-    calls = []
-
-    def fake_setup(token, mode, port, account_id, host, relay_secret=None, progress=None):
-        calls.append(account_id)
-        if account_id is None:
-            raise cloudflare.NeedsAccount([("a" * 32, "First"), ("b" * 32, "Second")])
-        return RESULT
-    monkeypatch.setattr(remote_page.cloudflare, "setup", fake_setup)
-    monkeypatch.setattr(remote_page.QInputDialog, "getItem", lambda *a, **k: (a[3][1], True))
-    p = page(win)
-    p.token.setText("tok")
+    assert env["vault"] == {"remote:npc_vkey": "npc-secret"}
+    assert p.token.text() == "" and p.address.text() == f"https://{HOST}/mcp"
+    assert "Connection saved" in p.progress.text() and "reverse proxy" in p.progress.text()
+    assert p.setup_btn.text().replace("&", "") == "Save changes" and p.enabled.isEnabled()
+    assert "npc-secret" not in json.dumps(disk)
     p.run_setup()
-    qtbot.waitUntil(lambda: len(calls) == 2 and p.job is None, timeout=10000)
-    assert calls == [None, "b" * 32] and win.data["remote_public_host"] == HOST
+    assert env["vault"] == {"remote:npc_vkey": "npc-secret"}  # a blank field retains the saved key
+    p.reveal_token.setChecked(True)
+    assert p.token.text() == "npc-secret"
 
 
-def test_setup_failure_is_shown(qtbot, win, monkeypatch):
-    def fake_setup(*a, **k):
-        raise cloudflare.CloudflareError("The token is missing the permission 'Workers Scripts: Edit'")
-    monkeypatch.setattr(remote_page.cloudflare, "setup", fake_setup)
+def test_setup_accepts_an_independent_public_domain(qtbot, win):
     p = page(win)
-    p.token.setText("tok")
+    p.server.setText(SERVER)
+    p.token.setText("npc-secret")
+    p.public_url.setText("https://p6.other.example:8443")
     p.run_setup()
-    qtbot.waitUntil(lambda: p.job is None, timeout=10000)
-    assert "Workers Scripts: Edit" in p.progress.text() and not win.data.get("remote_public_host")
+    disk = json.loads(open(config.config_path(), encoding="utf-8").read())
+    assert disk["remote_public_url"] == "https://p6.other.example:8443"
+    assert disk["remote_public_host"] == "p6.other.example:8443"
+    assert p.address.text() == "https://p6.other.example:8443/mcp"
 
 
 def set_up(qtbot, env, **extra):
-    return make(qtbot, dict({"language": "en", "remote_public_host": HOST, "remote_mode": "relay",
-                             "remote_cf": RESULT.ids()}, **extra))
+    return make(qtbot, dict({"language": "en", "remote_public_host": HOST, "remote_mode": "domain",
+                             "remote_nps_server": SERVER}, **extra))
 
 
 def test_switches_ask_first(qtbot, env):
@@ -202,31 +173,21 @@ def test_connected_apps_and_revoke(qtbot, env):
     assert p.clients.rowCount() == 0 and store.grants() == []
 
 
-def test_remove_with_and_without_token(qtbot, env, monkeypatch):
-    removed = []
-    monkeypatch.setattr(remote_page.cloudflare, "remove", lambda token, ids, progress=None: removed.append(
-        (token, ids["tunnel_id"])) or ["Tunnel deleted"])
-    env["vault"].update({"remote:tunnel_token": "t", "remote:relay_secret": "s"})
+def test_remove_clears_local_nps_connection(qtbot, env):
+    env["vault"].update({"remote:npc_vkey": "t", "remote:relay_secret": "s"})
     w = set_up(qtbot, env, remote_enabled=True, remote_privacy_ack=True)
     p = page(w)
-    p.token.setText("tok")
     p.run_remove()
-    qtbot.waitUntil(lambda: p.job is None, timeout=10000)
-    assert removed == [("tok", "t-1")] and env["vault"] == {}
+    assert env["vault"] == {}
     disk = json.loads(open(config.config_path(), encoding="utf-8").read())
     assert disk["remote_public_host"] is None and disk["remote_enabled"] is False and disk["remote_cf"] is None
-    w2 = set_up(qtbot, env)
-    p2 = page(w2)
-    p2.run_remove()  # no token: asks to forget on this PC only
-    assert any("this PC only" in t for t in env["answers"]["asked"])
-    assert json.loads(open(config.config_path(), encoding="utf-8").read())["remote_public_host"] is None
-    assert len(removed) == 1
+    assert disk["remote_nps_server"] is None
 
 
 def test_french_page(qtbot, env):
     w = make(qtbot, {"language": "fr"})
     try:
-        assert page(w).setup_btn.text().replace("&", "") == "Configurer" and "Accès à distance" in [
+        assert page(w).setup_btn.text().replace("&", "") == "Enregistrer la connexion" and "Accès à distance" in [
             w.nav.item(i).text() for i in range(w.nav.count())]
     finally:
         i18n.set_language("en")
@@ -294,7 +255,7 @@ def test_tray_approvals_and_stop(qtbot, env, monkeypatch):
     from p6mcp import supervisor
     from p6mcp.settings_app import tray as tray_mod
     config.save({"language": "en", "remote_enabled": True, "remote_privacy_ack": True, "remote_public_host": HOST,
-                 "remote_allow_writes": True})
+                 "remote_nps_server": SERVER, "remote_allow_writes": True})
 
     class Sup:
         state = supervisor.State(supervisor.DISABLED)
@@ -346,6 +307,7 @@ def test_tray_window_waits_for_connect(qtbot, env, monkeypatch):
     from p6mcp.settings_app import tray as tray_mod
     port = free_port()
     config.save({"language": "en", "remote_enabled": True, "remote_privacy_ack": True, "remote_public_host": HOST,
+                 "remote_nps_server": SERVER,
                  "remote_pair_port": port})
 
     class Sup:

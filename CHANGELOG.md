@@ -5,6 +5,16 @@ All notable changes to MCP for Primavera P6 (called P6 MCP before 2.0). The form
 
 ## [Unreleased]
 
+### Changed
+
+- Remote access now integrates the pinned Windows x64 NPC client from ZiDuNet/nps v1.1.61. The settings page
+  takes an NPS Bridge address and vkey and writes the persistent NPC Bridge configuration. NPS manages its own
+  tunnel ports. The public HTTPS reverse proxy can use an independent domain, IP or port; its origin is an
+  optional setting. Server-side TLS and Basic authentication stay in the NPS or reverse-proxy configuration.
+  OAuth approval, remote permissions and one-time file handoff remain in place.
+- Simplified Chinese now covers the built-in MCP instructions page and the remote-access workflow. Interface
+  terminology and tool messages were reviewed without translating tool names, parameters or result fields.
+
 ## [4.4.1] - 2026-12-07
 
 4.4.1: `p6_export_html_dashboard` now works on real P6 databases. Nothing else changes: 4.4 calls work as

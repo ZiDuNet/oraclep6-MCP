@@ -15,7 +15,6 @@ ICON = os.path.join(BRAND, "ico", "p6mcp.ico")
 datas = [(os.path.join(ROOT, "p6mcp", "locales", "*.json"), os.path.join("p6mcp", "locales")),
          (os.path.join(ROOT, "p6mcp", "locales", "tools", "*.json"), os.path.join("p6mcp", "locales", "tools")),
          (os.path.join(ROOT, "p6mcp", "data", "core_skills", "*.json"), os.path.join("p6mcp", "data", "core_skills")),
-         (os.path.join(ROOT, "p6mcp", "remote", "worker.js"), os.path.join("p6mcp", "remote")),  # relay Worker
          # the HTML dashboard page: template, script, styles, the fonts it embeds and their licences
          (os.path.join(ROOT, "p6mcp", "core", "htmldash", "web", "*.*"), os.path.join("p6mcp", "core", "htmldash", "web")),
          (os.path.join(ROOT, "p6mcp", "core", "htmldash", "web", "fonts", "*.*"),
@@ -48,11 +47,12 @@ srv_exe = EXE(PYZ(srv.pure), srv.scripts, [], exclude_binaries=True, name="p6mcp
 gui_exe = EXE(PYZ(gui.pure), gui.scripts, [], exclude_binaries=True, name="p6mcp-settings", console=False,
               icon=ICON, version=os.path.join(ASSETS, "version_p6mcp-settings.txt"), upx=False)
 
-# remote access (3.2): Cloudflare's tunnel connector, fetched and checked by packaging/cloudflared.py (installer only,
-# not the MCP bundle: the tray app runs it)
-CLOUDFLARED = os.path.join(SPECPATH, "build", "cloudflared", "cloudflared.exe")
-if not os.path.isfile(CLOUDFLARED):
-    raise SystemExit("run packaging/cloudflared.py first (cloudflared.exe for remote access)")
-tunnel = [(os.path.join("cloudflared", "cloudflared.exe"), CLOUDFLARED, "BINARY")]
+# ZiDuNet/nps client, fetched and checked by packaging/npc.py (the full app, not the server-only MCP bundle)
+NPC = os.path.join(SPECPATH, "build", "npc", "npc.exe")
+NPC_LICENSE = os.path.join(SPECPATH, "build", "npc", "NPC-LICENSE.txt")
+if not os.path.isfile(NPC) or not os.path.isfile(NPC_LICENSE):
+    raise SystemExit("run packaging/npc.py first (npc.exe for remote access)")
+tunnel = [(os.path.join("npc", "npc.exe"), NPC, "BINARY"),
+          (os.path.join("npc", "NPC-LICENSE.txt"), NPC_LICENSE, "DATA")]
 COLLECT(srv_exe, srv.binaries, srv.datas, gui_exe, gui.binaries, gui.datas, tunnel, name="P6MCP", upx=False)
 COLLECT(srv_exe, srv.binaries, srv.datas, name="P6MCP-server", upx=False)

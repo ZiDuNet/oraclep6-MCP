@@ -1,6 +1,6 @@
 """Request limits and the optional IP allowlist of remote access.
 
-Rate limits (per caller IP, as the relay or Cloudflare reports it): token buckets refilled continuously. The login
+Rate limits (per caller IP reported by the trusted HTTPS reverse proxy): token buckets refilled continuously. The login
 endpoints are tight (a person connects an app a few times, a client refreshes its token once an hour); /mcp is
 generous (an AI app makes a few calls a second at most); /authorize/wait allows the browser page's polling (one
 request every 2 s) with room to spare. The file handoff pages (/files/<token>, /upload/<token>) take a page view

@@ -26,15 +26,15 @@ def _when(ts: Optional[int]) -> str:
 
 
 def forget(out) -> int:
-    """Uninstall: the tunnel token, the relay secret, auth.db (every connection) and the files waiting for a
+    """Uninstall: the NPC vkey, legacy secrets, auth.db (every connection) and the files waiting for a
     remote client (file handoff) are removed from this PC."""
     import os
     import shutil
     from p6mcp import credentials
     from p6mcp.remote import RELAY_SECRET_KEY
     from p6mcp.remote.store import default_path
-    from p6mcp.remote.supervise import TUNNEL_TOKEN_KEY
-    for key in (TUNNEL_TOKEN_KEY, RELAY_SECRET_KEY):
+    from p6mcp.remote.supervise import NPC_VKEY_KEY
+    for key in (NPC_VKEY_KEY, "remote:tunnel_token", RELAY_SECRET_KEY):
         try:
             credentials.delete(key)
         except credentials.SecretStoreError as e:

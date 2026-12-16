@@ -112,7 +112,7 @@ def _remote_tool(name: str, gated: Callable, tool_error: Optional[type],
                 if fid is not None:  # the export is written: its one-time link, minted for this grant only
                     res = dict(res)
                     res.pop("path", None)
-                    res.update(handoff.publish(fid, grant, st.remote_public_host))
+                    res.update(handoff.publish(fid, grant, public_url(st.remote_public_host)))
                     fid = None
             except Exception as e:
                 if tool_error is not None and isinstance(e, tool_error):
@@ -170,7 +170,7 @@ def _upload_link_tool(handoff: _files.Handoff, tool_error: Optional[type]) -> Ca
                 fail(_messages.render(why or policy.REMOTE_NO_GRANT, _messages.language()).replace(
                     "p6_inspect_xer", _files.UPLOAD_TOOL))
             try:
-                out = handoff.new_upload(grant, st.remote_public_host)
+                out = handoff.new_upload(grant, public_url(st.remote_public_host))
             except ValueError as e:
                 state["result"] = "refused"
                 fail(str(e))
@@ -205,7 +205,7 @@ def _remote_diagnose(res: dict, st: config.Settings, tok: Any, listed: Optional[
             res["restart_note"] = _t("Settings changed since the remote access server started: restart remote "
                                      "access in MCP for Primavera P6 on the PC, then reconnect.")
     claims = getattr(tok, "claims", None) or {}
-    res["remote"] = {"public_url": resource_url(st.remote_public_host) if st.remote_public_host else None,
+    res["remote"] = {"public_url": resource_url(public_url(st.remote_public_host)) if st.remote_public_host else None,
                      "mode": st.remote_mode, "allow_edits_from_remote": st.remote_allow_writes,
                      "allow_files_from_remote": st.remote_allow_files,
                      "connection": {"client": claims.get("client_name") or (tok.client_id if tok else None),
@@ -228,9 +228,9 @@ def remote_tools(st: config.Settings) -> list[str]:
 
 
 def instructions(st: Optional[config.Settings] = None) -> str:
-    from p6mcp import server as S
+    from p6mcp import instructions as _instructions
     files = st is not None and _files.UPLOAD_TOOL in remote_tools(st)
-    return S.INSTRUCTIONS + "\n- " + (REMOTE_LINE_FILES if files else REMOTE_LINE)
+    return _instructions.build() + "\n- " + (REMOTE_LINE_FILES if files else REMOTE_LINE)
 
 
 def build_mcp(st: config.Settings, verifier: Any, store: Optional[Store] = None, fetch: Any = None,
@@ -241,17 +241,18 @@ def build_mcp(st: config.Settings, verifier: Any, store: Optional[Store] = None,
     from mcp.server.auth.settings import AuthSettings
     from p6mcp import server as S
     if not st.remote_public_host:
-        raise SetupError("Remote access is not set up: no public address. Run the Cloudflare setup in MCP for "
+        raise SetupError("Remote access is not set up: no public address. Configure NPS remote access in MCP for "
                          "Primavera P6 Settings (Remote access).")
     host = st.remote_public_host
-    auth_kw = dict(issuer_url=public_url(host), resource_server_url=resource_url(host), required_scopes=[READ_SCOPE])
+    origin = public_url(host)
+    auth_kw = dict(issuer_url=origin, resource_server_url=resource_url(origin), required_scopes=[READ_SCOPE])
     auth_kw["validate_token_resource"] = True  # refuse tokens issued for another resource
     srv = S.FastMCP("primavera-p6", instructions=instructions(st), token_verifier=verifier,
                     auth=AuthSettings(**auth_kw), **S._version_kw)
     S.refuse_removed(srv)
     if store is not None:
         extra = tuple(st.raw.get("remote_extra_redirect_uris") or ())
-        _auth.add_routes(srv, public_url(host), resource_url(host), store, extra, fetch, st.raw.get("language"),
+        _auth.add_routes(srv, origin, resource_url(origin), store, extra, fetch, st.raw.get("language"),
                          st.raw.get("remote_pair_port"))
     if handoff is not None:
         _files.add_routes(srv, handoff)
@@ -289,8 +290,8 @@ class RemoteGuard:
                  limiter: Optional[RateLimiter] = None, allowlist: Optional[Allowlist] = None,
                  handoff: Optional[_files.Handoff] = None):
         if mode == "relay" and not relay_secret:
-            raise SetupError("Remote access is not set up: the relay secret is missing. Run the Cloudflare setup "
-                             "again (Repair) in MCP for Primavera P6 Settings (Remote access).")
+            raise SetupError("Remote access is not set up: the relay secret is missing. Configure remote access "
+                             "again in MCP for Primavera P6 Settings (Remote access).")
         self.app = app
         self.mode = mode
         self.host = public_host.lower()
@@ -314,7 +315,7 @@ class RemoteGuard:
             await _reply(send, 421, "Invalid Host header")
             return
         else:
-            ip = headers.get("cf-connecting-ip") or None  # set by Cloudflare's edge in front of the tunnel
+            ip = (headers.get("x-forwarded-for") or "").split(",", 1)[0].strip() or headers.get("x-real-ip") or None
         timer = audit.Timer()
         if self.allowlist is not None and path in FILTERED:
             self.allowlist.refresh_if_old()
@@ -393,18 +394,18 @@ def build_app(st: config.Settings, verifier: Any = None, relay_secret: Optional[
         store = store or Store()
         verifier = _auth.StoreVerifier(store)
     if store is not None and st.remote_public_host:  # a new public address: the old connections are void
-        store.revoke_other_resources(resource_url(st.remote_public_host))
+        store.revoke_other_resources(resource_url(public_url(st.remote_public_host)))
     handoff = _files.Handoff(store or Store())
     handoff.sweep(everything=not st.remote_allow_files)  # at start: expired files, and every file while it is off
     srv = build_mcp(st, verifier, store, fetch, handoff)
     port = port or st.remote_port
     host = st.remote_public_host
-    # The SDK's own Host/Origin checks stay on as a second layer. Any local port is accepted: the tunnel connector
-    # names 127.0.0.1 with the port it was given, and RemoteGuard has checked the relay secret or the Host already.
+    origin = public_url(host)
+    # The SDK's Host/Origin checks are a second layer. RemoteGuard checks the public Host first.
     security = TransportSecuritySettings(
         enable_dns_rebinding_protection=True,
         allowed_hosts=sorted({host, f"{HOST}:{port}", f"{HOST}:*", "localhost:*"}),
-        allowed_origins=sorted({public_url(host)}))
+        allowed_origins=sorted({origin}))
     app = srv.streamable_http_app(streamable_http_path=PATH, transport_security=security, host=HOST)
     allowlist = Allowlist() if st.raw.get("remote_ip_allowlist") else None
     if allowlist is not None:
@@ -444,7 +445,7 @@ def serve(port: Optional[int] = None) -> int:
         return 3
     server = make_server(app, port)
     _files.start_sweeper(app.handoff)
-    url = resource_url(st.remote_public_host)
+    url = resource_url(public_url(st.remote_public_host))
     runtime.write_status("starting", port, name=STATUS)
     log.info("remote access server on http://%s:%s%s for %s", HOST, port, PATH, url)
     orig_startup = server.startup

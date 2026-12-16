@@ -175,7 +175,7 @@ def p6(server, tmp_path, golden):
 
 # markers (registered in pyproject.toml) set from the fixtures a test uses, so a new test gets them too
 FIXTURE_MARKS = {"live": "slow",  # every fixture named live runs a real uvicorn server in a thread
-                 "child_env": "slow",  # tests/test_remote_cloudflare.py: real child processes
+                 "child_env": "slow",  # tests/test_remote_npc.py: real child processes
                  "qtbot": "qt"}
 
 

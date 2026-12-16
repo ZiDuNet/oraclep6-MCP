@@ -114,17 +114,16 @@ stay outside this repository.
   and `StoreVerifier`; `store.py`: `%LOCALAPPDATA%\P6MCP\remote\auth.db` (hashes only; pending requests,
   grants, codes 60 s, access 1 h, refresh 30 d rotated, a reused refresh token revokes the grant; a new public
   host revokes the grants of the old resource); `cli.py`: `p6mcp-server remote pending|approve CODE [--edits]|
-  deny|connections|revoke|revoke-all|forget` (`forget` runs at uninstall). `cloudflare.py`: setup / repair
-  (idempotent, objects found by name `p6mcp-<machine>`) and remove in the user's own Cloudflare account from one
-  API token never stored (`TOKEN_PERMISSIONS`; relay mode: tunnel + Workers VPC Service + Worker `worker.js` on the
-  free workers.dev subdomain with bindings P6, RELAY_SECRET, P6_PORT; domain mode: tunnel ingress + proxied
-  CNAME), plain urllib with an injectable transport (tests: a fake Cloudflare API); `manage.py` stores the result
-  (Credential Manager `remote:tunnel_token` / `remote:relay_secret`, config `remote_public_host`, `remote_cf`
-  ids); `supervise.py` `RemoteHost` (two `Supervisor`s: remote server with status file `remote`, cloudflared with
-  `TUNNEL_TOKEN` in its environment, never on the command line; `SetThreadExecutionState` keep-awake), ticked and
-  stopped by the tray. `supervisor.Supervisor` is generic (`want`, `status`, `label`, `out_log`, `env`).
-  `packaging/cloudflared.py` pins and fetches cloudflared.exe (version + SHA-256) for the build; the spec puts it in
-  `P6MCP\cloudflared\` (an installed app never runs another cloudflared). `audit.py`: `remote\audit_*.jsonl`
+  deny|connections|revoke|revoke-all|forget` (`forget` runs at uninstall). `manage.py` stores the NPS Bridge
+  address and NPC vkey (Credential Manager `remote:npc_vkey`); `supervise.py` `RemoteHost` runs the remote server
+  and bundled NPC, writing `%LOCALAPPDATA%\P6MCP\logs\npc.conf` with the Bridge address and vkey. NPS manages
+  the tunnel whose target is the local remote MCP service, `127.0.0.1:39218` by default, and its own public port.
+  The vkey remains in this persistent user configuration and is not a command-line argument.
+  The user's HTTPS reverse proxy targets the NPS tunnel port and preserves the public Host. Its public origin
+  (`remote_public_url`) is independent of the Bridge address. Server-side TLS and Basic authentication stay in
+  that server configuration.
+  `packaging/npc.py` pins and fetches ZiDuNet/nps v1.1.61 for Windows x64, verifying archive and executable SHA256;
+  the spec puts it in `P6MCP\_internal\npc\`. `audit.py`: `remote\audit_*.jsonl`
   (http, tool, oauth events; never values, tokens, codes or query strings; argument digests keyed by
   `remote\audit.key`; 90 days), `audit.CLIENT_IP`; `limits.py`: per-IP token buckets (`LIMITS`, /authorize/wait
   included) and the optional allowlist (Anthropic ranges, OpenAI's chatgpt-connectors.json, daily, last good copy;
@@ -165,8 +164,8 @@ stay outside this repository.
   with their folders, then every folder no live row names; `everything` when the switch is off) at `build_app`,
   on access (`sweep_soon`, 10 s) and every `SWEEP_SECONDS` (`start_sweeper` in `serve`). Audit events `file`:
   link_minted, link_used, link_expired, file_expired, file_missing, upload_received, upload_refused (reason). The
-  relay Worker forwards every path (bodies read into memory, 100 MB Cloudflare limit): no Worker change, no Repair.
-  Tests: `tests/test_remote_files.py` (live server, stub grants), the node test of `worker.js`.
+  NPS forwards HTTP at the TCP layer; the reverse proxy must permit a request body slightly larger than 50 MB.
+  Tests: `tests/test_remote_files.py` (live server, stub grants) and `tests/test_remote_npc.py`.
 - `p6mcp/schema.py`: schema fingerprint (SHA-256 of table.column names), `KNOWN_SCHEMAS`, P6 version from
   `PREFER.database_version`; unknown schema = read only unless the user trusts it (`trusted_schemas`).
 - `p6mcp/confirm.py`: `TokenStore` (in process, 15 min, single use, bound to tool + canonical arguments +
