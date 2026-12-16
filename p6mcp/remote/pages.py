@@ -17,29 +17,25 @@ from __future__ import annotations
 
 import html
 import json
+from pathlib import Path
 from typing import Optional
 
-MARK = ('<svg class="mark" viewBox="0 0 120 120" aria-hidden="true"><g transform="translate(6 0)">'
-        '<rect class="mk-a" x="4" y="56" width="16" height="8" rx="4"/>'
-        '<path class="mk-a" d="M36 28H48Q52 28 52 32V88Q52 92 48 92H36A20 20 0 0 1 16 72V48A20 20 0 0 1 36 28Z"/>'
-        '<rect class="mk-b" x="58" y="42" width="46" height="12" rx="6"/>'
-        '<rect class="mk-b" x="58" y="66" width="26" height="12" rx="6"/>'
-        '<path class="mk-b" d="M96 64L104 72L96 80L88 72Z"/></g></svg>')
+MARK = (Path(__file__).parent / "brand_mark.svg").read_text(encoding="utf-8")
 
 CSS = """
 :root{--bg:#f3f6fb;--card:#fff;--ink:#0a1a33;--muted:#4a5b73;--line:#dbe3ef;--brand:#1f6feb;--brand-ink:#fff;
 --brand-hover:#1a5fcc;--soft:#eef3fb;--code-bg:#f5f8fd;--ok:#1a7f37;--ok-bg:#e8f5ec;--warn:#9a3412;--warn-bg:#fdf0e8;
---mk-a:#0a1a33;--mk-b:#1f6feb;--focus:#1f6feb;color-scheme:light}
+--focus:#1f6feb;color-scheme:light}
 @media (prefers-color-scheme:dark){:root{--bg:#0b1322;--card:#121c2e;--ink:#e6edf7;--muted:#9fb3d1;--line:#24324a;
 --brand:#58a6ff;--brand-ink:#0a1a33;--brand-hover:#79b8ff;--soft:#17243b;--code-bg:#0e1828;--ok:#56d364;
---ok-bg:#12261b;--warn:#ffa657;--warn-bg:#2b1d12;--mk-a:#fff;--mk-b:#58a6ff;--focus:#79b8ff;color-scheme:dark}}
+--ok-bg:#12261b;--warn:#ffa657;--warn-bg:#2b1d12;--focus:#79b8ff;color-scheme:dark}}
 *{box-sizing:border-box}
 html,body{margin:0}
 body{background:var(--bg);color:var(--ink);font:16px/1.5 "IBM Plex Sans","Segoe UI",system-ui,-apple-system,
 Arial,sans-serif;min-height:100vh;display:flex;flex-direction:column;align-items:center;padding:40px 16px}
 .brand{display:flex;align-items:center;gap:10px;margin-bottom:20px;color:var(--ink);font-weight:700;
 letter-spacing:-.01em}
-.brand .mark{width:34px;height:34px}.mk-a{fill:var(--mk-a)}.mk-b{fill:var(--mk-b)}
+.brand .mark{width:34px;height:34px}
 .brand small{font-weight:500;color:var(--brand);font-size:.8em;margin-left:2px}
 .card{width:100%;max-width:480px;background:var(--card);border:1px solid var(--line);border-radius:16px;
 padding:28px;box-shadow:0 1px 2px rgba(10,26,51,.04),0 8px 24px rgba(10,26,51,.06)}

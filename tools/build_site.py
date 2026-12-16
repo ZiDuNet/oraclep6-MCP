@@ -130,14 +130,12 @@ def sprite():
     return f'<svg class="sprite" aria-hidden="true" focusable="false">{syms}</svg>'
 
 
-MARK_G = ('<g transform="translate(6 0)"><rect class="m-body" x="4" y="56" width="16" height="8" rx="4"/>'
-          '<path class="m-body" d="M36 28H48Q52 28 52 32V88Q52 92 48 92H36A20 20 0 0 1 16 72V48A20 20 0 0 1 36 28Z"/>'
-          '<rect class="m-bar" x="58" y="42" width="46" height="12" rx="6"/><rect class="m-bar" x="58" y="66" width="26" height="12" rx="6"/>'
-          '<path class="m-bar" d="M96 64L104 72L96 80L88 72Z"/></g>')
+MARK_G = read_text(os.path.join(ROOT, "assets", "brand", "svg", "p6mcp-inline.svg"))
+MARK_G = MARK_G[MARK_G.index("<defs>"):MARK_G.rindex("</svg>")]
 
 
 def mark(cls="brand-mark"):
-    return f'<svg class="{cls}" viewBox="0 0 120 120" aria-hidden="true">{MARK_G}</svg>'
+    return f'<svg class="{cls}" viewBox="0 0 512 512" aria-hidden="true">{MARK_G}</svg>'
 
 
 TICK = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12.5l4.5 4.5L19 7.5"/></svg>'

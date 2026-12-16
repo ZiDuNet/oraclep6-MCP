@@ -15,6 +15,7 @@ ICON = os.path.join(BRAND, "ico", "p6mcp.ico")
 datas = [(os.path.join(ROOT, "p6mcp", "locales", "*.json"), os.path.join("p6mcp", "locales")),
          (os.path.join(ROOT, "p6mcp", "locales", "tools", "*.json"), os.path.join("p6mcp", "locales", "tools")),
          (os.path.join(ROOT, "p6mcp", "data", "core_skills", "*.json"), os.path.join("p6mcp", "data", "core_skills")),
+         (os.path.join(ROOT, "p6mcp", "remote", "brand_mark.svg"), os.path.join("p6mcp", "remote")),
          # the HTML dashboard page: template, script, styles, the fonts it embeds and their licences
          (os.path.join(ROOT, "p6mcp", "core", "htmldash", "web", "*.*"), os.path.join("p6mcp", "core", "htmldash", "web")),
          (os.path.join(ROOT, "p6mcp", "core", "htmldash", "web", "fonts", "*.*"),
@@ -34,7 +35,7 @@ gui_datas = datas + [(ICON, os.path.join("assets", "brand", "ico")),
 hidden = (collect_submodules("mcp") + collect_submodules("uvicorn") + collect_submodules("keyring.backends")
           + collect_submodules("openpyxl") + collect_submodules("docx") + ["lxml.etree", "lxml._elementpath"]
           + ["win32ctypes.core", "p6mcp.server", "p6mcp.http_server", "p6mcp.clients.__main__", "p6mcp.setup_cli"])
-excl = ["tkinter", "matplotlib", "numpy", "pytest", "PyInstaller"]
+excl = ["tkinter", "matplotlib", "numpy", "pytest", "PyInstaller", "PIL", "fontTools"]
 
 srv = Analysis([os.path.join(ROOT, "p6mcp", "__main__.py")], pathex=[ROOT], datas=datas, hiddenimports=hidden,
                excludes=excl + ["PySide6", "shiboken6"], noarchive=False)

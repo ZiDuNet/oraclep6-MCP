@@ -86,6 +86,26 @@ def test_brand_icon_file():
     reserved, kind, count = struct.unpack("<HHH", data[:6])
     widths = {data[6 + 16 * i] for i in range(count)}
     assert (reserved, kind) == (0, 1) and {16, 32, 48, 0} <= widths  # 0 means 256 in an ICO directory
+    assert data == open(os.path.join(ROOT, "site", "favicon.ico"), "rb").read()
+    icon = open(os.path.join(ROOT, "assets", "brand", "svg", "p6mcp-icon.svg"), encoding="utf-8").read()
+    mark = open(os.path.join(ROOT, "assets", "brand", "source", "image-1.svg"), encoding="utf-8").read()
+    assert "#42D5F5" in icon and "#F04438" in icon
+    for shape in ('x="-145" y="-145"', 'cx="115" cy="-45" r="43"', 'cx="215" cy="75"'):
+        assert shape in icon and shape in mark
+
+
+def test_brand_assets_are_valid_for_qt_and_packaged():
+    from PySide6.QtGui import QPixmap
+    from PySide6.QtSvg import QSvgRenderer
+    for name in os.listdir(os.path.join(ROOT, "assets", "brand", "svg")):
+        assert QSvgRenderer(os.path.join(ROOT, "assets", "brand", "svg", name)).isValid(), name
+    assert not QPixmap(os.path.join(ROOT, "assets", "brand", "png", "p6mcp-lockup.png")).isNull()
+    assert not QPixmap(os.path.join(ROOT, "assets", "brand", "png", "p6mcp-lockup-on-dark.png")).isNull()
+    assert '"remote", "brand_mark.svg"' in open(os.path.join(ROOT, "packaging", "p6mcp.spec"),
+                                                  encoding="utf-8").read()
+    assert '"PIL", "fontTools"' in open(os.path.join(ROOT, "packaging", "p6mcp.spec"),
+                                          encoding="utf-8").read()
+    assert "remote/brand_mark.svg" in open(os.path.join(ROOT, "pyproject.toml"), encoding="utf-8").read()
 
 
 def test_setup_cli(monkeypatch, tmp_path, capsys):

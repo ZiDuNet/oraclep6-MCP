@@ -1,0 +1,30 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" width="512" height="512" role="img"><title>P6 MCP</title><defs>
+<linearGradient id="p6-red" x1="0" y1="0" x2="1" y2="1"><stop offset="0%" stop-color="#F04438"/>
+<stop offset="100%" stop-color="#B91C1C"/></linearGradient>
+<linearGradient id="p6-navy" x1="0" y1="0" x2="1" y2="1"><stop offset="0%" stop-color="#174A83"/>
+<stop offset="100%" stop-color="#092C54"/></linearGradient>
+<linearGradient id="p6-cyan" x1="0" y1="0" x2="1" y2="1"><stop offset="0%" stop-color="#42D5F5"/>
+<stop offset="100%" stop-color="#1689D5"/></linearGradient>
+</defs><g transform="translate(0 0) scale(1)"><g transform="translate(256 256)">
+<circle r="238" fill="none" stroke="#D8E3EF" stroke-width="5" opacity="0.8"/>
+<circle r="218" fill="none" stroke="#174A83" stroke-width="18"/>
+<g fill="url(#p6-navy)">
+<rect x="-145" y="-145" width="190" height="34" rx="17"/><rect x="-145" y="-88" width="260" height="34" rx="17"/>
+<rect x="-145" y="-31" width="145" height="34" rx="17"/><rect x="-145" y="26" width="220" height="34" rx="17"/>
+<rect x="-145" y="83" width="170" height="34" rx="17"/>
+</g>
+<g fill="#42D5F5">
+<rect x="-95" y="-145" width="90" height="34" rx="17"/><rect x="-95" y="-88" width="150" height="34" rx="17"/>
+<rect x="-95" y="-31" width="85" height="34" rx="17"/><rect x="-95" y="26" width="125" height="34" rx="17"/>
+<rect x="-95" y="83" width="105" height="34" rx="17"/>
+</g>
+<g fill="none" stroke="url(#p6-cyan)" stroke-width="13" stroke-linecap="round" stroke-linejoin="round">
+<path d="M60 -125 L135 -125 L165 -65 L165 35 L115 105"/><path d="M60 -125 L115 -45 L165 -65"/>
+<path d="M115 -45 L115 105"/><path d="M115 105 L35 145"/><path d="M165 35 L215 75"/>
+</g>
+<g fill="#FFFFFF" stroke="#1689D5" stroke-width="10">
+<circle cx="60" cy="-125" r="20"/><circle cx="165" cy="-65" r="20"/><circle cx="165" cy="35" r="20"/>
+<circle cx="115" cy="105" r="20"/><circle cx="35" cy="145" r="20"/><circle cx="215" cy="75" r="20"/>
+</g>
+<circle cx="115" cy="-45" r="43" fill="url(#p6-red)"/><circle cx="115" cy="-45" r="17" fill="#FFFFFF"/>
+</g></g></svg>

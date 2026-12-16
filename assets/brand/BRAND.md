@@ -1,47 +1,44 @@
 # MCP for Primavera P6 brand assets
 
-The mark is a plug whose prongs are two Gantt bars and a milestone: a connector for schedules.
+The supplied `image-1.svg` combines a schedule/network symbol with a vertical wordmark. The application icon crops
+the symbol, preserving its navy schedule bars, cyan network and red connector. Horizontal lockups pair that symbol
+with the product name. The original supplied artwork is kept in `source/image-1.svg`.
 
 ## Files
 
 | Folder | File | Use |
 |---|---|---|
-| ico | p6mcp.ico | Windows exe, installer, window and taskbar icon (16, 24, 32, 48, 64, 128, 256) |
-| png | p6mcp-icon-{16..1024}.png | App icon at fixed sizes (16 and 24 use the simplified drawing) |
-| png | p6mcp-lockup.png / @2x | Logo with name and descriptor, on light backgrounds |
-| png | p6mcp-lockup-on-dark.png / @2x | Same, for dark backgrounds (transparent PNG) |
-| png | p6mcp-mark.png / p6mcp-mark-on-dark.png | Symbol only, 64 px tall (@2x = 128) |
-| png | p6mcp-banner.png / @2x | GitHub README banner, 1280 x 320 |
-| svg | p6mcp-icon.svg | Master app icon (rounded navy tile) |
-| svg | p6mcp-icon-small.svg | Simplified icon for 24 px and below |
-| svg | p6mcp-mark*.svg | Symbol: full color, on dark, black, white |
-| svg | p6mcp-lockup*.svg | Lockups: light, on dark, black, white (text outlined, no font needed) |
+| source | image-1.svg | Original supplied artwork |
+| fonts | IBM Plex Sans TTF files and OFL.txt | Font inputs for the outlined wordmark, with their license |
+| ico | p6mcp.ico | Windows executable, installer, window and taskbar icon |
+| png | p6mcp-icon-{16..1024}.png | Application icons at fixed sizes |
+| png | p6mcp-lockup.png / @2x | Horizontal logo with name and descriptor for light backgrounds |
+| png | p6mcp-lockup-on-dark.png / @2x | Horizontal logo for dark backgrounds, with a light symbol backing |
+| png | p6mcp-mark.png / p6mcp-mark-on-dark.png | Cropped symbol only, 64 px tall |
+| png | p6mcp-banner.png / @2x | README banner, 1280 x 320 |
+| svg | p6mcp-icon.svg / p6mcp-icon-small.svg | Master icons, with simplified fine detail at 24 px and below |
+| svg | p6mcp-app-icon.svg | Cropped symbol with no tile or wordmark |
+| svg | p6mcp-mark*.svg | Cropped symbol in color, black and white |
+| svg | p6mcp-lockup*.svg | Horizontal lockups, text outlined |
 | svg | p6mcp-banner.svg | README banner master |
 
-## Colors
+The generator also updates the website favicon, Apple touch icon and social sharing image.
 
-| Name | Hex | Use |
-|---|---|---|
-| Navy | #0A1A33 | Icon tile, body of the mark, "MCP" on light |
-| Blue | #1F6FEB | Bars and "for Primavera P6" on light backgrounds |
-| Light blue | #58A6FF | Bars and "for Primavera P6" on dark backgrounds |
-| Slate | #4A5B73 | Descriptor text on light |
-| Mist | #9FB3D1 | Descriptor text on dark |
+## Generate
 
-## Type
+Install the development requirements and Pillow, then run:
 
-IBM Plex Sans (open source, SIL OFL). "MCP" Bold, tracking -0.03 em; "for Primavera P6" Medium at half its size
-on the same baseline, in the second color (the tag line form of Oracle's trademark guidelines: the Oracle marks
-never form the name on their own and stay smaller than it). Descriptor in Regular.
+`python tools/make_brand.py`
 
-The lockups and the banner are generated (text outlined, PNG renderings included) by
-`python tools/make_brand.py <Bold.ttf> <Medium.ttf> <Regular.ttf>`. Versions 1.x were called P6 MCP: the file
-names keep the `p6mcp-` prefix.
+An optional argument supplies a replacement source SVG. The generator uses the font files in `assets/brand/fonts`.
+IBM Plex Sans is distributed under the SIL Open Font License included beside the fonts. Generated wordmarks are SVG
+paths, so displaying a logo does not require an installed font or a network request.
 
 ## Rules
 
-- Keep clear space around the mark equal to the height of one bar on each side.
-- Do not recolor the bars, stretch the mark, or add effects (shadows, gradients).
-- Below 32 px use p6mcp-icon-small.svg.
-- "Primavera" and "P6" are trademarks of Oracle. State in the README that the project is not affiliated with or endorsed by Oracle.
-- Never show "for Primavera P6" larger than "MCP" or in Oracle red.
+- Preserve the aspect ratio, navy/cyan/red colors and transparent surroundings of the supplied mark.
+- Use the horizontal lockup for the Settings window, not the complete vertical artwork at 48 px.
+- Use `p6mcp-icon-small.svg` at 24 px and below. Its geometry follows the supplied symbol while omitting details that
+  merge at those sizes.
+- A light backing keeps the navy lines legible on dark taskbars and dark window themes.
+- "Primavera" and "P6" are trademarks of Oracle. The project is not affiliated with or endorsed by Oracle.
