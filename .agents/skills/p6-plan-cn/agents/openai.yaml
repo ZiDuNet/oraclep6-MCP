@@ -1,0 +1,4 @@
+interface:
+  display_name: "P6 中文计划编制"
+  short_description: "根据施工资料和项目 WBS 编制作业、工期和逻辑关系草案"
+  default_prompt: "请用 $p6-plan-cn 根据本项目施工资料编制进度计划草案。"

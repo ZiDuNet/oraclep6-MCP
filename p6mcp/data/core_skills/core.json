@@ -1,0 +1,97 @@
+{
+  "schema": 1,
+  "catalog": "nizarhamza/p6-mcp-shop",
+  "commit": "407eb4ca34891f2ff24a6fc430628611327af245",
+  "skills": [
+    {
+      "name": "baseline-variance",
+      "version": 5,
+      "sha256": "af143a3a0c2dc7f8a640f0124b209465cb2cb9d868407d8ecdaf4f89af00c9e0"
+    },
+    {
+      "name": "delay-whatif",
+      "version": 6,
+      "sha256": "cf0e168ebe6b5e8b801b80009c9c5ff26ff715fd23a1d8fd48e7cbad92f4b3b4"
+    },
+    {
+      "name": "export-dashboard",
+      "version": 4,
+      "sha256": "1323fdb355de391815be84595fe4a88336494ffe0464c1ad056236f879dd076f"
+    },
+    {
+      "name": "float-near-critical",
+      "version": 5,
+      "sha256": "783e3cb076da860d03c4457fa62b2660761a72daa1eb7ae1bc4cbe98c5aca737"
+    },
+    {
+      "name": "list",
+      "version": 5,
+      "sha256": "5e79c7c18249c5675c286dcb83550f3db3f98985ba35a4f8d9d945c8964ae779"
+    },
+    {
+      "name": "logic-date-integrity",
+      "version": 6,
+      "sha256": "f4089a8ef8b35f2229e37cc5548647dfaccc9265df6e4b590920edbcf1edcc6e"
+    },
+    {
+      "name": "lookahead-brief",
+      "version": 7,
+      "sha256": "6584f89801369cae11d149ba397b47e854516a6800abebf60b089bd53908e205"
+    },
+    {
+      "name": "milestone-tracker",
+      "version": 5,
+      "sha256": "c2a26e798d8b39f4b772b4c68cc7f38be6627b1797288546a4dd7124298a5615"
+    },
+    {
+      "name": "progress-earned-value",
+      "version": 6,
+      "sha256": "52327cd37ade326d0e0716d82a07248df0c6e82062abd6cfc696b511815e006f"
+    },
+    {
+      "name": "resource-loading-review",
+      "version": 5,
+      "sha256": "9d416fd1241e92586f986b2230f425d0fb52a54cc2aea59468b5944c2fe09888"
+    },
+    {
+      "name": "resource-wbs-summary",
+      "version": 4,
+      "sha256": "82dc27acfcf21581162cda98cce2eff6c4ddc1c266e7ba873d9507c4a6e35e6a"
+    },
+    {
+      "name": "schedule-quality-audit",
+      "version": 9,
+      "sha256": "f44d23d944c9c3f4992ac0187c99a24c6f627f57665c49bacd78947573fd1182"
+    },
+    {
+      "name": "schedule-risk",
+      "version": 7,
+      "sha256": "cc2941c2f0b9cc7488fb4580e63d9898a96a29cd414c9a367bc6c9de05a83e58"
+    },
+    {
+      "name": "time-impact-analysis",
+      "version": 5,
+      "sha256": "d5205f37ebe61dccbbc2e838a34f553c2893d596283805deb7e503ebb163af8d"
+    },
+    {
+      "name": "trend-report",
+      "version": 4,
+      "sha256": "43ee193c08dd589d3bfabfc99b6585303a7c3d389b9f88c122f61cdbdffc810b"
+    },
+    {
+      "name": "update-import-safely",
+      "version": 5,
+      "sha256": "3ec83215ddeb89d124a96c9b13e94d2573e8c72759d283c96bb1aecf341cb6fe"
+    },
+    {
+      "name": "update-integrity-audit",
+      "version": 7,
+      "sha256": "12ffac2974bd664f06ffdb7a47dbbfbc1252283d4c0ea296b9df1d65ad399590"
+    },
+    {
+      "name": "weekly-update-review",
+      "version": 7,
+      "sha256": "639605abf7f8e0b66ccf09aeda6d7254e26dd7ce58fb288418b39a81933ae500"
+    }
+  ]
+}

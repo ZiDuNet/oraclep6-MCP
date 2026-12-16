@@ -1,0 +1,48 @@
+# Schedules and databases: never commit real project data
+*.xer
+*.XER
+*.db
+*.db-wal
+*.db-shm
+*.sqlite
+*.sqlite3
+!tests/fixtures/*.py
+# synthetic P6 parity cases, no project data (tests/test_engine_parity.py)
+!tests/fixtures/parity/**/*.xer
+
+# Runtime output
+logs/
+*.log
+*.jsonl
+p6_mcp_backups/
+p6_mcp_logs/
+backups/
+health/
+
+# Local configuration
+config.json
+*.local.json
+.env
+.codex/
+
+# Local database verification, generated plans and one-off development scripts
+verification/
+.p6-*.py
+.tool-messages-zh-*-generator.py
+.tool-messages-zh-generator.py
+.tool-messages-zh.progress.json
+
+# Python
+.venv/
+__pycache__/
+*.py[cod]
+*.egg-info/
+.pytest_cache/
+.ruff_cache/
+build/
+dist/
+
+# Packaging output
+packaging/build/
+packaging/dist/
+packaging/dist-zh/

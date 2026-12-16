@@ -1,0 +1,21 @@
+MCP for Primavera P6
+Copyright 2026 Nizar Hamza
+
+This product is licensed under the Apache License, Version 2.0 (see LICENSE).
+
+MCP for Primavera P6 is an independent project. It is not affiliated with, endorsed by or sponsored by Oracle.
+Oracle, Primavera and P6 are trademarks of Oracle and/or its affiliates. No Oracle software,
+binaries, schema documentation or sample data is distributed with this product.
+
+The Windows builds include third-party open source components (Python, Qt for Python, the MCP
+Python SDK and their dependencies), each under its own license. The installer also includes
+cloudflared, Cloudflare's tunnel connector, unchanged (Apache License 2.0,
+https://github.com/cloudflare/cloudflared), used by the remote access feature.
+
+The landing site (site/) includes third-party files under their own licenses: the IBM Plex Sans
+and JetBrains Mono fonts (SIL Open Font License 1.1, see site/assets/fonts). Its images are captures
+of this product and of its output on the synthetic demo project.
+
+The HTML dashboard (p6_export_html_dashboard, p6mcp/core/htmldash/web/fonts) embeds the IBM Plex Sans,
+IBM Plex Mono and Source Serif 4 fonts, Latin subsets, unchanged (SIL Open Font License 1.1; the licence texts
+ship beside them and in every installation).

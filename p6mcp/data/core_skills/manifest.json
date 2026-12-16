@@ -1,0 +1,467 @@
+{
+  "skill_count": 29,
+  "bundled_core_count": 18,
+  "configured_skill_count": 28,
+  "project_skill_count": 1,
+  "skills": [
+    {
+      "name": "activity-logic-trace",
+      "folder": "p6-activity-logic-trace",
+      "title": "Activity logic trace",
+      "bundled_core": false,
+      "shop": "activity-logic-trace",
+      "files": {
+        "SKILL.md": "a38087ff874839eb7b16ee4df0c002005a12581d18cbef45f87a688c76f2707f",
+        "reference/report.md": "13e7162ffd5b2901695cd3effc920391252689a9b730f7415bbffa59b3081639",
+        "reference/checks.md": "f68345b6459dd961fc384e94dee3cd8e8f3d18c5d85d5056f3ec1f09d7514349",
+        "reference/spec.json": "45407287c7980f7cc9f8966721c36dd40a458207a6c166c99f0b80debdcbdc1b",
+        "reference/fields.md": "d1e68830cc21e5484cb150074e1c5296042bafa7016f63e517258f575b64fc1f",
+        "reference/example.md": "de6bf463f6ba77e8d7c35e411019c160933cf952c05868bf742e855f2b76f73c",
+        "p6mcp.json": "124cb34ff441c76987b8dc8c5297e95e9b70cf0b736e09aa7f8f51dc9f2334cc"
+      }
+    },
+    {
+      "name": "baseline-variance",
+      "folder": "p6-baseline-variance",
+      "title": "Baseline variance",
+      "bundled_core": true,
+      "shop": "baseline-variance",
+      "files": {
+        "SKILL.md": "f8623a01ed7aa6c19617b8353c362b54f3963f4493a255a254800ac17f25ebca",
+        "reference/report.md": "32c7b48d27f3d4d54e55ee6b252386352f35fe0c8fd7c65f745a92f52fdd07c3",
+        "reference/checks.md": "5e551efc7405019b9170bacdf2adcf7b56f43be965230fd79f4cfc0954b9b4e7",
+        "reference/spec.json": "dbf0f6ad735edb3b8a263adf0017365ab23638d617b776cf211806bcfad256d1",
+        "reference/fields.md": "c984d8f9f2480535bbf3c38570979bff57c73ce76bfd225105357cbf0c7f73b9",
+        "reference/example.md": "a07529edfa806814e3ab5e22581fe8bee152778077ab2fd61e2d9e86375ea1ac",
+        "p6mcp.json": "140245c5530836cbef9769a7fc2fbe0e6a6f1c6e9f9684070c8ac71e4f0e5d4c"
+      }
+    },
+    {
+      "name": "calendar-review",
+      "folder": "p6-calendar-review",
+      "title": "Calendar review",
+      "bundled_core": false,
+      "shop": "calendar-review",
+      "files": {
+        "SKILL.md": "b7fdfcc1592a09c386fa4fc8d1801b6c9af249babd8a3a7f4b230e1348e22d7f",
+        "reference/report.md": "8874fd30d2d779aae5fcb5993d30a4af691c514a1352f4b98aad47e77b552431",
+        "reference/checks.md": "07508729d85c18565e33fec21b9025ebfa6ee34184f553ce1dc76af634c304b7",
+        "reference/spec.json": "21a63906071016ef7809ed3742db358e667fc772d0f92bcfb0a085782a39d6cf",
+        "reference/fields.md": "8983eda76cd8d6f3faa5f997e02856fa405126feb26eb6dfb6306a00a9e443fa",
+        "reference/example.md": "a46e75b81a446ba1eed2cc0005f1b95ad9a0f68eda2d54cd9006608c7c3dcd8d",
+        "p6mcp.json": "f39032022e412f4b3dc76cec29aeb27a4c7dc7e429cfd375898c723b9cc5f5a2"
+      }
+    },
+    {
+      "name": "coding-and-wbs-restructure",
+      "folder": "p6-coding-and-wbs-restructure",
+      "title": "Coding and WBS restructure",
+      "bundled_core": false,
+      "shop": "coding-and-wbs-restructure",
+      "files": {
+        "SKILL.md": "ac32037cac94e75fe6dc0ebc4a68d9dc14ce6687ee918025306c7453d87ed8f1",
+        "reference/report.md": "d3587e11320b58dc1898caf96617cdd247244c4e92582554d637ffec8f1d964b",
+        "reference/checks.md": "6232d57f78e03161e3a1735ba80887430ed0f4f49788478b59758d972b95654b",
+        "reference/spec.json": "60c15447527e05823cf8345d1019e94b52bc783b1b8be48090ba64b244d95055",
+        "reference/fields.md": "d44217ef4108a59d8be06f9429742dcc6a339cf6193e1333816fa2b80d1866ac",
+        "reference/example.md": "3c0cf3e5a51f74c16e987fd104fdc7f788be31e7c3618b44f018b774daea004c",
+        "p6mcp.json": "ff67d84cdb3a11d9be972ad0cb8d053b505763aee1821efdb6664defd76076f5"
+      }
+    },
+    {
+      "name": "delay-whatif",
+      "folder": "p6-delay-whatif",
+      "title": "Delay what-if",
+      "bundled_core": true,
+      "shop": "delay-whatif",
+      "files": {
+        "SKILL.md": "04d06a2ff6dfa35ddaf00a436329eb664a6200228225914f3a3b53e8e7f96214",
+        "reference/report.md": "e562fceb51c187652f6143c8c523f5bc6c374f2ea536d304b576fa59f7ed5b80",
+        "reference/checks.md": "af79224de0c0d04c02766b6bf1455c8e3407d086ca00994512995066c008f604",
+        "reference/spec.json": "7da08831526d3558417de3a6118614a1d026aca2b19d8d1af91ebaac344af4c2",
+        "reference/fields.md": "d14322498e386c818993e142ddae39b7b5d1e2534614d5d1dd84b2cadcfd2e78",
+        "reference/example.md": "2a194ebc1bdc139e4316258b94a8131d0df71bebf25c8923f91e09af58e6ee47",
+        "p6mcp.json": "133b6a891ee1e54d7882a2f5b8f588917c76bcab5f088a5da184b9b00ac99c9c"
+      }
+    },
+    {
+      "name": "edit-audit-trail",
+      "folder": "p6-edit-audit-trail",
+      "title": "Edit audit trail",
+      "bundled_core": false,
+      "shop": "edit-audit-trail",
+      "files": {
+        "SKILL.md": "99b87295cab97a7ae704f2f560256c4bb22fc97e1d433f19c2c817577d66e9e2",
+        "reference/report.md": "c8d064e7eb5f08df9a04f8eb678c3424a676f886889cce4bfacebf389b25945b",
+        "reference/checks.md": "4697d5c580d3a950b28c47920126d543024a3fdcaede74a31d72997a265ca628",
+        "reference/spec.json": "cc37941c2be9f0f69a8e8f4c0b2cf45f068779461a7be5d9f8c18f1961dcc9dd",
+        "reference/fields.md": "da2fa6052826789110b23de0e06c199d87a402cf048ac2a12e62e83d5029b511",
+        "reference/example.md": "f444737ccf0cc19ce2592dd6dc804b084251494c9cc520c798a988f18329d5a7",
+        "p6mcp.json": "c0a7409b6a43218106e08e484ad5a97ee8d91d503bc4777c6cec9e05c6c29550"
+      }
+    },
+    {
+      "name": "export-dashboard",
+      "folder": "p6-export-dashboard",
+      "title": "Excel dashboard",
+      "bundled_core": true,
+      "shop": "export-dashboard",
+      "files": {
+        "SKILL.md": "faeceec0c80cd3652cbaee18c10f3c86302b98d49781e16ea5ae39f04cebd6d6",
+        "reference/report.md": "c5b98e69417eb15d6a8f8d1a6c4cec69df9bcbf2554c2dd8ad2b62d37f560e62",
+        "reference/checks.md": "b83886d5c8dc53c2d45a0b6e2f8f6acac3db3691c6d3aefd733ea52430698a23",
+        "reference/spec.json": "2251f635b58e3cd6ebd605de97a46a3e3b04b9f16b61ca3ab2f1c78442861749",
+        "reference/fields.md": "2d4effdc6c3fb69e55769a0ce7d89184a36c0530d7424b0e9c3410a260b1486d",
+        "reference/example.md": "d5fa23ef74a4639b060640797f39c306d73e995eeab0b4d3f0463127dfb82ca0",
+        "p6mcp.json": "aef441b1d1c9ee125e57bf10ef8fb9f7af1050ded1719593e3e5a0785978385a"
+      }
+    },
+    {
+      "name": "export-html-dashboard",
+      "folder": "p6-export-html-dashboard",
+      "title": "HTML dashboard",
+      "bundled_core": false,
+      "shop": "export-html-dashboard",
+      "files": {
+        "SKILL.md": "c8e722b7881ab57b6b5cad52f2162a3c00655cb6ee00269eed1362f59372b8a7",
+        "reference/report.md": "f3cb3e044096c72a1a83a536bc5009a9e5df7c5f564912f118aa08a5ac1f7fc6",
+        "reference/checks.md": "62cd927d2788172338a91e9e39c7827c514c1b82bd32e2616b1e9e9e55d7490c",
+        "reference/spec.json": "0792fad372d5384796d395bda527b931d17669825a6e15cb523bc339b26c01bb",
+        "reference/fields.md": "2843e17834ff08348e9723173cf37596571df309f91a5f2fdfa555b6be1dedbb",
+        "reference/example.md": "2cbc171dafae81a289722f523c615cf2efdb5328d8611a3539f0beda72817282",
+        "p6mcp.json": "d10e46d229438ce69569b26b86f7a86ec7717236523d8e4df0b69f8809c36331"
+      }
+    },
+    {
+      "name": "float-near-critical",
+      "folder": "p6-float-near-critical",
+      "title": "Float and near-critical",
+      "bundled_core": true,
+      "shop": "float-near-critical",
+      "files": {
+        "SKILL.md": "e1babab87cf35fd385c88a0cd9c35133354675c99a8e25e5c107c7eb4832f46c",
+        "reference/report.md": "7baa44c195a65abd2e2e818fe7cdd9d3ff60e7b0921493ede8b0bd57086924d3",
+        "reference/checks.md": "171e51d81dfc551722d93bda70468e21aa61b15138ec67e4c9f512ec25f24dd1",
+        "reference/spec.json": "58b856aa73a6e46d3a0cb925961a604da5bff15b68c94200745b5fec857634f8",
+        "reference/fields.md": "6c0806fbfdf1d9249196dd06e27053c5a1e7379d4d2b162a210b607b0a232b78",
+        "reference/example.md": "d608c7bc48a5ccdb9253b329f13c097d837fa4ec69b6cf7f40ae167c661f71f1",
+        "p6mcp.json": "2eab624e6b04235d4fcc514fdf0cf9d42b6b7b4f86fda6c1b8052cd483828e17"
+      }
+    },
+    {
+      "name": "fragnet-insert",
+      "folder": "p6-fragnet-insert",
+      "title": "Fragnet insert",
+      "bundled_core": false,
+      "shop": "fragnet-insert",
+      "files": {
+        "SKILL.md": "84cc9feac7c0ef59adbdd5a634a45e389cb431e9362ec0122285c38073c2f53c",
+        "reference/report.md": "a3009710721aa05fb5b77292c1692818d56e7862bea478cefd0ed07e965f0cc7",
+        "reference/checks.md": "8846899f321b741f3b5050445f2df97fdf3aaff6657bf40bad74a2cda4d618ef",
+        "reference/spec.json": "9753d89a55b37d27e8de341eb03f40a3b803bb7cfa9ee6edebd8241100c54ea0",
+        "reference/fields.md": "96b07a56b64031d10017cbf08571f163f03739b3ad1db5190af39e52a049ac8a",
+        "reference/example.md": "4587e8c33dd418a11e0809256b2e549e02ca241da8be0d39ac31d73dbf8b034c",
+        "p6mcp.json": "63bdb229630043d58a63c3888c3d1349c2e90ce1b7c498bfa78e89890d5d8bdf"
+      }
+    },
+    {
+      "name": "list",
+      "folder": "p6-list",
+      "title": "List projects by EPS",
+      "bundled_core": true,
+      "shop": "list",
+      "files": {
+        "SKILL.md": "c5d21ebb76f64de977c3ba2f37bb38d503364da7f89ab430f6a54cd22b922d4e",
+        "reference/report.md": "1c6e98404c0568721eca83f3af09cecfd3cdab03b55af35cf6bd802673a98356",
+        "reference/checks.md": "804469374c26576dc6cac382fbf65bec2e500cf629ef9a1c3769e161143f4dab",
+        "reference/spec.json": "39e7c59efff8acb03a6d3079e9d3bddd64c666383495c41e7353d6b359636b5c",
+        "reference/fields.md": "b7a2fc47fd9f353f570d473a274faadd74d07ed1443156dade2448d496152fa0",
+        "reference/example.md": "140593130a4b7fdbf6c8f5935f89b12fd2a0f1cfc2530674a4d61d38de7d56f9",
+        "p6mcp.json": "cd430ee571560c3e89212c27531ba4e5d0fcd348dcc57b35c169c075de4441f9"
+      }
+    },
+    {
+      "name": "logic-date-integrity",
+      "folder": "p6-logic-date-integrity",
+      "title": "Logic and date integrity",
+      "bundled_core": true,
+      "shop": "logic-date-integrity",
+      "files": {
+        "SKILL.md": "611421eacdcca30c9b21761c0e00936e4278941927b7eff3483b29443ea11cd2",
+        "reference/report.md": "8c82e2c29c10397dedee72c4175b8b33e602a8bc95f12c6e7288453768d85f5c",
+        "reference/checks.md": "e289b67832db529a70a96b512e3e5c016c62fbf37dd718382fd3c3317b9be9ad",
+        "reference/spec.json": "7b492231e99ccd3477a09fc3944c3d623d358d5c93ea04528594dc53bd2170ef",
+        "reference/fields.md": "6dfabac2426b61d195d7ee17decf7c21426eb8b7210b1a74ee303fe28062714f",
+        "reference/example.md": "1fe0135ccfdabbf1971d6f35cf58089b99abb50bd2a7f10666a02a0d853013b2",
+        "p6mcp.json": "80827c4919a3a5d6812684b65bfd4a5b261231eb2f16861aa967cac4ccb5e31d"
+      }
+    },
+    {
+      "name": "lookahead-brief",
+      "folder": "p6-lookahead-brief",
+      "title": "Look-ahead brief",
+      "bundled_core": true,
+      "shop": "lookahead-brief",
+      "files": {
+        "SKILL.md": "f5f9081627377032e2a7f967f034a8bfcdc62b562d4970c610518ad665641b92",
+        "reference/report.md": "04adee09743bf937bf79ed5b694412f246acf459d9f1509ae73969d111c1d81b",
+        "reference/checks.md": "48abbb36ce8c25b7218aee94e0bf5f7f20aef799074cd4279016b83a33e7ca37",
+        "reference/spec.json": "0efbc2d5002e0529c26ac5f35ec7f0eee6c30d26c8e43e8ef8082f8e3383113a",
+        "reference/fields.md": "9fac41395146ce36cd79f001113f75fdd70494ae888b6d867d3df732771dffbe",
+        "reference/example.md": "b7b2b8eced535c225a45ae7f308f622eb4277dbb4b41de25bb5c87e9254ee309",
+        "p6mcp.json": "5f5c3b3ac8a8e097fd7c5be5c899bb39bf83ec0e0a01ec459fff41de58132e5e"
+      }
+    },
+    {
+      "name": "lookahead-export",
+      "folder": "p6-lookahead-export",
+      "title": "Look-ahead workbook",
+      "bundled_core": false,
+      "shop": "lookahead-export",
+      "files": {
+        "SKILL.md": "647db8caa40dd7c0b8fc9c1a9e67372ff54237146890fcebfdb1d02983da98e4",
+        "reference/report.md": "9c725497da481772bef23cb4a71c9990e254f6052431001dc06ab2b83e7246bb",
+        "reference/checks.md": "57bd4216164a256c280622e100cd562822bf19b160f4eedff2fdc41f1577ea8d",
+        "reference/spec.json": "8d700b10dcb3cd7401007e77af4985a6e1536029773833340f290b26c383623b",
+        "reference/fields.md": "c848d4b129f98cbe4679730338fc4adfdc65eea34eb0c58155c1fe49f16f37a4",
+        "reference/example.md": "823e0303c138f6c573df98b24dfa580a5cad3dce02a6d3222f3b61198f0c5847",
+        "p6mcp.json": "4db088d4f704708ceebb40375ea4bb00a544bf2f6cafb297794be13d24e4a4b7"
+      }
+    },
+    {
+      "name": "milestone-tracker",
+      "folder": "p6-milestone-tracker",
+      "title": "Milestone tracker",
+      "bundled_core": true,
+      "shop": "milestone-tracker",
+      "files": {
+        "SKILL.md": "81fc5bde580656f9c1ad3b1b5660baf1fb7d5161ca5af19bb3e02391be36e77b",
+        "reference/report.md": "9a6b725ff4234c7cd633d578b29e2d20815f18b07e1a2513cbdda0f94d64eac8",
+        "reference/checks.md": "d195f23f0497f7d6fee2f62fdb7fe3d2610f269b32f858d02a27e6c44d5a491b",
+        "reference/spec.json": "d84a395ec48d54d535f1acdab234c9378b19493d03cd729ed5dc716b1c746d51",
+        "reference/fields.md": "2053441f2f9244ea635f5fce4f691e5126e6bf238cbde208b08483b73c5b85df",
+        "reference/example.md": "971c8d9f281891475f3150978d9fb35b3c56b002220ca8acc001b11e53b756ab",
+        "p6mcp.json": "8855900f930f832d37102e0af4ea3af79a26c7c5fc1db322d411966e713d8e09"
+      }
+    },
+    {
+      "name": "monthly-progress-report",
+      "folder": "p6-monthly-progress-report",
+      "title": "Monthly progress report",
+      "bundled_core": false,
+      "shop": "monthly-progress-report",
+      "files": {
+        "SKILL.md": "14719fc60a37e2296de640baf6ab09bd78d23991f45a2191b3878b5e8ec98e20",
+        "reference/report.md": "afdd3a02079539467e9e7395092f565c6fd93fcc4d88f3089db8db78791a94df",
+        "reference/checks.md": "ae59921009680fb534adf711638c25450bdeb701a130f70c9433c4f739f215fe",
+        "reference/spec.json": "c19a4cd0b926068570846901479a7986234d815aaddea3691515c87e38b8e187",
+        "reference/fields.md": "0fc5e1776ac019dad901bf807f08eafc7ee32a190d1ccae62783c0b6c594a016",
+        "reference/example.md": "d98186f479fdf8ecfa6057a878dad8f10a294a22eb140bda9e4f1ebc051bbc2e",
+        "p6mcp.json": "1fde8454bf1c55d9eac3e199c06663783f7df4aecc1b73b3bbf44d2651e6990f"
+      }
+    },
+    {
+      "name": "portfolio-review",
+      "folder": "p6-portfolio-review",
+      "title": "Portfolio review",
+      "bundled_core": false,
+      "shop": "portfolio-review",
+      "files": {
+        "SKILL.md": "3f252c78d1297d6379716f77015cf7ebda49d7e45ac8bcec2ad77a06528cf5b0",
+        "reference/report.md": "209b7b7090e8da51c7457f0ed7ca2f7856ea09cfe4aa379c35ba95d54360bffe",
+        "reference/checks.md": "805dc097d96884909c2c020beb61981b043410189fe3467da0481c3e9a2c07e9",
+        "reference/spec.json": "6c74a2e99f8276dd855430f3388498239803e436668b0ffc5eee8f1c24469870",
+        "reference/fields.md": "1c7a8e369a8630a4145deb6ff59417bef09e513b57563875319f81bbfcd3ac66",
+        "reference/example.md": "b2a8b539cff399894656c6b68449b41f69fe6af3663c593abfc638c8b756208f",
+        "p6mcp.json": "12a004a9cf1d505f926ce75f902ad595da73c77ec6fdf7f7e3b892e462c3f4e5"
+      }
+    },
+    {
+      "name": "progress-earned-value",
+      "folder": "p6-progress-earned-value",
+      "title": "Progress and earned value",
+      "bundled_core": true,
+      "shop": "progress-earned-value",
+      "files": {
+        "SKILL.md": "19c48eef6f7bc83d8bd8a4b6249a154bb376fffab1913a1e2cd578a5dc82ef18",
+        "reference/report.md": "302ebe0586de992d84b892b2933fb827f7c73e490daf0e0c77576ed91e0284fe",
+        "reference/checks.md": "f6a80b50afe2fd306d0cda3d26465cd3de32a6939d7dd1715f0bea1ad47e9937",
+        "reference/spec.json": "202b83079f4b1f86af2a8f6764acb8d73cc2d0465c82cc179123275188ac23cc",
+        "reference/fields.md": "dbd25aca36a295da9a90277b5a7681f18bce2bd6f063d7031f6e0008ee7c5c9b",
+        "reference/example.md": "a7b6f28c66e66430822e4e2c197a4d47d7aaec12b7f7091953fe5e394e939a1e",
+        "p6mcp.json": "e8e6d800e19c1bacee33d0e2f903cfb96cf4f1debf45bf9fd0afbde87251f09b"
+      }
+    },
+    {
+      "name": "resource-loading-review",
+      "folder": "p6-resource-loading-review",
+      "title": "Resource loading review",
+      "bundled_core": true,
+      "shop": "resource-loading-review",
+      "files": {
+        "SKILL.md": "1c2ecab155616a8fbcf631d44d427fc774d6b548efc947515535c2b647cef33e",
+        "reference/report.md": "a54c886196f602a88148396bc88510e8f3759c28bc372a8f9d4dae8ec52070d0",
+        "reference/checks.md": "eebe0ca36bdd45abdefb95ec58d0c3748092e909db3b51121a14825955142af7",
+        "reference/spec.json": "099ab7d9d3402e80da8e88205a7af61c822a3c245271864baa40eea7f1d1d371",
+        "reference/fields.md": "d7e508cbcf5bc43fbef9c9d6e435b332054aef9c46f7648f46f410ddf61cc50e",
+        "reference/example.md": "6c2f33404351bc273d8a6aa835ecc815e5fd5a873ebb3fdc0ddcba5893296b89",
+        "p6mcp.json": "d9d2a4031dc40506b4e12503324d76da2096cebedc06188f3cba405f11a88b33"
+      }
+    },
+    {
+      "name": "resource-wbs-summary",
+      "folder": "p6-resource-wbs-summary",
+      "title": "Resource and WBS summary",
+      "bundled_core": true,
+      "shop": "resource-wbs-summary",
+      "files": {
+        "SKILL.md": "f97c92da8587eb099e71fd1d341522076866d5e1f0de27c7c56bc0c5d41ac5b1",
+        "reference/report.md": "86d0da8aee2cb701afd8c0b18954a2a011e90b5fa9d0299d60ae4a5d9310e0f5",
+        "reference/checks.md": "c3b26f027c0964a90d90433f36b937e7e9f64e7795f3796224537d3bf6b5eb50",
+        "reference/spec.json": "3caad408408caefe21a5a37021759bddc6027bcec28947d8b698ea1454149ac8",
+        "reference/fields.md": "0487bab72c7ba6b12326c88b5e9912c29a56a87b0d48f7acc232634e2cedb2f0",
+        "reference/example.md": "aa0e0275e8711009caea30b59391d898d6b21873383396761d0e19cc57c0083d",
+        "p6mcp.json": "571dbe5f3342c53cafc36a696e48ff133d6bf3d2aa89f725bd5501453efd3a78"
+      }
+    },
+    {
+      "name": "schedule-fix-apply",
+      "folder": "p6-schedule-fix-apply",
+      "title": "Schedule fix apply",
+      "bundled_core": false,
+      "shop": "schedule-fix-apply",
+      "files": {
+        "SKILL.md": "1e9bd99012c5e2b6677aa5d28e2c0ee6d023319c95dfe3d7a3663994acb407f0",
+        "reference/report.md": "38e3d621f0c7a3b72a211adf3d27e3db358c8e008b184e8b8b292f331e881a8d",
+        "reference/checks.md": "09cda044e2fc57d1d5c934c80468d2711fef9bd0e5df9f374af93a5338129462",
+        "reference/spec.json": "c367dbc1c49c127e1a81039051a7d9b1029f99148aaa7a45843206327e990a8e",
+        "reference/fields.md": "63b64a98134ba9cef1ebbd5810da728062dfa4abf0dcb709172772ad215f6f66",
+        "reference/example.md": "8e4fafa84fd298162cc1031647458ccaa0baed036da6ad2a347ba16e72a52d6a",
+        "p6mcp.json": "fb410ad63273741e6d326969a7def98ec58a251fafd4cc2fce064d8847b4e945"
+      }
+    },
+    {
+      "name": "schedule-quality-audit",
+      "folder": "p6-schedule-quality-audit",
+      "title": "Schedule quality audit",
+      "bundled_core": true,
+      "shop": "schedule-quality-audit",
+      "files": {
+        "SKILL.md": "6391d1aefcc0ee677d9fc3cb4dbd714d3cc66ec4d6b0fe4386850b7d97d3ed14",
+        "reference/report.md": "29beb3d087d07168d8c24b7c76a3ad7a728ce6d00077b6ed6f59e2c2922c0bec",
+        "reference/checks.md": "d9c5876e99e922fc7fab5ef803e5b89fc7576765daa1b8d1a829ce3b7127eac9",
+        "reference/spec.json": "b34570256276ecd8e950b70db7ad3f02f62ffaa12761c0736cdaa3d80fa18af4",
+        "reference/fields.md": "acba6d634782930beebb1500ff5975ebc083852b7fd4e2ef5f1725226d8cf08f",
+        "reference/example.md": "0f4522e4a5ce6486d44fc88ab103c2985d44b67cbbf300cb58de2ffd3f3eb5af",
+        "p6mcp.json": "ade69819e5b9e2d4a22add86edeab3c5c3bcfda466f9fa9bdd490d0b5c017ad3"
+      }
+    },
+    {
+      "name": "schedule-risk",
+      "folder": "p6-schedule-risk",
+      "title": "Schedule risk (Monte Carlo)",
+      "bundled_core": true,
+      "shop": "schedule-risk",
+      "files": {
+        "SKILL.md": "3fcdd621b4158929173d84bb77911705c6684f888edf6f4c23e8bde0cedeeebc",
+        "reference/report.md": "904981cee36ad8ccbb1347306fe7a040496b5438b3cf7028832d51932812a17d",
+        "reference/checks.md": "96b597402d16563770450410c3d1683f3cc18f61ec13b03c455393619726d696",
+        "reference/spec.json": "3cdc33983122148f3c70693e02e35f346db2eebb17a5abcb7d33ec168c18996d",
+        "reference/fields.md": "7bd2a7f7692b6ab090ce80bfeba0e962f493589a38ce74e86177721a789aee1e",
+        "reference/example.md": "28b965f12345d7989f7959306b23e9b57636d3208b7d5a30c0c28ddc81c8100d",
+        "p6mcp.json": "cf005e2e7db38901e2f396bc0d9304f359a9debdb318b995d2e3a8ecab5c291f"
+      }
+    },
+    {
+      "name": "time-impact-analysis",
+      "folder": "p6-time-impact-analysis",
+      "title": "Time impact analysis (fragnet)",
+      "bundled_core": true,
+      "shop": "time-impact-analysis",
+      "files": {
+        "SKILL.md": "7485b9a891ea24b287cffa08f4849fb5c9b51b705fa96a171cff09b647fd3ba4",
+        "reference/report.md": "7d31bf1833d10d7e466ffb9445ae3b382673ede685fb4b2d1f64e7282899515a",
+        "reference/checks.md": "3f995262bcc37af8134a0a4f273b35cd7f267e9b69dc378352cc1a81547e2df5",
+        "reference/spec.json": "8c57fc3bda26a29611ba2a702fc6be53b46a87f7b445b24fadb6196b63a0514c",
+        "reference/fields.md": "46ecb968e03122d914666bed21f93f14d0bd3a7fe78b119c041cd7f493081fd3",
+        "reference/example.md": "128f609b589bf74e542f81837bb4eee35e3985cb5920973a123ca34649d825a8",
+        "p6mcp.json": "a28b7ea03ea6635c68df5e1e8d04b6711219319e1701d49f0c6cf0da003b867e"
+      }
+    },
+    {
+      "name": "trend-report",
+      "folder": "p6-trend-report",
+      "title": "Trend across updates",
+      "bundled_core": true,
+      "shop": "trend-report",
+      "files": {
+        "SKILL.md": "50d14d8add25536b6f3665b47d721fecaa69d66553fc745d835471fbfb39270a",
+        "reference/report.md": "d904fb68c2a53ff7bbbfa45930a706c69bc4dac73ed4fd4b4d02e0697b62b0f7",
+        "reference/checks.md": "99b0b74f263298619ffa62957d66f3007bc100945b817640b2a52b8b8ee2bffd",
+        "reference/spec.json": "b9ea05ed4ec90e41ea5fa9678079e22531a3e094d4575de63052d101d63bcdcd",
+        "reference/fields.md": "70e7c30cecd242b28342de5f80b8a286d0a6ac88b6e1db7a1b665eaf72bedf8f",
+        "reference/example.md": "2100babc87cbda299d06377d5bcc9f0bac7af914a7e763315d59c3259ff11579",
+        "p6mcp.json": "230ef1446d50b9141385828b191b252e9c22e7aa6eae0399bcb6b7a39cbdde0b"
+      }
+    },
+    {
+      "name": "update-import-safely",
+      "folder": "p6-update-import-safely",
+      "title": "Update import (safe)",
+      "bundled_core": true,
+      "shop": "update-import-safely",
+      "files": {
+        "SKILL.md": "16d1a7e501a12cdc6359720310ce0784f6030cfc11a5f6f35bcda30f81e8de83",
+        "reference/report.md": "2de78556d796fa00fb6ff64468fc18fa3583c6f5bbac310145fc8755ba154e80",
+        "reference/checks.md": "01b59f83248c757eb66ea672c1ee2b981f19f3c226db5b2bb721583a21a4af89",
+        "reference/spec.json": "b150f4cf58e87421e178b79ac2355fa82a94ddb9888ddbd5c25f3d59ab5e01f8",
+        "reference/fields.md": "28d68063dacfb77d27becd4dd3ef4b4a75bdcb114750642c25ee51be866916c2",
+        "reference/example.md": "e8c3fb33ef8005a2f9aea20b16df3b7cbfe856c760a6f0429ff8e56c93df4bd8",
+        "p6mcp.json": "689f207320f76306f5d034c6ac10814d4ced9d0f30f56be622968a4e8c7ae47a"
+      }
+    },
+    {
+      "name": "update-integrity-audit",
+      "folder": "p6-update-integrity-audit",
+      "title": "Update integrity audit",
+      "bundled_core": true,
+      "shop": "update-integrity-audit",
+      "files": {
+        "SKILL.md": "01ab28971b048dddd482118a5a339f4396390628597f564b283d0e6fd9810396",
+        "reference/report.md": "094fe1896d0e476b178cf8f1865269f02390f85d1443068946adda271e4f52f6",
+        "reference/checks.md": "f576f65c24ef53b8c21b30e3ae895c52ad7f7ee99c29db729eb8939b72bd2d6d",
+        "reference/spec.json": "9bebd522946a3ab9c6d241d8ff529ccaa9c67da87b605575add330648b024faf",
+        "reference/fields.md": "280858da659e8223b7de8acaa02812ecb8f5b315b75b3059252357ba7c4dd2a0",
+        "reference/example.md": "9eaf8c2c0d48b61e0aafe7374949cc6b2fa948fb697a981a2fb9e530d10917ae",
+        "p6mcp.json": "c69586ce2cf9c3846807152d5e2f3e1c1d4ea11eb360b67de2d4f516c0840acc"
+      }
+    },
+    {
+      "name": "weekly-update-review",
+      "folder": "p6-weekly-update-review",
+      "title": "Weekly update review",
+      "bundled_core": true,
+      "shop": "weekly-update-review",
+      "files": {
+        "SKILL.md": "568528e266d479d627e63621643b052f55be4a03815ab80918e77a655681053a",
+        "reference/report.md": "b1132d5119332da7c73c50f9bfe5e0967c63c5ac031d8fa9460bd3838f9b706e",
+        "reference/checks.md": "de5ec51890a675aff87433be1f60784717f2edb9944c36c51ba1890e5850ef8b",
+        "reference/spec.json": "2617fdfb98a15deb108edcc9882df4d0c4cf9e3ab090de8a26895fe7e45dd9ee",
+        "reference/fields.md": "e6d11f2fc606f714883c6743c662be9d7765558831b8c93bb32b410e0c8265e4",
+        "reference/example.md": "2f0f0320f9a1b984348e7a5f4a4249478c595752de08b2bc1b364a036c5b8f72",
+        "p6mcp.json": "40d899fb956bba032c4b0868c25bcd7363a7f2559be1cb706c1957b48560bd5f"
+      }
+    },
+    {
+      "name": "p6-plan-cn",
+      "folder": "p6-plan-cn",
+      "title": "编制中文施工计划",
+      "bundled_core": false,
+      "source": ".agents/skills/p6-plan-cn",
+      "files": {
+        "agents/openai.yaml": "8982653dc2ab92318cac8e2473c154ec6b925a12aa45fb39f33b6e803284cfb6",
+        "SKILL.md": "4917f3612dff657ffbbf716937dcdf62e3a47ac2a2217f42ecd9b7681355df33"
+      }
+    }
+  ]
+}
