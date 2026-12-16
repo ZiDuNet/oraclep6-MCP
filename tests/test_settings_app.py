@@ -844,13 +844,16 @@ def test_restore_core_skills_and_edited_shop_skills(qtbot, win, env, monkeypatch
     from p6mcp.settings_app.guidance_pages import SkillsPage
     from p6mcp.settings_app.shop_page import ShopPage
     monkeypatch.setattr(guidance_pages, "ask", lambda *a, **k: True)
+    from p6mcp import local_skills
     page, sp, names = win.page(SkillsPage), win.page(ShopPage), core_skills.names()
+    local_names = local_skills.names()
     assert sp.restore_btn.text().replace("&", "") == "Restore core skills..."  # "&": its access key
     assert page.restore_btn.text().replace("&", "") == "Restore core skills..."
     assert page.restore_core() and not page.restore_btn.isEnabled()  # the shop is offline in these tests (env)
     qtbot.waitUntil(lambda: page.job is None, timeout=15000)
-    assert [r["name"] for r in page.rows] == names and page.restore_btn.isEnabled() and win.dirty()
+    assert [r["name"] for r in page.rows] == local_names + names and page.restore_btn.isEnabled() and win.dirty()
     assert [page.view.item(n).source.text() for n in names] == ["Shop"] * len(names)
+    assert [page.view.item(n).source.text() for n in local_names] == ["Local extensions"] * len(local_names)
     assert "copy shipped with MCP for Primavera P6" in win.statusBar().currentMessage()
     stored = {c["name"]: c for c in win.data["custom_skills"]}
     assert [stored[r["name"]]["source"]["sha256"] for r in core_skills.bundle()["skills"]] == \
@@ -942,9 +945,10 @@ def test_skills_page_search_source_filter_and_saved_view(qtbot, win, env):
                        ("baseline use", ["milestones"]), ("low", ["float-watch"]), ("", shown())):
         page.search.setText(text)
         assert shown() == want, text
-    assert [page.source.itemData(i) for i in range(page.source.count())] == ["all", "shop", "shop_edited", "custom"]
+    assert [page.source.itemData(i) for i in range(page.source.count())] == [
+        "all", "shop", "shop_edited", "local", "local_edited", "custom"]
     assert [page.source.itemText(i) for i in range(page.source.count())] == \
-        ["All sources", "Shop", "Shop, edited here", "Yours"]  # the values of the former Source column
+        ["All sources", "Shop", "Shop, edited here", "Local extensions", "Local extension, edited here", "Yours"]
     for src, want in (("shop", ["lookahead-brief"]), ("shop_edited", ["milestones"]), ("custom", ["float-watch"])):
         page.source.setCurrentIndex(page.source.findData(src))
         assert shown() == want and page.view.item(want[0]).source.text() == page.source.currentText()

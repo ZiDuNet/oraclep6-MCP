@@ -1,0 +1,21 @@
+{
+  "schema": 1,
+  "kind": "p6mcp-skill",
+  "name": "portfolio-actions",
+  "title": "多项目行动例会",
+  "description": "基于 P6 组合视图和重点项目短期窗口生成多项目例会材料，集中呈现完工偏差、排程过期、跨项目接口与待落实行动。用于项目群周会、EPC 组合协调和管理层行动跟踪，不替代单项目详细计划评审。",
+  "args": [
+    {"name": "eps", "description": "EPS 节点 ID。与 projects 二选一，均留空时由工具报告参数要求", "default": ""},
+    {"name": "projects", "description": "逗号分隔的项目 ID 清单。与 eps 二选一", "default": ""},
+    {"name": "focus", "description": "逗号分隔的重点项目 ID，用于进一步读取两周窗口，留空则不扩展检查", "default": ""}
+  ],
+  "template": "生成只读的多项目行动例会材料。EPS 为 {eps}，项目清单为 {projects}，重点项目为 {focus}。\n\n先阅读 reference/spec.json 和 reference/report.md。\n1. eps 非空时使用 p6_portfolio(eps=...)，否则把 projects 按逗号拆分、去除空白后使用 p6_portfolio(projects=...)。两者同时为空或同时非空时，请用户明确一个范围，不猜测项目群。\n2. 获取组合视图的所有页面，使用完整 totals。保留每个项目的 last_schedule_date、data_date、finish_variance_wd、min_float_d、stale、links_in 和 links_out。缺少基准、成本或资源数据时保留 null，不补零。\n3. 仅对 focus 明确指定的重点项目调用 p6_lookahead，窗口为两周。重点项目不在组合范围内时单独标注，不能擅自把它加入 totals。读取重点窗口的所有页面。\n4. 组合指标按来源和口径解释：完工偏差为正表示晚于基准，stale 表示本程序修改后尚未重新 F9，links_in/out 是跨项目关系数量线索，并不自动证明责任归属或实际延误。\n5. 行动项必须能追溯到一个工具事实或用户输入。责任人和期限没有证据时写“待指定”“待确认”。建议与 P6 事实分栏，不能把建议写进事实列。\n\n输出中文会议材料，先列需要决策的跨项目问题，再列组合概览、重点项目近期作业、会议行动表和数据限制。不要修改计划、重排优先级或宣称现场责任已分配。",
+  "files": [
+    {"path": "reference/spec.json", "text": "{\n  \"spec\": 1,\n  \"steps\": [\n    {\"id\": \"portfolio\", \"tool\": \"p6_portfolio\", \"args\": {\"eps\": \"{eps}\", \"projects\": \"<split projects argument into a list>\", \"sort\": \"eps\", \"limit\": 100, \"fields\": [\"name\", \"eps_path\", \"status\", \"data_date\", \"last_schedule_date\", \"finish\", \"finish_variance_wd\", \"finish_variance_cd\", \"min_float_d\", \"negative_float\", \"critical\", \"pct_complete\", \"spi\", \"spi_cost\", \"cpi\", \"stale\", \"links_in\", \"links_out\"]}, \"when\": \"pass exactly one of eps or projects; follow next_offset\"},\n    {\"id\": \"focus_window\", \"tool\": \"p6_lookahead\", \"args\": {\"project\": \"<one focus Project ID>\", \"weeks\": 2, \"include_completed\": false, \"fields\": [\"task_name\", \"status_code\", \"total_float_d\"], \"limit\": 100}, \"when\": \"once per explicitly supplied focus project; follow next_offset\"}\n  ],\n  \"facts\": {\n    \"finish_variance_wd\": \"current scheduled finish minus baseline finish, project-calendar working days; positive is later\",\n    \"stale\": \"this server changed the project after its last F9\",\n    \"links_in_and_links_out\": \"counts of cross-project relationships, not responsibility or delay attribution\",\n    \"totals\": \"use returned totals covering the full selected portfolio, not sums of a displayed page\"\n  }\n}\n"},
+    {"path": "reference/report.md", "text": "# 多项目行动例会\n\n## 本次会议需要协调\n\n| 项目或接口 | 可核对的 P6 事实 | 需要协调的问题 | 建议行动 | 责任人 | 期限 |\n|-|-|-|-|-|-|\n\n事实列注明 Project ID、字段和值。建议行动使用“建议”或“待会议确认”。跨项目关系只作为协调线索，延误责任需要进一步分析。\n\n## 组合状态\n\n| 项目 | 数据日期 | 最后 F9 | 完工偏差工作日 | 最低总时差天 | 过期 | 外部输入关系 | 外部输出关系 |\n|-|-|-|-|-|-|-|-|\n\n保留 null 和工具备注，说明无基准项目的偏差不可比。补充工具返回的组合 totals，并标明其覆盖全部选中项目。\n\n## 重点项目未来两周\n\n按重点项目列出近期关键作业、即将开始或完成作业、外部接口及排程过期警告。未指定 focus 时写明本次未展开短期窗口。\n\n## 行动跟踪表\n\n| 编号 | 行动 | 来源事实或用户输入 | 责任人 | 要求完成日期 | 状态 |\n|-|-|-|-|-|-|\n\n新行动没有会议确认时，状态写“待会议确认”，责任人或日期缺失写“待指定”或“待确认”。\n\n## 数据限制\n\n列出排程过期、无基准、指标为空、重点项目不在组合范围以及任何工具错误。指标异常时说明需要进一步核查，不推断原因。\n"}
+  ],
+  "tools": ["p6_lookahead", "p6_portfolio"],
+  "writes": false,
+  "min_app_version": "4.4.1",
+  "version": 1
+}

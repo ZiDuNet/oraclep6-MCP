@@ -395,6 +395,8 @@
   "skill.col.kind": "来源",
   "skill.col.offered": "是否提供",
   "skill.kind.custom": "自定义",
+  "skill.kind.local": "本地扩展",
+  "skill.kind.local_edited": "本地扩展，已编辑",
   "skill.kind.shop": "商店",
   "skill.kind.shop_edited": "商店技能，已在本地编辑",
   "skill.off": "否（已关闭）",

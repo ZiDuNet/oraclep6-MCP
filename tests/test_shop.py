@@ -244,13 +244,15 @@ def test_first_start_online_installs_the_core_set_from_the_shop():
     assert rep["shop"] == CORE + ["float-watch"] and rep["bundle"] == rep["failed"] == [] and rep["error"] is None
     assert new["core_skills_installed"] is True and "turned_off" not in rep
     stored = by_name(new)
-    assert list(stored) == CORE + ["float-watch"]  # a core skill only the live index has is installed too
+    from p6mcp import local_skills
+    assert list(stored) == local_skills.names() + CORE + ["float-watch"]
+    assert rep["local"]["installed"] == local_skills.names()
     assert all(stored[n]["enabled"] for n in CORE)  # skills_disabled no longer turns a core skill off
-    for n in stored:
+    for n in CORE + ["float-watch"]:
         assert shop.status(new, cat.entry(n)) == shop.INSTALLED and not skills.edited(stored[n])
     assert all(stored[n]["description"].endswith("Newer.") for n in CORE)  # the shop's version, not the copy
     assert config.validate(new) == new
-    assert [s.name for s in skills.all_skills(new)] == CORE + ["float-watch"]  # no bundled copy any more
+    assert [s.name for s in skills.all_skills(new)] == local_skills.names() + CORE + ["float-watch"]
 
 
 def test_first_start_offline_uses_the_bundle_with_shop_sources():
@@ -370,10 +372,14 @@ def test_first_start_saves_and_rewrites_the_clients(profile):
     saved = config.read_file()[0]
     assert saved["core_skills_installed"] and saved["schema_version"] == config.CONFIG_VERSION
     assert rep["shop"] == CORE and [c["client"] for c in rep["clients"]] == ["claude_code"]  # one shared folder
-    assert sorted(os.listdir(folder)) == before  # same p6-<name> folders, now the shop's version
+    from p6mcp import local_skills
+    offered = [skills.PREFIX + s.name for s in skills.offered("full", False, saved)]
+    assert sorted(os.listdir(folder)) == sorted(offered)
+    assert set(local_skills.names()) - {"xer-handover"} <= {n[len(skills.PREFIX):] for n in offered}
     for s in skills.offered("full", False, saved):
         assert (folder / skills.folder_name(s) / "SKILL.md").read_text(encoding="utf-8") == skills.skill_md(s)
-        assert s.description.endswith("Newer.")
+        if s.name in CORE:
+            assert s.description.endswith("Newer.")
     assert ad.skills_state() == clients.SKILLS_INSTALLED
     assert core_skills.run_first_start(cat.opener) is None  # once
 
@@ -385,7 +391,8 @@ def test_first_start_of_a_fresh_install(profile):
     rep = core_skills.run_first_start(offline)
     saved = config.read_file()[0]  # a fresh install gets its config.json here
     assert rep["bundle"] == CORE and rep["clients"] == [] and saved["core_skills_installed"]
-    assert [c["name"] for c in saved["custom_skills"]] == CORE
+    from p6mcp import local_skills
+    assert [c["name"] for c in saved["custom_skills"]] == local_skills.names() + CORE
 
 
 def test_run_updates_saves_and_respects_the_switches(profile):

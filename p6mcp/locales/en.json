@@ -395,6 +395,8 @@
   "skill.col.kind": "Source",
   "skill.col.offered": "Offered",
   "skill.kind.custom": "Yours",
+  "skill.kind.local": "Local extensions",
+  "skill.kind.local_edited": "Local extension, edited here",
   "skill.kind.shop": "Shop",
   "skill.kind.shop_edited": "Shop, edited here",
   "skill.off": "No (turned off)",

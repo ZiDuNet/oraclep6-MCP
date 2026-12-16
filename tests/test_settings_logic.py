@@ -113,18 +113,24 @@ def test_skill_source_and_filter():
              "source": {"shop": "lookahead-brief"}, "edited": False},
             {"name": "milestones", "title": "Milestone tracker", "description": "Against the baseline.",
              "source": {"shop": "milestones"}, "edited": True}]
-    assert [sl.skill_source(r) for r in rows] == ["custom", "shop", "shop_edited"]
-    assert sl.SKILL_SOURCES == ("shop", "shop_edited", "custom")
+    local = {"name": "constraints", "title": "Constraints", "description": "Weekly readiness.",
+             "source": {"bundle": "local", "name": "constraints"}, "edited": False}
+    edited = dict(local, name="edited-constraints", edited=True)
+    assert [sl.skill_source(r) for r in rows + [local, edited]] == [
+        "custom", "shop", "shop_edited", "local", "local_edited"]
+    assert sl.SKILL_SOURCES == ("shop", "shop_edited", "local", "local_edited", "custom")
+    rows += [local, edited]
 
     def names(query="", source="all"):
         return [r["name"] for r in sl.filter_skills(rows, query, source)]
-    assert names() == ["float-watch", "lookahead-brief", "milestones"]
+    assert names() == ["float-watch", "lookahead-brief", "milestones", "constraints", "edited-constraints"]
     assert names("LOOK-AHEAD") == ["lookahead-brief"]  # case ignored
     assert names("p6-mile") == ["milestones"]  # the ID as the pages show it
     assert names("  float   low ") == ["float-watch"]  # every word, in the title or the description
     assert names("float baseline") == []
     assert names(source="shop") == ["lookahead-brief"] and names(source="shop_edited") == ["milestones"]
     assert names(source="custom") == ["float-watch"] and names("brief", "custom") == []
+    assert names(source="local") == ["constraints"] and names(source="local_edited") == ["edited-constraints"]
 
 
 def test_ui_state_file(tmp_path, monkeypatch):

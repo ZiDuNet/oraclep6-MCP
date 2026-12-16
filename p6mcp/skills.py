@@ -147,8 +147,7 @@ def content_sha(item: dict) -> str:
 
 
 def edited(item: dict) -> bool:
-    """A stored shop skill whose content changed since its install (no content_sha recorded: edited, so an
-    automatic update never replaces what it cannot compare). False for the user's own skills."""
+    """A shop or bundled local skill whose content changed since installation. Automatic updates leave it alone."""
     src = item.get("source")
     if not isinstance(src, dict):
         return False
@@ -181,8 +180,9 @@ def check_skill(item, others: tuple[str, ...] = (), strict: bool = False) -> lis
     if not isinstance(item.get("enabled", True), bool):
         errs.append("enabled must be true or false")
     src = item.get("source")
-    if src is not None and not (isinstance(src, dict) and isinstance(src.get("shop"), str)):
-        errs.append("source must be {shop, version, sha256, content_sha}")
+    if src is not None and not (isinstance(src, dict)
+                                and (isinstance(src.get("shop"), str) or src.get("bundle") == "local")):
+        errs.append("source must be a shop or bundled local skill with version, sha256 and content_sha")
     files = item.get("files", [])
     if not isinstance(files, list):
         errs.append("files must be a list")
@@ -269,6 +269,26 @@ def custom_skills(cfg: Optional[dict]) -> list[Skill]:
 def pending_core(cfg: Optional[dict]) -> bool:
     """The Settings app has not installed the core set yet (None, a missing file: not yet)."""
     return not (cfg or {}).get("core_skills_installed")
+
+
+def pending_local(cfg: Optional[dict]) -> bool:
+    """The distribution's local extension skills still need to be added to this configuration."""
+    from p6mcp import local_skills
+    installed = {}
+    names = set()
+    for it in (cfg or {}).get("custom_skills") or []:
+        source = it.get("source") or {}
+        names.add(it.get("name"))
+        if source.get("bundle") == "local":
+            installed[source.get("name")] = it
+    for item in local_skills.items():
+        current = installed.get(item["name"])
+        if current is None and item["name"] not in names:
+            return True
+        source = (current or {}).get("source") or {}
+        if current is not None and source.get("sha256") != item["sha256"] and not edited(current):
+            return True
+    return False
 
 
 def bundled_core(cfg: Optional[dict]) -> list[Skill]:

@@ -15,6 +15,7 @@ ICON = os.path.join(BRAND, "ico", "p6mcp.ico")
 datas = [(os.path.join(ROOT, "p6mcp", "locales", "*.json"), os.path.join("p6mcp", "locales")),
          (os.path.join(ROOT, "p6mcp", "locales", "tools", "*.json"), os.path.join("p6mcp", "locales", "tools")),
          (os.path.join(ROOT, "p6mcp", "data", "core_skills", "*.json"), os.path.join("p6mcp", "data", "core_skills")),
+         (os.path.join(ROOT, "p6mcp", "data", "local_skills", "*.json"), os.path.join("p6mcp", "data", "local_skills")),
          (os.path.join(ROOT, "p6mcp", "remote", "brand_mark.svg"), os.path.join("p6mcp", "remote")),
          # the HTML dashboard page: template, script, styles, the fonts it embeds and their licences
          (os.path.join(ROOT, "p6mcp", "core", "htmldash", "web", "*.*"), os.path.join("p6mcp", "core", "htmldash", "web")),

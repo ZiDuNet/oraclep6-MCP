@@ -6,8 +6,8 @@
   and offered by skills.all_skills until the core set is installed (the server's MCP prompts work meanwhile).
 - install(): each core skill from the live shop, else from the copy, stored like any shop install (source
   {shop, version, sha256, content_sha}: the Shop page shows later updates). first_start() runs it once at the
-  first start of the Settings app (core_skills_installed). Restore core skills (Skills and Shop pages) runs it
-  again.
+  first start of the Settings app (core_skills_installed). Restore core skills (Skills and Shop pages) also
+  restores this distribution's local extension skills.
 - updates(): with auto_update on, the tray brings every skill installed from the shop and not edited here
   (skills.edited) to the shop's version; an edited one is left alone (the Shop page shows its update).
 No Qt here; the network goes through opener (the tests fake it).
@@ -111,7 +111,9 @@ def install(data: dict, opener=urllib.request.urlopen, index: Optional[dict] = N
     bundled copy. A core skill installed from the shop already is updated in place (its on/off state kept) or
     kept when it is current and not edited; a skill of the user's holding a core name is left alone. After the
     first shop error the rest comes from the copy (no wait per skill); with the shop turned off, only the copy.
-    Returns (data, report {shop, bundle, kept, conflicts, failed [{name, error}], error})."""
+    Returns (data, report {shop, bundle, kept, conflicts, failed [{name, error}], error, local})."""
+    from p6mcp import local_skills
+    data, local_rep = local_skills.install(data, restore=True)
     idx = index if index is not None else _index(data, opener)
     rep: dict = {"shop": [], "bundle": [], "kept": [], "conflicts": [], "failed": [], "error": idx.get("error")}
     live = {e["name"]: e for e in idx.get("skills") or []}
@@ -148,6 +150,7 @@ def install(data: dict, opener=urllib.request.urlopen, index: Optional[dict] = N
             rep["failed"].append({"name": name, "error": str(e)})
             continue
         rep[origin].append(name)
+    rep["local"] = local_rep
     return data, rep
 
 
@@ -159,7 +162,12 @@ def first_start(data: dict, opener=urllib.request.urlopen, index: Optional[dict]
     for c in data.get("custom_skills") or []:
         if isinstance(c.get("source"), dict) and not c["source"].get("content_sha"):
             c["source"]["content_sha"] = skills.content_sha(c)
+    local_before = {c["name"] for c in data.get("custom_skills") or []}
     data, rep = install(data, opener, index)
+    local_rep = rep.get("local") or {}
+    installed = local_rep.get("installed") or []
+    local_rep["installed"] = [name for name in installed if name not in local_before]
+    local_rep["updated"] = (local_rep.get("updated") or []) + [name for name in installed if name in local_before]
     if not rep["failed"]:
         data["core_skills_installed"] = True
     return data, rep
@@ -215,18 +223,22 @@ def refresh_clients(data: dict) -> list[dict]:
 
 
 def run_first_start(opener=urllib.request.urlopen) -> Optional[dict]:
-    """At every start of the Settings app: nothing once the core set is installed; else first_start, save the
-    settings (a fresh install gets its config.json here) and rewrite the clients' P6 skills. None when there
-    was nothing to do or the settings are unreadable (the window reports them)."""
+    """At every start of the Settings app: install the core set and add or upgrade unedited local extensions,
+    save the settings and rewrite the clients' P6 skills. None when everything is current or unreadable."""
     from p6mcp import config
     try:
         data = config.read_file()[0]
     except config.ConfigError:
         return None
     data = data if data is not None else config.validate({})
-    if not skills.pending_core(data):
+    if not skills.pending_core(data) and not skills.pending_local(data):
         return None
-    new, rep = first_start(data, opener)
+    from p6mcp import local_skills
+    if skills.pending_core(data):
+        new, rep = first_start(data, opener)
+    else:
+        new, local_rep = local_skills.install(data)
+        rep = {"local": local_rep}
     config.save(new)
     rep["clients"] = refresh_clients(new)
     return rep

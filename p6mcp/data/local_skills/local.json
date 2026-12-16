@@ -1,0 +1,26 @@
+{
+  "schema": 1,
+  "origin": "P6-MCP-CN local extensions",
+  "skills": [
+    {
+      "name": "change-closeout",
+      "version": 1,
+      "sha256": "5ef9a09caaf7d42f3147f57e8ffdc7b55597825f3d1d65addfe57f95e45af237"
+    },
+    {
+      "name": "portfolio-actions",
+      "version": 1,
+      "sha256": "fc764b4410bed8669205a2e0d36cdd624610ee870ad39916d97591c220c19070"
+    },
+    {
+      "name": "weekly-constraints",
+      "version": 1,
+      "sha256": "792d002848c09f805365ccda33f7effa9bca7e1b7123b139664f4940990f15c7"
+    },
+    {
+      "name": "xer-handover",
+      "version": 1,
+      "sha256": "271ad50cc1df887487580a2f5fe7a9daf7f0f3e3014715f6e80a98e569fa369b"
+    }
+  ]
+}

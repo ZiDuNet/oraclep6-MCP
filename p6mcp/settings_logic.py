@@ -484,11 +484,14 @@ def skill_rows(data: dict) -> list[dict]:
     return rows
 
 
-SKILL_SOURCES = ("shop", "shop_edited", "custom")  # skill.kind.<source>: Shop, Shop, edited here, Yours
+SKILL_SOURCES = ("shop", "shop_edited", "local", "local_edited", "custom")
 
 
 def skill_source(row: dict) -> str:
-    """Source of a skill_rows() row: shop, shop_edited (a shop skill changed here) or custom (the user's own)."""
+    """Origin filter of a skill row, including the distribution's local extensions."""
+    source = row.get("source") or {}
+    if source.get("bundle") == "local":
+        return "local_edited" if row.get("edited") else "local"
     if row.get("source"):
         return "shop_edited" if row.get("edited") else "shop"
     return "custom"

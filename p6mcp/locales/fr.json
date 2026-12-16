@@ -394,6 +394,8 @@
   "skill.col.kind": "Origine",
   "skill.col.offered": "Proposée",
   "skill.kind.custom": "La vôtre",
+  "skill.kind.local": "Extensions locales",
+  "skill.kind.local_edited": "Extension locale, modifiée ici",
   "skill.kind.shop": "Boutique",
   "skill.kind.shop_edited": "Boutique, modifiée ici",
   "skill.off": "Non (désactivée)",

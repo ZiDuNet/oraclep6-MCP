@@ -1,0 +1,22 @@
+{
+  "schema": 1,
+  "kind": "p6mcp-skill",
+  "name": "weekly-constraints",
+  "title": "周计划就绪与约束清单",
+  "description": "从 P6 短期计划生成周计划准备清单，核对逻辑、进度、日历与资源事实，并将图纸、材料、工作面、许可和班组列为待现场责任人确认的约束。用于周计划会前准备、lookahead 就绪检查和约束清理，不替代正式周承诺或 PPC。",
+  "args": [
+    {"name": "project", "description": "P6 项目 ID", "default": null},
+    {"name": "weeks", "description": "从数据日期起检查的周数，1 至 4", "default": "1"},
+    {"name": "wbs", "description": "可选 WBS 名称过滤词，留空检查整个项目", "default": ""}
+  ],
+  "template": "为项目 {project} 编制未来 {weeks} 周的只读就绪与约束清单，WBS 过滤词为 {wbs}。这是周计划会前准备材料，不是已批准的周承诺。\n\n先阅读 reference/spec.json 和 reference/readiness.md，按工具真实返回字段执行。\n1. 用 p6_lookahead 获取窗口及作业，wbs 非空时传入 wbs_name_contains。窗口内未完成、逻辑或数据异常的活动优先。读取所依赖的全部分页。\n2. 用 p6_progress_check 检查进度一致性和逻辑外进度，保留工具给出的异常类型和样本。\n3. 对需要形成周计划候选的作业，用 p6_get_activity 逐项获取紧前紧后关系、约束、日历、资源、作业码和备注。作业很多时先向用户确认本次评审范围，不能用未检查的少数样本代表全部。\n4. 按 reference/readiness.md 区分 P6 数据事实、需要人工核实的施工约束和待讨论建议。不能仅凭紧前关系完成就判定图纸、材料、工作面、许可或班组已就绪。P6 中没有约束记录也不代表现场没有约束。\n5. 输出候选活动、阻塞事实、待确认约束、责任人和要求完成日期。责任人和完成日期若没有输入或 P6 字段证据，必须标“待指定”或“待确认”，不得虚构。\n\n按 reference/report.md 用中文输出。若排程状态为过期，在开头提示日期和时差来自上一次 F9。若作业关系超过工具返回上限，按 links_note 标记关系核对不完整。不要生成 PPC、TA、TMR 或正式完成承诺，因为当前数据源没有周承诺快照和闭环兑现记录。",
+  "files": [
+    {"path": "reference/spec.json", "text": "{\n  \"spec\": 1,\n  \"steps\": [\n    {\"id\": \"window\", \"tool\": \"p6_lookahead\", \"args\": {\"project\": \"{project}\", \"weeks\": \"{weeks}\", \"include_completed\": false, \"include_in_progress\": true, \"fields\": [\"task_name\", \"status_code\", \"total_float_d\"], \"limit\": 100}, \"when\": \"always; add wbs_name_contains={wbs} only when nonempty; follow next_offset\"},\n    {\"id\": \"progress\", \"tool\": \"p6_progress_check\", \"args\": {\"project\": \"{project}\", \"limit\": 100}, \"when\": \"always; retain all reported categories and follow the available sample paging when relied on\"},\n    {\"id\": \"activity\", \"tool\": \"p6_get_activity\", \"args\": {\"project\": \"{project}\", \"task_code\": \"<Activity ID from window>\", \"detail\": \"brief\"}, \"when\": \"once for every activity in the agreed review scope\"}\n  ],\n  \"scope\": \"If the full window is too large for an activity-by-activity review, ask the user to narrow the WBS or select activities. Report the reviewed fraction explicitly.\",\n  \"not_available\": [\"weekly commitments\", \"constraint closure approvals\", \"PPC snapshots\", \"TA and TMR snapshots\"]\n}\n"},
+    {"path": "reference/readiness.md", "text": "# 就绪判定分层\n\n## P6 可提供的事实\n\n- 窗口：fcst_start、fcst_finish、window、total_float_d、status_code，以及 data_date 和 schedule_state。\n- 逻辑：predecessors、successors、关系类型、lag_d、other_project。紧前关系是否完成只能按关系类型、实际进度和当前数据判断，不能把所有紧前关系一律当成 FS 完成条件。\n- 时间约束：cstr_type、cstr_date 及第二约束。它说明 P6 的时间限制，不等同于现场约束已解除。\n- 执行条件记录：calendar、assignments、codes、udfs、notebooks。字段缺失应写“未记录”，不能改写成“已满足”。\n- 数据质量：p6_progress_check 的逻辑外进度和状态异常。异常需要责任人核实，不自动修改。\n\n## 必须由现场或专业责任人确认的施工约束\n\n| 约束 | 需要的确认 | 常见责任角色，仅作为待指定建议 |\n|-|-|-|\n| 图纸与技术文件 | 施工版图纸、规格书、方案、交底是否适用并已批准 | 设计或技术负责人 |\n| 材料与设备 | 到货、验收、复检、领用条件及缺料替代审批 | 采购、物资或质量负责人 |\n| 工作面与接口 | 上道工序移交、空间、交叉作业、临时设施及外部接口 | 施工或区域负责人 |\n| 许可与 HSE | 作业票、风险分析、隔离、检测及应急条件 | HSE 与施工负责人 |\n| 人员与机具 | 合格班组、数量、资格、机具和检维修状态 | 施工或资源负责人 |\n| 质量验收 | 检验试验计划、见证点、验收人员和记录条件 | 质量负责人 |\n\n这些角色不是工具返回值。没有项目责任矩阵时，责任人写“待指定”，角色放入建议栏。要求完成日期应来自用户、会议纪要或明确的项目字段；由 AI 提出的日期只可作为待确认建议，并说明依据。\n\n只有用户或其授权责任人提供明确确认时，才把待确认约束改为“已确认”。将该确认作为本次报告输入记录下来，不写回 P6，也不伪造审批记录。本技能不计算 PPC、TA 或 TMR。\n"},
+    {"path": "reference/report.md", "text": "# 周计划就绪与约束清单：{project}\n\n## 评审范围与数据状态\n\n写明数据日期、评审窗口、WBS 范围、实际检查作业数与窗口作业总数、最后 F9 和过期警告。\n\n## 优先处理\n\n| 活动 | P6 事实或数据异常 | 影响 | 待核实内容 |\n|-|-|-|-|\n\n## 逐项约束清单\n\n| 活动 | 图纸 | 材料设备 | 工作面接口 | 许可 HSE | 班组机具 | 质量验收 | 责任人 | 要求完成日期 |\n|-|-|-|-|-|-|-|-|-|\n\n每项使用“P6 已记录的阻塞”“待确认”“用户已确认并注明来源”或“不适用且经责任人确认”。不得空白代表就绪。\n\n## 进度与逻辑问题\n\n列出 p6_progress_check 的异常和外部接口，附对应工具类别。无异常仅表示该工具未发现问题。\n\n## 会前待办\n\n| 行动 | 责任人 | 要求完成日期 | 依据或待确认事项 |\n|-|-|-|-|\n\n结尾注明本清单供周计划评审，尚未形成正式周承诺，不产生 PPC。\n"}
+  ],
+  "tools": ["p6_get_activity", "p6_lookahead", "p6_progress_check"],
+  "writes": false,
+  "min_app_version": "4.4.1",
+  "version": 1
+}

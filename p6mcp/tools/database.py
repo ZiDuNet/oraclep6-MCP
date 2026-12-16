@@ -320,7 +320,8 @@ def p6_schedule_options(project: Optional[ProjectId] = None, xer_path: Optional[
                         xer_project: Optional[str] = None) -> dict:
     """Schedule options (P6 Tools > Schedule > Options) stored for a project, found in an XER file
     (SCHEDOPTIONS), or both side by side with the differences first. Read only: nothing is written,
-    and p6_import_xer does not import them. The key activity is shown as an Activity ID. lag_rule
+    p6_import_xer writes them by default for new and update projects, not baselines
+    (import_schedule_options overrides this). The key activity is shown as an Activity ID. lag_rule
     gives the calendar used for lag days. xer_project picks the project when the XER has several."""
     if not project and not xer_path:
         raise ValueError(_t("give project, xer_path or both"))

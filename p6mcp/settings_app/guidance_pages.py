@@ -385,7 +385,7 @@ class SkillDialog(QDialog):
         super().accept()
 
 
-SOURCE_LEVEL = {"shop": "info", "shop_edited": "warn", "custom": "idle"}  # badge colours of the Source values
+SOURCE_LEVEL = {"shop": "info", "shop_edited": "warn", "local": "ok", "local_edited": "warn", "custom": "idle"}
 LIST_COLUMNS = (("id", 10), ("offered", 10), ("source", 6))  # list cells (minimum characters), hidden last first
 
 
@@ -714,7 +714,7 @@ class SkillsPage(QWidget):
         self._apply(settings_logic.remove_skill(self.win.data, r["name"]))
         return True
 
-    # -- the core set (p6mcp.core_skills)
+    # -- the upstream core set and this distribution's local extension skills
     def restore_core(self) -> bool:
         """Reinstall the core skills (from the shop, else the copy shipped with the app) on the thread pool; the
         result edits win.data like the other actions (Save). Also the Shop page's button."""
@@ -736,12 +736,17 @@ class SkillsPage(QWidget):
         self._apply(data)
         from p6mcp.settings_app.shop_page import ShopPage  # imports this module: loaded on use
         self.win.page(ShopPage).refresh()
-        n = len(rep["shop"]) + len(rep["bundle"])
-        done = tr("skill.restore.done", n=n, kept=len(rep["kept"])) if not rep["bundle"] else \
-            tr("skill.restore.done.offline", n=n, kept=len(rep["kept"]), err=rep["error"] or "")
-        problems = rep["conflicts"] or rep["failed"]
+        local_rep = rep.get("local") or {}
+        n = len(rep["shop"]) + len(rep["bundle"]) + len(local_rep.get("installed") or []) \
+            + len(local_rep.get("updated") or [])
+        kept = len(rep["kept"]) + len(local_rep.get("kept") or [])
+        done = tr("skill.restore.done", n=n, kept=kept) if not rep["bundle"] else \
+            tr("skill.restore.done.offline", n=n, kept=kept, err=rep["error"] or "")
+        problems = rep["conflicts"] or rep["failed"] or local_rep.get("conflicts") or local_rep.get("failed")
         if problems:
-            names = ", ".join(rep["conflicts"] + [f["name"] for f in rep["failed"]])
+            names = ", ".join(rep["conflicts"] + [f["name"] for f in rep["failed"]]
+                              + (local_rep.get("conflicts") or [])
+                              + [f["name"] for f in (local_rep.get("failed") or [])])
             self.win.error(done + " " + tr("skill.restore.partial", names=names))
         else:
             self.win.flash(done)

@@ -1,0 +1,22 @@
+{
+  "schema": 1,
+  "kind": "p6mcp-skill",
+  "name": "change-closeout",
+  "title": "计划变更闭环复核",
+  "description": "复核已经批准的 P6 计划变更，分别验证落库、EPPM 推送、P6 排程和回读证据，形成未完成事项清单。用户询问修改是否真正完成、变更闭环、写入后核对或更新验收时使用。",
+  "args": [
+    {"name": "project", "description": "P6 项目 ID", "default": null},
+    {"name": "since", "description": "本次变更开始时间，格式 YYYY-MM-DD 或 YYYY-MM-DD HH:MM，留空表示不按时间筛选日志", "default": ""},
+    {"name": "other", "description": "可选的对比项目或基准项目 ID，留空使用当前项目基准", "default": ""}
+  ],
+  "template": "对项目 {project} 做一次只读的变更闭环复核。变更起点为 {since}，可选对比项目为 {other}。本次复核不批准、不补做也不重试任何写入、推送、拉取或排程。\n\n先阅读 reference/spec.json 和 reference/evidence.md，按其工具调用和字段定义收集证据。\n1. 用 p6_diagnose 确认数据源、写入许可和是否需要重启，再用 p6_project_summary 获取当前项目状态。\n2. 用 p6_edit_log 查阅本程序已经确认的变更记录。它只是本程序的日志，不是 P6 或 EPPM 全量审计。必须读取所依赖的所有日志页，并标出已撤销的记录。\n3. 当用户提供 other 时，用 p6_compare_projects 比较项目与指定项目；other 留空且项目没有基准时，记录“未比较”，不得自行挑选项目。用户要求按活动逐项验收时，读取比较结果的全部页面。\n4. 仅当 p6_diagnose 表明当前是 EPPM 数据源时调用 p6_eppm_status。分别报告待推送变更、工作副本拉取时间、服务端他人变更和最后一次推送。检查失败时如实标记未验证。\n5. 根据摘要、日志和 EPPM 状态逐项区分“有证据”“无相关记录”“未验证”。只有日志证明写入且回读证明字段当前值符合用户已批准的方案，才能说该字段已落库并回读。日期、时差和关键路径只能来自 P6 排程结果。\n\n输出中文复核报告，包含数据源和检查范围、已批准的变更与实际证据对照表、排程状态、逐项结论、阻塞项和后续人工动作。报告模板见 reference/report.md。把预览、确认令牌、已落库、已推送、已排程、已拉取和已回读作为不同状态。缺少排程或回读证据时，结论必须是“闭环未完成”，不能推测后台已经完成。用户提供的变更方案未包含具体字段时，只验收日志实际记录的范围，不声称所有业务意图均已实现。",
+  "files": [
+    {"path": "reference/spec.json", "text": "{\n  \"spec\": 1,\n  \"steps\": [\n    {\"id\": \"environment\", \"tool\": \"p6_diagnose\", \"args\": {}, \"when\": \"always\"},\n    {\"id\": \"summary\", \"tool\": \"p6_project_summary\", \"args\": {\"project\": \"{project}\"}, \"when\": \"always\"},\n    {\"id\": \"log\", \"tool\": \"p6_edit_log\", \"args\": {\"project\": \"{project}\", \"since\": \"{since}\", \"limit\": 100}, \"when\": \"omit since when the argument is empty; follow next_offset for every page relied on\"},\n    {\"id\": \"compare\", \"tool\": \"p6_compare_projects\", \"args\": {\"project\": \"{project}\", \"other\": \"{other}\", \"section\": \"activities\", \"limit\": 100}, \"when\": \"other is supplied; omit other only to use the project baseline; a missing baseline is unverified, not a reason to select another project\"},\n    {\"id\": \"eppm\", \"tool\": \"p6_eppm_status\", \"args\": {\"check_server\": true}, \"when\": \"only in EPPM data-source mode\"}\n  ],\n  \"evidence\": {\n    \"written\": \"p6_edit_log confirmed entries that are not undone\",\n    \"pushed\": \"EPPM pending changes plus last_push; last_push alone does not prove all changes were sent\",\n    \"scheduled\": \"project dates.last_f9 and edit-log schedule_eppm job facts when present; a job request alone is insufficient\",\n    \"read_back\": \"current p6_project_summary or explicit activity comparison after the relevant write\"\n  }\n}\n"},
+    {"path": "reference/evidence.md", "text": "# 证据判定\n\n| 状态 | 可接受的证据 | 不足以得出结论的情况 |\n|-|-|-|\n| 已落库 | 未撤销的 p6_edit_log 确认记录，及其 before、after、commit | dry_run、would_do、confirmation_token、调用失败 |\n| 已回读 | 写入后的当前项目摘要，或活动对比中当前一侧的字段 | 只有日志 after，没有当前数据回读 |\n| 已推送 | EPPM pending 已无该净变更，同时存在相符的推送记录 | 单次 last_push 成功但仍有 pending，或推送记录无法对应范围 |\n| 已排程 | EPPM 排程日志中的完成任务与项目当前 last_f9 相符 | 仅发起排程、作业失败、仍在等待、只有本地 CPM 试算 |\n| 已拉取 | EPPM pulled_at 晚于相关推送或排程，并且无阻塞错误 | 工作副本仍是旧 pulled_at，或拉取报错 |\n\nEPPM 的 changed_on_server 是活动粒度的他人变化线索，不代表本项目全部对象均未变化。它不是完整服务端审计。无法访问服务端时，将该项列为未验证。\n\np6_edit_log 只记录本程序确认的写入及本程序排程日志。P6 桌面端或其他客户端的修改可能没有对应记录。恢复备份后，undone 为真的记录不能作为当前落库证据。\n\n排程过期意味着本项目被本程序修改后尚未重新 F9。此时日期、总时差和关键路径仍应标为待重新排程，不能用 p6_project_summary 中的旧值证明变更后的完工日期。\n"},
+    {"path": "reference/report.md", "text": "# 计划变更闭环复核：{project}\n\n## 检查范围\n\n- 数据源、数据库或 EPPM 工作副本、检查时间范围。\n- 用户已批准的变更范围，以及本次实际能核对的范围。\n\n## 变更与证据对照\n\n| 对象或字段 | 已批准内容 | 落库证据 | 当前回读 | EPPM 推送 | 结论 |\n|-|-|-|-|-|-|\n\n## 排程与数据新鲜度\n\n逐项写明最后 F9、是否过期、EPPM 拉取时间、排程任务及日志状态。没有相关证据就写“未验证”。\n\n## 未完成事项\n\n| 事项 | 证据缺口或错误 | 建议责任人 | 下一步需要用户批准的动作 |\n|-|-|-|-|\n\n最后给出“闭环完成”“闭环未完成”或“证据不足，无法判定”。只有所有批准范围内项目均有落库、必要的 EPPM 推送与排程、以及回读证据，才能使用“闭环完成”。\n"}
+  ],
+  "tools": ["p6_compare_projects", "p6_diagnose", "p6_edit_log", "p6_eppm_status", "p6_project_summary"],
+  "writes": false,
+  "min_app_version": "4.4.1",
+  "version": 1
+}
