@@ -307,7 +307,7 @@ def test_write_needs_the_write_scope(live):
     async def steps(s):
         return await s.call_tool("p6_update_activities", args)
     res = _session(live, "tok-read", steps)
-    assert res.is_error and "approved read only" in res.content[0].text
+    assert res.is_error and "does not carry P6 write access" in res.content[0].text
 
 
 def test_a_removed_tool_name_answers_with_the_4_0_refusal(live):

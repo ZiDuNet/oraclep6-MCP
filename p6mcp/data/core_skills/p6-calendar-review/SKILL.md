@@ -2,7 +2,7 @@
 name: p6-calendar-review
 description: "Calendars of a P6 project and their problems: the project, activity and resource calendars it uses, holiday gaps per year, holidays one calendar works and the project calendar does not, work weeks that differ from the project calendar and stale hours per day, with proposals to make in P6 (read only, no calendar is changed). Use when the user asks to check or review the calendars of a project, its holidays or its hours per day."
 ---
-<!-- p6mcp skill: written by P6 MCP Settings, overwritten on the next install -->
+<!-- p6mcp skill: written by PrimaPilot Settings, overwritten on the next install -->
 <!-- p6mcp files: ["reference/report.md", "reference/checks.md", "reference/spec.json", "reference/fields.md", "reference/example.md"] -->
 
 # Calendar review

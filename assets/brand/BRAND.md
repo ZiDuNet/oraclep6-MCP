@@ -1,4 +1,4 @@
-# MCP for Primavera P6 brand assets
+# PrimaPilot brand assets
 
 The supplied `image-1.svg` combines a schedule/network symbol with a vertical wordmark. The application icon crops
 the symbol, preserving its navy schedule bars, cyan network and red connector. Horizontal lockups pair that symbol

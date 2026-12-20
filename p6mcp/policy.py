@@ -64,7 +64,7 @@ TOOL_KIND: dict[str, str] = {
     # destructive
     "p6_delete_activity": DESTRUCTIVE, "p6_delete_project": DESTRUCTIVE, "p6_restore_backup": DESTRUCTIVE,
     "p6_eppm_push": DESTRUCTIVE,  # writes to the P6 EPPM server
-    # MCP for Primavera P6 settings (p6_use_database: the data source of this server process only, never saved)
+    # PrimaPilot settings (p6_use_database: the data source of this server process only, never saved)
     "p6_shop_install": CONFIG, "p6_use_database": CONFIG,
 }
 
@@ -92,7 +92,7 @@ NO_DB_TOOLS = frozenset({"p6_diagnose", "p6_inspect_xer", "p6_shop_search", "p6_
                          "p6_use_database"})
 # The skill shop (p6mcp.shop): GitHub reads, offered only while the setting shop_enabled is on
 SHOP_TOOLS = frozenset({"p6_shop_search", "p6_shop_get", "p6_shop_install"})
-SHOP_OFF = (_t("The skill shop is turned off. Turn on 'Allow the skill shop' in MCP for Primavera P6 Settings (Tools "
+SHOP_OFF = (_t("The skill shop is turned off. Turn on 'Allow the skill shop' in PrimaPilot Settings (Tools "
                "and safety), then restart your MCP client."))
 
 assert BASIC_TOOLS <= {t for t, k in TOOL_KIND.items() if k == READ}
@@ -123,14 +123,14 @@ def listed(tool: str, profile: str, allow_writes: bool, shop: bool = True) -> bo
     return True
 
 
-WRITES_OFF = (_t("Write operations are disabled. Turn on 'Allow write operations' in MCP for Primavera P6 Settings "
+WRITES_OFF = (_t("Write operations are disabled. Turn on 'Allow write operations' in PrimaPilot Settings "
                  "(Tools and safety) to use this tool."))
 
 
 def write_refusal(profile: str, allow_writes: bool) -> Optional[str]:
     """Why no database write may run under these settings (None = writes allowed)."""
     if profile != "full":
-        return (_t("Writes need the Full tool profile. Switch the tool profile to Full in MCP for Primavera P6 "
+        return (_t("Writes need the Full tool profile. Switch the tool profile to Full in PrimaPilot "
                    "Settings, then restart your MCP client."))
     if not allow_writes:
         return WRITES_OFF
@@ -143,24 +143,24 @@ def refusal(tool: str, profile: str, allow_writes: bool, shop: bool = True) -> O
     if tool in SHOP_TOOLS and not shop:
         return SHOP_OFF
     if profile == "review" and tool not in REVIEW_TOOLS:
-        return (_t("{tool} is not available in the Review tool profile. Switch the tool profile to Full in MCP for "
-                   "Primavera P6 Settings, then restart your MCP client.", tool=tool))
+        return (_t("{tool} is not available in the Review tool profile. Switch the tool profile to Full in PrimaPilot "
+                   "Settings, then restart your MCP client.", tool=tool))
     if profile != "full" and tool not in PROFILE_TOOLS.get(profile, BASIC_TOOLS):
-        return (_t("{tool} is not available in the Basic tool profile. Switch the tool profile to Full in MCP for "
-                   "Primavera P6 Settings, then restart your MCP client.", tool=tool))
+        return (_t("{tool} is not available in the Basic tool profile. Switch the tool profile to Full in PrimaPilot "
+                   "Settings, then restart your MCP client.", tool=tool))
     if k in (WRITE, DESTRUCTIVE):
         return write_refusal(profile, allow_writes)
     return None
 
 
 # ----------------------------------------------------------------- remote clients (claude.ai, ChatGPT)
-# A remote client reaches the server through the remote access server (p6mcp.remote), approved on this PC with
-# OAuth. It is exposed to prompt injection from whatever it reads, so it gets less than a local client:
+# A remote client reaches the server through the remote access server (p6mcp.remote) with the same global token as
+# local clients. It is exposed to prompt injection from whatever it reads, so it gets less than a local client:
 # - tools that take or write a path on this PC are never offered (the remote user has no access to that folder),
 #   except the file handoff tools below;
 # - destructive and config tools and the skill shop are never offered;
 # - writes, p6_eppm_pull and p6_pmdb_refresh (they rewrite a local copy), need the remote switch remote_allow_writes
-#   on top of the local rules, and a grant approved with edits (scope p6:write);
+#   on top of the local rules, and the write scope carried by the shared token;
 # - file handoff (remote_allow_files, off by default): the exports write into a private folder of the connection and
 #   give a one-time download link; p6_inspect_xer and p6_import_xer read an XER the user uploaded through a one-time
 #   upload page (upload_id instead of a path). p6_import_xer stays a write (remote edits switch and p6:write).
@@ -185,14 +185,15 @@ REMOTE_OFF = ("{tool} is not available to remote clients (claude.ai, ChatGPT): i
               "the PC, or deletes data. Use it from a local client on the PC.")
 REMOTE_PATH_ARG = ("{arg} is not available to remote clients: it names a file on the PC. Use this tool from a local "
                    "client on the PC for that.")
-REMOTE_NO_GRANT = _t("This connection has no access to P6 data. Connect again and approve it on the PC.")
-REMOTE_WRITES_OFF = (_t("Edits from remote clients are off. Turn on 'Allow edits from remote clients' in MCP for "
-                        "Primavera P6 Settings (Remote access) on the PC."))
+REMOTE_NO_GRANT = _t("The global MCP token does not carry P6 read access. Regenerate or rotate it in PrimaPilot "
+                     "under MCP service.")
+REMOTE_WRITES_OFF = (_t("Edits from remote clients are off. Turn on 'Allow edits from remote clients' in PrimaPilot "
+                        "Settings (Remote access) on the PC."))
 REMOTE_FILES_OFF = ("{tool} needs file downloads and uploads, which are off for remote clients. Turn on 'Allow file "
-                    "downloads and uploads' in MCP for Primavera P6 Settings (Remote access) on the PC, then restart "
+                    "downloads and uploads' in PrimaPilot Settings (Remote access) on the PC, then restart "
                     "remote access.")
-REMOTE_SCOPE_OFF = (_t("This connection was approved read only. To edit, remove the connector in your AI app, connect "
-                       "again and approve it on the PC with 'Allow edits' ticked."))
+REMOTE_SCOPE_OFF = (_t("This token does not carry P6 write access. Enable both 'Allow write operations' and "
+                       "'Allow edits from remote clients' in PrimaPilot, then use the global MCP token."))
 
 
 def remote_kind(tool: str) -> str:
@@ -218,7 +219,7 @@ def remote_refusal(tool: str, profile: str, allow_writes: bool, remote_writes: b
                    scopes: Optional[Iterable[str]], shop: bool = True, args: Optional[dict] = None,
                    files: bool = False) -> Optional[str]:
     """Why a remote client's call is refused (None = allowed); the local rules apply on top. scopes: the scopes
-    of the OAuth grant of the call (None or empty: no grant, refused). args: the call's arguments. files: the remote
+    carried by the global MCP token (None or empty: refused). args: the call's arguments. files: the remote
     switch remote_allow_files."""
     rk = remote_kind(tool)
     if rk == "never":

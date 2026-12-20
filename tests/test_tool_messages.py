@@ -141,8 +141,8 @@ def test_chinese_catalog_preserves_program_identifiers_and_examples():
             assert identifier in text, (identifier, en, text)
         for example in re.findall(r"(?<=\=)\.\.\.|(?<=\[)\.\.\.(?=\])|(?<=: )\.\.\.(?=[,}])", en):
             assert example in text, (en, text)
-        if "MCP for Primavera P6" in en:
-            assert "MCP for Primavera P6" in text, en
+        if "PrimaPilot" in en:
+            assert "PrimaPilot" in text, en
 
 
 def test_chinese_catalog_uses_consistent_product_and_p6_terms():
@@ -336,4 +336,4 @@ def test_remote_refusals_render_in_french():
     why = policy.remote_refusal("p6_delete_project", "full", True, False, ["p6:read"])
     assert why.render("fr").startswith("p6_delete_project n'est pas disponible pour les clients distants")
     assert policy.remote_refusal("p6_list_projects", "full", True, False, None).render("fr").startswith(
-        "Cette connexion n'a pas accès")
+        "Le jeton MCP global")

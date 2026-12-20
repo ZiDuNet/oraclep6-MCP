@@ -27,7 +27,7 @@ sys.path.insert(0, str(ROOT.parent / "P6-MCP-CN"))
 with urllib.request.urlopen(BASE + "/api/v1/config", timeout=10) as response:
     service = json.load(response)
 
-with tempfile.TemporaryDirectory(prefix="p6mcp-live-review-") as temporary:
+with tempfile.TemporaryDirectory(prefix="PrimaPilot-live-review-") as temporary:
     os.environ["P6MCP_CONFIG"] = str(Path(temporary) / "config.json")
     os.environ["P6MCP_CLOUD_URL"] = BASE
     os.environ["P6MCP_CLOUD_PUBLIC_KEY"] = service["entitlement_public_key"]
@@ -72,7 +72,7 @@ with tempfile.TemporaryDirectory(prefix="p6mcp-live-review-") as temporary:
         page.goto(pending["verification_url"])
         page.get_by_role("button", name="确认授权", exact=True).click()
         page.wait_for_url("**/activate**")
-        assert page.get_by_text("设备授权成功，请返回 P6 MCP", exact=True).count()
+        assert page.get_by_text("设备授权成功，请返回 PrimaPilot", exact=True).count()
 
         claims = commercial.complete_login(pending)
         assert claims["email"] == "demo@p6.local"
@@ -84,7 +84,7 @@ with tempfile.TemporaryDirectory(prefix="p6mcp-live-review-") as temporary:
         downloaded = shop.fetch_skill(index["skills"][0])
         assert downloaded["name"] == index["skills"][0]["name"]
 
-        package = b"P6 MCP local review package - not an installer"
+        package = b"PrimaPilot local review package - not an installer"
         database = ROOT / "data" / "commerce.db"
         with sqlite3.connect(database, timeout=10) as connection:
             connection.execute("PRAGMA foreign_keys=ON")

@@ -47,7 +47,7 @@ def _bridge(server: str) -> tuple[str, str, str]:
 def tunnel_command(key: tuple[str, str]) -> list[str]:
     exe = npc_path()
     if not exe:
-        raise OSError("npc.exe was not found: reinstall MCP for Primavera P6")
+        raise OSError("npc.exe was not found: reinstall PrimaPilot")
     server, _digest = key
     path = npc_config_path()
     address, kind, bridge_path = _bridge(server)

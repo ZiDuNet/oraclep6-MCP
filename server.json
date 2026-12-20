@@ -1,9 +1,9 @@
 {
   "$schema": "https://static.modelcontextprotocol.io/schemas/2025-12-11/server.schema.json",
   "name": "io.github.nizarhamza/p6-mcp",
-  "title": "MCP for Primavera P6",
-  "description": "Primavera P6 MCP server: critical path, DCMA checks, what-if and safe write-back to the P6 database",
-  "version": "4.4.4",
+  "title": "PrimaPilot",
+  "description": "AI toolkit for Primavera P6 planning, analysis, progress updates and reporting.",
+  "version": "4.4.5",
   "websiteUrl": "https://mcp-for-primavera-p6.pages.dev/",
   "repository": {
     "url": "https://github.com/nizarhamza/p6-mcp",
@@ -19,8 +19,8 @@
   "packages": [
     {
       "registryType": "mcpb",
-      "identifier": "https://github.com/nizarhamza/p6-mcp/releases/download/v4.4.4/p6mcp-4.4.4.mcpb",
-      "version": "4.4.4",
+      "identifier": "https://github.com/nizarhamza/p6-mcp/releases/download/v4.4.5/p6mcp-4.4.5.mcpb",
+      "version": "4.4.5",
       "transport": {
         "type": "stdio"
       }

@@ -2,7 +2,7 @@
 name: p6-progress-earned-value
 description: "Progress of a P6 project in units: % complete by every method, earned value and SPI at the data date, cost earned value (CPI, EAC), the S-curve per month or week against the baseline, and progress by WBS. Use when the user asks how far a project has progressed, for its earned value or SPI, or for an S-curve."
 ---
-<!-- p6mcp skill: written by P6 MCP Settings, overwritten on the next install -->
+<!-- p6mcp skill: written by PrimaPilot Settings, overwritten on the next install -->
 <!-- p6mcp files: ["reference/report.md", "reference/checks.md", "reference/spec.json", "reference/fields.md", "reference/example.md"] -->
 
 # Progress and earned value

@@ -1,4 +1,4 @@
-"""Updates: with the skill shop (p6mcp.shop) the only network calls MCP for Primavera P6 makes. check() reads the
+"""Updates: with the skill shop (p6mcp.shop) the only network calls PrimaPilot makes. check() reads the
 latest published GitHub release;
 download() fetches its installer and SHA256SUMS.txt and refuses a file whose hash does not match;
 launch_install() runs that installer silently once the tray app has quit. No Qt here: the tray's
@@ -33,7 +33,12 @@ INSTALL_ARGS = ("/VERYSILENT", "/SUPPRESSMSGBOXES", "/NORESTART", "/AUTOUPDATE=1
 
 
 def installer_name(version: str) -> str:
-    return f"P6MCP-Setup-{version}.exe"
+    return f"PrimaPilot-Setup-{version}.exe"
+
+
+def installer_names(version: str) -> tuple[str, ...]:
+    """Current installer first, then the legacy name for releases published before the rename."""
+    return installer_name(version), f"P6MCP-Setup-{version}.exe"
 
 
 def parse(v: str) -> tuple:
@@ -197,7 +202,8 @@ def download(info: dict, folder: Optional[str] = None, opener=urllib.request.url
     version = info.get("latest")
     if not version or not info.get("newer"):
         raise ValueError("no newer release to download")
-    name = installer_name(version)
+    names = installer_names(version)
+    name = names[0]
     if info.get("cloud"):
         assets = info.get("assets") or {}
         if len(assets) != 1:
@@ -215,8 +221,9 @@ def download(info: dict, folder: Optional[str] = None, opener=urllib.request.url
             raise ValueError("云端安装包 SHA-256 不匹配，已删除")
         return dest
     assets = info.get("assets") or {}
-    if name not in assets or SUMS not in assets:
-        raise ValueError(f"release {version} has no {name} or {SUMS}")
+    name = next((candidate for candidate in names if candidate in assets), None)
+    if name is None or SUMS not in assets:
+        raise ValueError(f"release {version} has no {names[0]} or {names[1]} with {SUMS}")
     folder = folder or updates_dir()
     os.makedirs(folder, exist_ok=True)
     for old in os.listdir(folder):  # earlier downloads
@@ -392,7 +399,7 @@ def processes() -> list[tuple[int, int, str]]:
 
 
 def client_servers(procs: Optional[list] = None, me: Optional[int] = None) -> list[dict]:
-    """MCP for Primavera P6 servers started by MCP clients: every p6mcp-server.exe that is not a descendant of this
+    """PrimaPilot servers started by MCP clients: every p6mcp-server.exe that is not a descendant of this
     process (the tray's own HTTP server is), with the program that started it."""
     procs = processes() if procs is None else procs
     me = os.getpid() if me is None else me

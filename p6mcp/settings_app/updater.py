@@ -43,7 +43,7 @@ def auto_enabled() -> bool:
 
 
 class Updater(QObject):
-    """state: idle, checking, latest, downloading, waiting (clients use MCP for Primavera P6), installing, error,
+    """state: idle, checking, latest, downloading, waiting (clients use PrimaPilot), installing, error,
     manual (a newer release exists but this copy cannot install it: portable or source run).
     changed is emitted on every state change; info is the last check() result."""
 
@@ -142,7 +142,7 @@ class Updater(QObject):
             self._set(MANUAL)
         elif self.install_when_ready or res.get("mandatory"):
             if res.get("mandatory") and not self.install_when_ready:
-                log.info("MCP for Primavera P6 %s is a mandatory update: it installs with automatic updates off",
+                log.info("PrimaPilot %s is a mandatory update: it installs with automatic updates off",
                          self.latest)
             self.install_when_ready = True
             self._download()
@@ -193,7 +193,7 @@ class Updater(QObject):
         self.install_when_ready = True
         if updates.new_session(pending.get("session") or {}):
             clients = updates.client_servers()
-            log.info("installing MCP for Primavera P6 %s at sign-in%s", self.latest,
+            log.info("installing PrimaPilot %s at sign-in%s", self.latest,
                      " (closing the servers of " + ", ".join(sorted({c["client"] for c in clients})) + ")"
                      if clients else "")
             if clients:
@@ -204,11 +204,11 @@ class Updater(QObject):
             self._try_install()
 
     def _try_install(self) -> None:
-        """Install now when no MCP client runs a MCP for Primavera P6 server; else wait and look again."""
+        """Install now when no MCP client runs a PrimaPilot server; else wait and look again."""
         self.clients = updates.client_servers()
         if self.clients:
             if self.state != WAITING:
-                log.info("update %s waits: MCP for Primavera P6 in use by %s", self.latest,
+                log.info("update %s waits: PrimaPilot in use by %s", self.latest,
                          ", ".join(sorted({c["client"] for c in self.clients})))
             self._set(WAITING)
             if not self.wait_timer.isActive():
@@ -223,13 +223,13 @@ class Updater(QObject):
         except Exception as e:
             self._set(ERROR, f"{type(e).__name__}: {e}")
             return
-        log.info("installing MCP for Primavera P6 %s over %s (setup log %s)", self.latest, __version__, setup_log)
+        log.info("installing PrimaPilot %s over %s (setup log %s)", self.latest, __version__, setup_log)
         self._set(INSTALLING)
         self.before_install(self.latest)
 
     # -- the Settings window's Update button
     def update_now(self, close_clients: Callable[[list[dict]], Optional[bool]]) -> None:
-        """Download if needed and install. When MCP clients use MCP for Primavera P6, close_clients(clients) decides:
+        """Download if needed and install. When MCP clients use PrimaPilot, close_clients(clients) decides:
         True stops their servers and installs, False installs once they close, None cancels."""
         if self.state in (DOWNLOADING, INSTALLING, CHECKING) or not self.can_install:
             return

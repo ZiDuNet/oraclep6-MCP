@@ -2,7 +2,7 @@
 name: p6-activity-logic-trace
 description: "Why an activity of a P6 project is where it is: its predecessors and successors, the driving predecessors and what starts each driving chain, the successors that set its late dates up to the source, and where its total float comes from (read only). Use when the user asks why an activity starts or finishes when it does, what drives it, what it drives or where its float comes from."
 ---
-<!-- p6mcp skill: written by P6 MCP Settings, overwritten on the next install -->
+<!-- p6mcp skill: written by PrimaPilot Settings, overwritten on the next install -->
 <!-- p6mcp files: ["reference/report.md", "reference/checks.md", "reference/spec.json", "reference/fields.md", "reference/example.md"] -->
 
 # Activity logic trace

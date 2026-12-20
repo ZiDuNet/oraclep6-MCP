@@ -164,7 +164,7 @@ class DoubaoWork(Adapter):
         if self.file_mode():
             return super().unregister(key)
         if key != SERVER_KEY:
-            raise ValueError('只能移除 P6 MCP 本地连接。')
+            raise ValueError('只能移除 PrimaPilot 本地连接。')
         changed = config.doubao_http_enabled()
         if changed:
             os.remove(config.doubao_http_path())
@@ -244,7 +244,7 @@ class VSCode(Adapter):
         if entry.get("type") == "http" and not has:
             return jsonc.append_item(text, ["inputs"], {
                 "type": "promptString", "id": VSCODE_INPUT, "password": True,
-                "description": "MCP for Primavera P6 access token (MCP for Primavera P6 Settings, Server page, Copy)"})
+                "description": "PrimaPilot access token (PrimaPilot Settings, Server page, Copy)"})
         if entry.get("type") != "http" and has:
             return self.extra_unregister(text)
         return text
@@ -370,7 +370,7 @@ class Zed(Adapter):
                 or os.path.isfile(os.path.join(_env("LOCALAPPDATA"), "Programs", "Zed", "Zed.exe")))
 
 
-CONTINUE_BLOCK = {"name": "MCP for Primavera P6", "version": "1.0.0", "schema": "v1"}
+CONTINUE_BLOCK = {"name": "PrimaPilot", "version": "1.0.0", "schema": "v1"}
 
 
 class Continue(Adapter):
@@ -396,7 +396,7 @@ class Continue(Adapter):
         try:
             data = super().parse(text)
         except jsonc.JsoncError as e:
-            raise jsonc.JsoncError(f"{e}. This block file was not written by MCP for Primavera P6, or was edited as "
+            raise jsonc.JsoncError(f"{e}. This block file was not written by PrimaPilot, or was edited as "
                                    "YAML: left unchanged") from None
         if not isinstance(data.get("mcpServers", []), list):
             raise jsonc.JsoncError("mcpServers is not a list")

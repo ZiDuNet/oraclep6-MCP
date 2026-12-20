@@ -33,7 +33,7 @@ async def lifespan(_app):
     yield
 
 
-app = FastAPI(title="P6 MCP 商业服务中心", version=__version__, docs_url="/api/docs", lifespan=lifespan)
+app = FastAPI(title="PrimaPilot 商业服务中心", version=__version__, docs_url="/api/docs", lifespan=lifespan)
 app.mount("/static", StaticFiles(directory=str(Path(__file__).parent / "static")), name="static")
 app.state.db = db
 app.state.signer = signer

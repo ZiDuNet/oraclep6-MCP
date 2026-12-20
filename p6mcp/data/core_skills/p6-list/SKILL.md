@@ -2,7 +2,7 @@
 name: p6-list
 description: "List the projects of the database grouped by EPS, with status, data date and finish (template projects and baselines left out). Use when the user asks which projects the database holds or what an EPS contains."
 ---
-<!-- p6mcp skill: written by P6 MCP Settings, overwritten on the next install -->
+<!-- p6mcp skill: written by PrimaPilot Settings, overwritten on the next install -->
 <!-- p6mcp files: ["reference/report.md", "reference/checks.md", "reference/spec.json", "reference/fields.md", "reference/example.md"] -->
 
 # List projects by EPS

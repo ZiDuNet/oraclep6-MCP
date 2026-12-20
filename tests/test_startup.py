@@ -70,8 +70,8 @@ def test_command(monkeypatch):
     monkeypatch.setattr(startup.sys, "executable", r"C:\py\python.exe")
     assert startup.command() == r'"C:\py\pythonw.exe" -m p6mcp.settings_app --minimized'
     monkeypatch.setattr(startup.sys, "frozen", True, raising=False)
-    monkeypatch.setattr(startup.sys, "executable", r"C:\Program Files\P6 MCP\p6mcp-settings.exe")
-    assert startup.command(False) == r'"C:\Program Files\P6 MCP\p6mcp-settings.exe"'
+    monkeypatch.setattr(startup.sys, "executable", r"C:\Program Files\PrimaPilot\p6mcp-settings.exe")
+    assert startup.command(False) == r'"C:\Program Files\PrimaPilot\p6mcp-settings.exe"'
 
 
 def test_run_once_for_a_waiting_update(key):

@@ -1,6 +1,6 @@
 """Remote MCP application for the shared loopback listener and the legacy --remote CLI.
 
-Remote clients have their own SDK, tool list, sessions and grants. The managed listener can replace the
+Remote clients have their own SDK, tool list and sessions. The managed listener can replace the
 remote application without interrupting local clients.
 
 Every request goes through RemoteGuard:
@@ -8,11 +8,11 @@ Every request goes through RemoteGuard:
   adds (a local process or a browser page reaching 127.0.0.1 has no secret);
 - domain mode: the Host header must name the configured public host;
 - request bodies are capped (BODY_CAP; UPLOAD_BODY_CAP for a POST to /upload/<token>, streamed to disk).
-Then the SDK app checks the Bearer token (401 with resource_metadata when it is missing) and the tools
-check the remote policy (p6mcp.policy.remote_refusal) on every call, with the grant's scopes.
+Then the SDK app checks the single global Bearer token (401 when it is missing) and the tools check the
+remote policy (p6mcp.policy.remote_refusal) on every call.
 
-The public host comes from the settings, never from a request header: it names the issuer and the resource
-identifier the tokens are bound to.
+The public host comes from the settings, never from a request header. The token is deliberately host-independent
+so the same credential works on localhost, a LAN address and through NPS.
 """
 
 from __future__ import annotations
@@ -42,10 +42,10 @@ HOST = "127.0.0.1"
 BODY_CAP = 1_048_576  # bytes of one request body (an MCP call is a few KB)
 STATUS = "remote"
 REMOTE_LINE = ("Remote session (claude.ai or ChatGPT): file import and export tools are not available here; edits, "
-               "when allowed, need a connection approved with edits on the PC.")
+               "when allowed, need both local and remote write switches on the PC.")
 REMOTE_LINE_FILES = ("Remote session (claude.ai or ChatGPT): exports return a one-time download_url to give the user; "
                      "to read an XER, call p6_remote_upload_link, give the user its upload_url, then pass upload_id. "
-                     "Edits, when allowed, need a connection approved with edits on the PC.")
+                     "Edits, when allowed, need both local and remote write switches on the PC.")
 CLIENT_IP = audit.CLIENT_IP
 log = logging.getLogger("p6mcp.remote")
 
@@ -58,10 +58,10 @@ class SetupError(RuntimeError):
 
 def _remote_tool(name: str, gated: Callable, tool_error: Optional[type],
                  listed: Optional[list[str]] = None, handoff: Optional[_files.Handoff] = None) -> Callable:
-    """The callable a remote client reaches: remote policy with the grant's scopes, the confirmation token
-    bound to the grant, then the result redacted and fitted to the size budget. listed: the remote tool list of
-    this server (p6_diagnose reports it instead of the local one). handoff: file handoff of the exports (a private
-    folder of the grant and a one-time download link) and of the XER tools (upload_id instead of a path)."""
+    """The callable a remote client reaches: remote policy with the token's scopes, the confirmation token
+    bound to the global remote session, then the result redacted and fitted to the size budget. listed: the remote
+    tool list of this server (p6_diagnose reports it instead of the local one). handoff: file handoff of the exports
+    (a private folder of the grant and a one-time download link) and of the XER tools (upload_id instead of a path)."""
     from mcp.server.auth.middleware.auth_context import get_access_token
     from p6mcp import server as S
 
@@ -202,7 +202,7 @@ def _remote_diagnose(res: dict, st: config.Settings, tok: Any, listed: Optional[
         res.pop("restart_note", None)
         if res["restart_required"]:
             res["restart_note"] = _t("Settings changed since the remote access server started: restart remote "
-                                     "access in MCP for Primavera P6 on the PC, then reconnect.")
+                                     "access in PrimaPilot on the PC, then reconnect.")
     claims = getattr(tok, "claims", None) or {}
     res["remote"] = {"public_url": resource_url(public_origin(st)) if st.remote_public_host else None,
                      "mode": st.remote_mode, "allow_edits_from_remote": st.remote_allow_writes,
@@ -210,7 +210,7 @@ def _remote_diagnose(res: dict, st: config.Settings, tok: Any, listed: Optional[
                      "connection": {"client": claims.get("client_name") or (tok.client_id if tok else None),
                                     "scopes": list(tok.scopes) if tok else []},
                      "note": _t("Edits from a remote client need 'Allow write operations' and 'Allow edits from "
-                                "remote clients' on the PC, and a connection approved with edits.")}
+                                "remote clients' on the PC.")}
     return res
 
 
@@ -291,7 +291,7 @@ class RemoteGuard:
                  handoff: Optional[_files.Handoff] = None):
         if mode == "relay" and not relay_secret:
             raise SetupError("Remote access is not set up: the relay secret is missing. Configure remote access "
-                             "again in MCP for Primavera P6 Settings (Remote access).")
+                             "again in PrimaPilot Settings (Remote access).")
         self.app = app
         self.mode = mode
         self.host = public_host.lower()
@@ -391,7 +391,7 @@ def build_app(st: config.Settings, verifier: Any = None, relay_secret: Optional[
     from mcp.server.transport_security import TransportSecuritySettings
     if verifier is None:
         verifier = _auth.GlobalTokenVerifier()
-    # auth.db is still the durable file-handoff store. Its legacy OAuth tables are unused.
+    # auth.db is now the durable file-handoff store. Its legacy OAuth tables are unused.
     store = store or Store()
     store.ensure_global_grant()
     handoff = _files.Handoff(store)

@@ -751,7 +751,13 @@ class ToolsPage(QWidget):
         self.shop = Check(tr("tools.shop.allow"))
         self.shop.clicked.connect(lambda checked: self._set(shop_enabled=checked))
         sl.addWidget(self.shop)
-        sl.addWidget(note(tr("tools.shop.note")))
+        from p6mcp import commercial
+
+        if commercial.managed():
+            self.shop.setText("允许访问技能商店")
+            sl.addWidget(note("仅访问当前软件服务中心提供的技能目录。安装技能前仍会显示确认。"))
+        else:
+            sl.addWidget(note(tr("tools.shop.note")))
         self.settings_boxes.append(box)
         self.settings_boxes[-1].setProperty("a11y_grid_column", 0)
 

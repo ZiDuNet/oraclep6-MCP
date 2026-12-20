@@ -11,10 +11,10 @@ from typing import Optional
 
 from PySide6.QtCore import Qt, QTimer, QUrl
 from PySide6.QtGui import QDesktopServices, QGuiApplication
-from PySide6.QtWidgets import (QAbstractItemView, QComboBox, QFileDialog, QHBoxLayout, QHeaderView, QLabel,
-                               QPlainTextEdit, QPushButton, QTableWidget, QTableWidgetItem, QVBoxLayout, QWidget)
+from PySide6.QtWidgets import (QComboBox, QFileDialog, QFrame, QHBoxLayout, QLabel, QListWidget,
+                               QListWidgetItem, QPlainTextEdit, QPushButton, QVBoxLayout, QWidget)
 
-from p6mcp import clients, config, credentials, runtime, skills
+from p6mcp import clients, commercial, config, credentials, runtime, skills
 from p6mcp.clients import files
 from p6mcp.i18n import tr
 from p6mcp.settings_app import a11y
@@ -52,21 +52,46 @@ class ClientsPage(QWidget):
         intro.setObjectName("pageLead")
         lay.addWidget(intro)
 
-        box, bl = group(tr("cl.detected"))
-        self.table = QTableWidget(0, 3)
-        self.table.setHorizontalHeaderLabels([tr("cl.col.client"), tr("cl.col.status"), tr("cl.col.file")])
-        self.table.setSelectionBehavior(QAbstractItemView.SelectionBehavior.SelectRows)
-        self.table.setSelectionMode(QAbstractItemView.SelectionMode.SingleSelection)
-        self.table.setEditTriggers(QAbstractItemView.EditTrigger.NoEditTriggers)
-        self.table.verticalHeader().setVisible(False)
-        hh = self.table.horizontalHeader()
-        hh.setSectionResizeMode(0, QHeaderView.ResizeMode.ResizeToContents)
-        hh.setSectionResizeMode(1, QHeaderView.ResizeMode.ResizeToContents)
-        hh.setSectionResizeMode(2, QHeaderView.ResizeMode.Stretch)
-        self.table.setMinimumHeight(self.fontMetrics().height() * 10)
-        self.table.itemSelectionChanged.connect(self._show_selected)
+        clients_section = QFrame()
+        clients_section.setProperty("clientsPanel", True)
+        section_layout = QVBoxLayout(clients_section)
+        section_layout.setContentsMargins(18, 16, 18, 16)
+        section_layout.setSpacing(12)
+        heading = QHBoxLayout()
+        title = QLabel(tr("cl.detected"))
+        title.setObjectName("sectionTitle")
+        heading.addWidget(title)
+        heading.addStretch(1)
+        self.scan_btn = QPushButton(tr("cl.rescan"))
+        self.scan_btn.clicked.connect(self.rescan)
+        heading.addWidget(self.scan_btn)
+        section_layout.addLayout(heading)
+
+        self.table = QListWidget()
+        self.table.setObjectName("clientList")
+        self.table.setSelectionMode(QListWidget.SelectionMode.SingleSelection)
+        self.table.setMinimumHeight(self.fontMetrics().height() * 9)
+        self.table.setMaximumHeight(self.fontMetrics().height() * 15)
+        self.table.currentItemChanged.connect(lambda _current, _previous: self._show_selected())
         a11y.name(self.table, tr("cl.detected"))
-        bl.addWidget(self.table)
+        section_layout.addWidget(self.table)
+
+        self.detail_panel = QFrame()
+        self.detail_panel.setObjectName("clientDetail")
+        detail_layout = QVBoxLayout(self.detail_panel)
+        detail_layout.setContentsMargins(18, 15, 18, 15)
+        detail_layout.setSpacing(10)
+        detail_top = QHBoxLayout()
+        self.detail_title = QLabel()
+        self.detail_title.setObjectName("clientDetailTitle")
+        detail_top.addWidget(self.detail_title)
+        detail_top.addStretch(1)
+        self.detail_badge = a11y.live(QLabel())
+        detail_top.addWidget(self.detail_badge)
+        detail_layout.addLayout(detail_top)
+        self.state = a11y.live(QLabel())
+        self.state.setWordWrap(True)
+        detail_layout.addWidget(self.state)
         row = QHBoxLayout()
         self.reg_btn = QPushButton(tr("cl.register"))
         self.reg_btn.clicked.connect(self.register)
@@ -76,16 +101,10 @@ class ClientsPage(QWidget):
         self.ignore_btn.clicked.connect(self.toggle_ignore)
         self.open_btn = QPushButton(tr("cl.open_folder"))
         self.open_btn.clicked.connect(self._open_folder)
-        self.scan_btn = QPushButton(tr("cl.rescan"))
-        self.scan_btn.clicked.connect(self.rescan)
         for b in (self.reg_btn, self.unreg_btn, self.ignore_btn, self.open_btn):
             row.addWidget(b)
         row.addStretch(1)
-        row.addWidget(self.scan_btn)
-        bl.addLayout(row)
-        self.state = a11y.live(QLabel())
-        self.state.setWordWrap(True)
-        bl.addWidget(self.state)
+        detail_layout.addLayout(row)
         self.connector = QWidget()
         connector_row = QHBoxLayout(self.connector)
         connector_row.setContentsMargins(0, 0, 0, 0)
@@ -101,12 +120,12 @@ class ClientsPage(QWidget):
         connector_row.addWidget(self.copy_url)
         connector_row.addWidget(self.copy_auth)
         self.connector.hide()
-        bl.addWidget(self.connector)
+        detail_layout.addWidget(self.connector)
         self.connector_timer = QTimer(self, interval=2000)
         self.connector_timer.timeout.connect(self._update_connector)
         self.skill_state = a11y.live(QLabel())  # P6 skills (p6mcp.skills) as folders in the client's skills folder
         self.skill_state.setWordWrap(True)
-        bl.addWidget(self.skill_state)
+        detail_layout.addWidget(self.skill_state)
         crow = QHBoxLayout()
         self.skill_btn = QPushButton(tr("cl.skill.install"))
         self.skill_btn.clicked.connect(self.install_skills)
@@ -115,7 +134,7 @@ class ClientsPage(QWidget):
         crow.addWidget(self.skill_btn)
         crow.addWidget(self.skill_remove_btn)
         crow.addStretch(1)
-        bl.addLayout(crow)
+        detail_layout.addLayout(crow)
         lrow = QHBoxLayout()
         self.legacy = a11y.live(QLabel())
         self.legacy.setWordWrap(True)
@@ -125,11 +144,14 @@ class ClientsPage(QWidget):
         self.legacy_btn.hide()
         lrow.addWidget(self.legacy, 1)
         lrow.addWidget(self.legacy_btn)
-        bl.addLayout(lrow)
-        bl.addWidget(note(tr("cl.restart_note")))
-        lay.addWidget(box)
+        detail_layout.addLayout(lrow)
+        detail_layout.addWidget(note(tr("cl.restart_note")))
+        section_layout.addWidget(self.detail_panel)
+        lay.addWidget(clients_section)
 
         box, sl = group(tr("cl.snippet"))
+        if commercial.managed():
+            box.setTitle("接入其他客户端")
         srow = QHBoxLayout()
         self.kind = QComboBox()
         for code, key in self.KINDS:
@@ -153,7 +175,11 @@ class ClientsPage(QWidget):
         self.text.setMinimumHeight(self.fontMetrics().height() * 9)
         a11y.name(self.text, tr("cl.snippet.text"))
         sl.addWidget(self.text)
-        sl.addWidget(note(tr("cl.snippet.note")))
+        snippet_note = note(
+            "选择目标客户端支持的配置格式，复制后粘贴到其 MCP 配置中。"
+            if commercial.managed() else tr("cl.snippet.note")
+        )
+        sl.addWidget(snippet_note)
         lay.addWidget(box)
         lay.addStretch(1)
         self.show_snippet()
@@ -194,40 +220,37 @@ class ClientsPage(QWidget):
     def refresh(self) -> None:
         keep = self.selected()
         self.table.blockSignals(True)
-        self.table.setRowCount(0)
+        self.table.clear()
         for st in self.statuses:
-            r = self.table.rowCount()
-            self.table.insertRow(r)
-            name = QTableWidgetItem(st.name)
-            name.setData(Qt.ItemDataRole.UserRole, st.client)
-            self.table.setItem(r, 0, name)
             text = tr("cl.state." + st.state) + (" " + tr("cl.running") if st.running else "")
             connector = st.client == 'doubao' and st.transport == 'http'
             if connector and st.state == clients.REGISTERED:
                 text = '已启用本机 HTTP'
-            self.table.setItem(r, 1, QTableWidgetItem(text))
-            display = clients.get(st.client).skills_dir() if connector else st.path
-            path = QTableWidgetItem(display or "")
-            path.setToolTip(display or "")
-            self.table.setItem(r, 2, path)
+            item = QListWidgetItem(f"{st.name}    {text}")
+            item.setData(Qt.ItemDataRole.UserRole, st.client)
+            item.setToolTip(st.path or "")
+            self.table.addItem(item)
             if st.client == keep:
-                self.table.selectRow(r)
+                self.table.setCurrentItem(item)
         if self.selected() is None:
-            first = next((r for r, st in enumerate(self.statuses) if st.state != clients.NOT_INSTALLED), None)
+            first = next((item for item, st in zip(
+                (self.table.item(i) for i in range(self.table.count())), self.statuses, strict=True
+            ) if st.state != clients.NOT_INSTALLED), None)
             if first is not None:
-                self.table.selectRow(first)
+                self.table.setCurrentItem(first)
         self.table.blockSignals(False)
         self._show_selected()
 
     def selected(self) -> Optional[str]:
-        rows = self.table.selectionModel().selectedRows()
-        item = self.table.item(rows[0].row(), 0) if rows else None
+        item = self.table.currentItem()
         return item.data(Qt.ItemDataRole.UserRole) if item else None
 
     def select(self, client_id: str) -> None:
-        for r in range(self.table.rowCount()):
-            if self.table.item(r, 0).data(Qt.ItemDataRole.UserRole) == client_id:
-                self.table.selectRow(r)
+        for row in range(self.table.count()):
+            item = self.table.item(row)
+            if item.data(Qt.ItemDataRole.UserRole) == client_id:
+                self.table.setCurrentItem(item)
+                return
 
     def status(self):
         cid = self.selected()
@@ -236,6 +259,12 @@ class ClientsPage(QWidget):
     def _show_selected(self) -> None:
         st = self.status()
         installed = bool(st and st.state != clients.NOT_INSTALLED)
+        self.detail_title.setText(st.name if st else "选择一个 AI 客户端")
+        if st:
+            pill(self.detail_badge, STATE_LEVEL.get(st.state, "idle"), tr("cl.state." + st.state))
+        else:
+            self.detail_badge.clear()
+            self.detail_badge.setStyleSheet("")
         self.reg_btn.setEnabled(bool(st and st.state in (clients.NOT_REGISTERED, clients.OUTDATED)))
         a11y.retext(self.reg_btn, tr("cl.repair") if st and st.state == clients.OUTDATED else tr("cl.register"))
         is_doubao = bool(st and st.client == 'doubao' and st.transport == 'http')

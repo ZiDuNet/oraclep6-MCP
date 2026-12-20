@@ -110,7 +110,7 @@ def _connect(readonly: bool = True) -> sqlite3.Connection:
     if not _state.DB_PATH:
         raise RuntimeError(_state.SETTINGS.db_problem or _config.NO_DB_MESSAGE)
     if not os.path.isfile(_state.DB_PATH):
-        raise RuntimeError(_t("The configured database was not found: {path}. Open MCP for Primavera P6 Settings "
+        raise RuntimeError(_t("The configured database was not found: {path}. Open PrimaPilot Settings "
                               "to select another one.", path=_state.DB_PATH))
     if readonly:
         sig = _file_sig(_state.DB_PATH)  # before the connection opens: before any snapshot it will read

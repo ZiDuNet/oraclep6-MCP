@@ -1,6 +1,6 @@
 """Release artifacts besides the installer, from the PyInstaller output in packaging/dist:
 
-- P6MCP-<version>-portable.zip   the P6MCP folder (Settings app and server), no installation
+- PrimaPilot-<version>-portable.zip   the P6MCP folder (Settings app and server), no installation
 - p6mcp-<version>.mcpb           MCP bundle for one-click install in Claude Desktop: the server alone
                                  (manifest 0.3, type binary, Windows); the database and the write
                                  permission are chosen in Claude's extension settings (user_config)
@@ -48,15 +48,15 @@ def manifest(version: str) -> dict:
     return {
         "manifest_version": "0.3",
         "name": "p6mcp",
-        "display_name": "MCP for Primavera P6",
+        "display_name": "PrimaPilot",
         "version": semver(version),
-        "description": "Analyse and edit Primavera P6 Professional schedules (SQLite database) on this PC: critical "
-                       "path, driving path, float, DCMA 14-point check, look-ahead, comparisons, CPM what-if. Not "
-                       "affiliated with Oracle.",
-        "long_description": "Runs locally. Writes are off by default; when you allow them (full profile), each one "
-                            "is previewed, applied after your confirmation, backed up first and logged. The data the "
-                            "tools return goes to the model Claude uses. For the full product (Settings window, "
-                            "XER-only mode, other MCP clients) use the installer.",
+        "description": "PrimaPilot is an integrated AI toolkit for Oracle Primavera P6: plan creation, project "
+                       "queries, schedule analysis, change previews, progress updates and reporting. Not affiliated "
+                       "with Oracle.",
+        "long_description": "PrimaPilot connects general-purpose AI clients with Oracle Primavera P6. Work with "
+                            "projects, activities, WBS, resources and baselines in natural language, create and "
+                            "update plans, analyse progress and risk, and generate reports. Local P6 databases, "
+                            "XER files and EPPM can be used; writes are previewed, confirmed, backed up and logged.",
         "author": {"name": "Nizar Hamza", "url": REPO},
         "repository": {"type": "git", "url": REPO},
         "homepage": SITE,
@@ -97,7 +97,7 @@ def main() -> None:
     for need in (full, server, os.path.join(BUILD, "icon.png")):
         if not os.path.exists(need):
             sys.exit(f"missing {need}: run make_assets.py and pyinstaller first")
-    portable = os.path.join(DIST, f"P6MCP-{v}-portable.zip")
+    portable = os.path.join(DIST, f"PrimaPilot-{v}-portable.zip")
     zip_dir(full, portable, "P6MCP")
     with zipfile.ZipFile(portable, "a", zipfile.ZIP_DEFLATED) as z:
         for f in LEGAL:

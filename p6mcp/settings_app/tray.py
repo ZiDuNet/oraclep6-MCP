@@ -6,7 +6,7 @@ from __future__ import annotations
 import getpass
 from typing import Optional
 
-from PySide6.QtCore import QObject, QRect, Qt, QTimer, Signal
+from PySide6.QtCore import QObject, QRect, Qt, QTimer
 from PySide6.QtGui import QAction, QColor, QFont, QIcon, QPainter, QPixmap
 from PySide6.QtNetwork import QLocalServer, QLocalSocket
 from PySide6.QtWidgets import QApplication, QMenu, QSystemTrayIcon
@@ -95,20 +95,16 @@ def make_icon(state: str = supervisor.DISABLED) -> QIcon:
 
 
 class TrayApp(QObject):
-    paired = Signal(dict, str)  # the browser page's Connect button (listener thread -> Qt thread): request, code
-
     def __init__(self, app: QApplication, sup: Optional[supervisor.Supervisor] = None, remote=None):
         super().__init__()
         self.app = app
         self.supervisor = sup or supervisor.Supervisor()
         from p6mcp.remote.supervise import RemoteHost
         self.remote = remote or RemoteHost(self.supervisor)
-        self.approvals: dict = {}  # pending request id -> ApprovalDialog
-        self.pair_listener = None  # p6mcp.remote.pairing.PairListener while remote access is on
-        self._last_message = None  # what the last tray notification was about ("approve": a connection request)
-        self.paired.connect(self._paired)
         self._mutex = _named_mutex(MUTEX)
         self.window = None
+        self._auth_gate = None
+        self._auth_approved = False
         self.notified = False
         self.server = QLocalServer(self)
         QLocalServer.removeServer(instance_name())  # a stale name left by a crash
@@ -130,21 +126,16 @@ class TrayApp(QObject):
             self.remote_status_act.setEnabled(False)
             self.remote_stop_act = QAction(tr("tray.remote.stop"), menu)
             self.remote_stop_act.triggered.connect(self.stop_remote)
-            self.approve_act = QAction(tr("tray.remote.approve"), menu)
-            self.approve_act.triggered.connect(self.show_approvals)
-            self.approve_act.setVisible(False)
             for a in (self.open_act, self.status_act, self.restart_act):
                 menu.addAction(a)
             menu.addSeparator()
             menu.addAction(self.remote_status_act)
-            menu.addAction(self.approve_act)
             menu.addAction(self.remote_stop_act)
             menu.addSeparator()
             menu.addAction(self.quit_act)
             self.menu = menu
             self.tray.setContextMenu(menu)
             self.tray.activated.connect(self._activated)
-            self.tray.messageClicked.connect(self._message_clicked)
             self.tray.show()
             app.setQuitOnLastWindowClosed(False)
         self.timer = QTimer(self)
@@ -176,7 +167,6 @@ class TrayApp(QObject):
         try:
             rst = self.remote.tick()
             self._remote_ui(rst)
-            self.poll_approvals()
         except Exception:  # nor a remote access problem
             runtime.logging.getLogger("p6mcp.tray").exception("remote access supervisor failed")
         if self.tray is not None:
@@ -220,103 +210,7 @@ class TrayApp(QObject):
                 self.window.disk = settings_logic.file_stamp()
                 self.window.page(RemotePage).refresh()
                 self.window.page_changed()
-        for dlg in list(self.approvals.values()):
-            dlg.reject()
-        self.approvals.clear()
-        self._pairing(None)
         self.tick()
-
-    def _store(self):
-        from p6mcp.remote.store import Store
-        return Store()
-
-    def poll_approvals(self) -> None:
-        """Show an approval window for each new connection request; close the ones decided elsewhere or expired."""
-        from p6mcp.remote.supervise import remote_wanted
-        st = config.load()
-        if not remote_wanted(st):
-            for dlg in list(self.approvals.values()):
-                dlg.reject()
-            self.approvals.clear()
-            if self.tray is not None:
-                self.approve_act.setVisible(False)
-            self._pairing(None)
-            return
-        self._pairing(st)
-        store = self._store()
-        waiting = {r["id"]: r for r in store.pending_list()}
-        for rid in [r for r in self.approvals if r not in waiting]:
-            dlg = self.approvals.pop(rid)
-            if dlg.isVisible():
-                dlg.reject()
-        for rid, req in waiting.items():
-            if rid in self.approvals:
-                continue
-            from p6mcp.settings_app.approval import ApprovalDialog
-            dlg = ApprovalDialog(req, bool(st.remote_allow_writes),
-                                 lambda rid, code, ok, edits: self._store().decide_request(rid, code, ok, edits))
-            self.approvals[rid] = dlg
-            if self.tray is not None:
-                self._last_message = "approve"
-                self.tray.showMessage(tr("remote.approve.title"), tr("remote.approve.notify",
-                                                                     client=req["client_name"]),
-                                      QSystemTrayIcon.MessageIcon.Information, 8000)
-            if self._show_on_arrival():
-                self._present(dlg)
-        if self.tray is not None:
-            self.approve_act.setVisible(bool(self.approvals))
-
-    def _show_on_arrival(self) -> bool:
-        """The approval window waits for the browser page's Connect button (it then opens with the code filled in),
-        the notification or the tray menu: it no longer covers the page as soon as a request arrives. Without a
-        notification area there is no other way to reach it, so it opens at once."""
-        return self.tray is None
-
-    @staticmethod
-    def _present(dlg) -> None:
-        dlg.show()
-        dlg.raise_()
-        dlg.activateWindow()
-
-    def show_approvals(self) -> None:
-        """Tray menu or notification: open the approval window of every waiting request (to type the code)."""
-        self.poll_approvals()
-        for dlg in self.approvals.values():
-            self._present(dlg)
-
-    def _message_clicked(self) -> None:
-        if self._last_message == "approve":
-            self.show_approvals()
-
-    def _pairing(self, st) -> None:
-        """Run the Connect button listener on 127.0.0.1:remote_pair_port while remote access is wanted (a port in use
-        is not retried until the setting changes: the page then falls back to the typed code)."""
-        port = st.raw.get("remote_pair_port") if st is not None else None
-        cur = self.pair_listener
-        if cur is not None and cur.port != port:
-            cur.stop()
-            self.pair_listener = cur = None
-        if port and cur is None:
-            from p6mcp.remote.pairing import PairListener
-            self.pair_listener = PairListener(int(port), self._public_origin,
-                                              lambda rid, code, key: self._store().local_hint(rid, code, key),
-                                              lambda req, code: self.paired.emit(req, code))
-            self.pair_listener.start()
-
-    @staticmethod
-    def _public_origin():
-        st = config.load()
-        return st.remote_public_url or (f"https://{st.remote_public_host}" if st.remote_public_host else None)
-
-    def _paired(self, req: dict, code: str) -> None:
-        """The browser page on this PC sent the code of a waiting request: fill it in its approval window."""
-        if req["id"] not in self.approvals:
-            self.poll_approvals()
-        dlg = self.approvals.get(req["id"])
-        if dlg is None:
-            return
-        dlg.prefill(code)
-        self._present(dlg)
 
     def restart_server(self) -> None:
         self.supervisor.restart()
@@ -334,16 +228,57 @@ class TrayApp(QObject):
                 or self.updater.can_install)  # updates off: a mandatory release still installs
 
     def show_window(self) -> None:
+        from p6mcp import commercial
+        if commercial.required() and not getattr(self, "_auth_approved", False):
+            gate = getattr(self, "_auth_gate", None)
+            if gate is None:
+                from p6mcp.settings_app.auth_gate import AuthorizationWindow
+                gate = AuthorizationWindow(config.read_file()[0] or {}, parent=self)
+                gate.authorized.connect(self._authorized)
+                gate.closed.connect(self._authorization_closed)
+                self._auth_gate = gate
+            gate.show()
+            gate.raise_()
+            gate.activateWindow()
+            return
         if self.window is None:
+            from p6mcp.settings_app.account_page import AccountPage
             from p6mcp.settings_app.window import SettingsWindow
             self.window = SettingsWindow(supervisor=self.supervisor, on_close=self._window_closed,
                                          auto_update_check=True, updater=self.updater, remote=self.remote)
+            self.window.page(AccountPage).session_ended.connect(self._session_ended)
+            self._auth_approved = False
             self.window.server_state(self.supervisor.state)
             self.window.remote_state(self.remote.state)
+        elif getattr(self, "_account_refresh_pending", False):
+            from p6mcp.settings_app.account_page import AccountPage
+            self._account_refresh_pending = False
+            self.window.page(AccountPage).refresh()
         self.window.show()
         self.window.setWindowState(self.window.windowState() & ~Qt.WindowState.WindowMinimized)
         self.window.raise_()
         self.window.activateWindow()
+
+    def _authorized(self) -> None:
+        """Open the workspace after the authorization gate accepted this device."""
+        self._auth_gate = None
+        self._auth_approved = True
+        self._account_refresh_pending = True
+        self.show_window()
+
+    def _authorization_closed(self) -> None:
+        """Forget a gate the user closed without authorizing."""
+        gate = getattr(self, "_auth_gate", None)
+        if gate is not None and not gate._accepted:
+            self._auth_gate = None
+
+    def _session_ended(self) -> None:
+        """Return to the authorization screen after the user signs out."""
+        self._auth_approved = False
+        self._auth_gate = None
+        if self.window is not None:
+            self.window.hide()
+        self.show_window()
 
     def _skills_updated(self, _names: list) -> None:
         """The updater saved newer shop skills: an open window without unsaved changes reads them (one with
@@ -356,7 +291,6 @@ class TrayApp(QObject):
         """Called when the window accepted its close: True keeps the app (window hidden)."""
         if self.keep_running():
             if not self.notified and self.tray is not None:
-                self._last_message = None
                 self.tray.showMessage(tr("app.title"), tr("tray.still_running"),
                                       QSystemTrayIcon.MessageIcon.Information, 4000)
                 self.notified = True
@@ -383,7 +317,6 @@ class TrayApp(QObject):
     def _quit_for_update(self, version: Optional[str]) -> None:
         """The installer replaces this app's files: quit (releasing the AppMutex); it starts the app again."""
         if self.tray is not None:
-            self._last_message = None
             self.tray.showMessage(tr("app.title"), tr("upd.installing", latest=version or "?"),
                                   QSystemTrayIcon.MessageIcon.Information, 4000)
         if self.window is not None:
@@ -396,7 +329,6 @@ class TrayApp(QObject):
 
     def _shutdown(self) -> None:
         self.timer.stop()
-        self._pairing(None)
         self.remote.stop()
         self.supervisor.stop()
         if self.tray is not None:

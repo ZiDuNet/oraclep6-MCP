@@ -459,8 +459,8 @@ def p6_diagnose() -> dict:
         "engine_cache": _engine_cache_info(),
     }
     if ov:
-        out["data_source"]["note"] = _t("This server process was switched with p6_use_database: config.json and MCP "
-                                        "for Primavera P6 Settings keep the saved choice, and a restart of the "
+        out["data_source"]["note"] = _t("This server process was switched with p6_use_database: config.json and "
+                                        "PrimaPilot Settings keep the saved choice, and a restart of the "
                                         "server, or p6_use_database(source=\"saved\"), returns to it.")
     if out["restart_required"]:
         out["restart_note"] = _t("The tool profile, the write permission or the skill shop setting changed since "
@@ -534,7 +534,7 @@ SETTINGS_CHANGED = _t("The settings changed since the dry run: the plan is diffe
                       "dry run again, show the new plan to the user and confirm it.")
 ENV_WINS = (_t("P6_DB_PATH is set in the environment of this server (the MCP client's configuration): the environment "
                "wins over the settings, so this server always uses that database. Remove P6_DB_PATH from the client's "
-               "configuration to choose the data source in MCP for Primavera P6 Settings."))
+               "configuration to choose the data source in PrimaPilot Settings."))
 
 
 def _env_db() -> Optional[str]:
@@ -616,7 +616,7 @@ def _source_target(source: str, name: Optional[str], entry: dict, data: dict) ->
 
 def _source_problem(source: str, name: Optional[str], entry: dict, data: dict) -> Optional[str]:
     """Why this profile cannot be switched to (None = it can)."""
-    settings = _t("MCP for Primavera P6 Settings (Database)")
+    settings = _t("PrimaPilot Settings (Database)")
     if source == "xer":
         files = data.get("xer_files") or []
         if not data.get("xer_confirmed"):
@@ -663,7 +663,7 @@ def _source_find(data: dict, source: str, profile: Optional[str]) -> tuple[str, 
     found = [e for e in _source_entries(data) if e[0] == source]
     label = SOURCE_LABELS[source]
     if not found:
-        raise ValueError(_t("No {label} is set up in MCP for Primavera P6 Settings (Database): set it up and confirm "
+        raise ValueError(_t("No {label} is set up in PrimaPilot Settings (Database): set it up and confirm "
                             "it there first.", label=label))
     if source == "xer":
         return found[0]
@@ -701,7 +701,7 @@ def _source_notes() -> list[str]:
                 "log follow its database file.")]
     if _state.DB_PATH and not _write_refusal() and not any(_policy.is_write(t) for t in LISTED):
         notes.append(_t("Writes are allowed on this source, but the write tools were not offered when the server "
-                        "started: save this source in MCP for Primavera P6 Settings and restart the MCP client to use "
+                        "started: save this source in PrimaPilot Settings and restart the MCP client to use "
                         "them."))
     startup = _choice(_state.STARTUP)["source"]
     if kind != startup:
@@ -742,8 +742,8 @@ def p6_use_database(source: Optional[SourceKind] = None, profile: Optional[str] 
     if env:
         raise ValueError(ENV_WINS)
     if data is None:
-        raise ValueError(_t("The settings cannot be read ({err}): fix them in MCP for Primavera P6 Settings first.", err=err) if err
-                         else _t("There is no settings file: set up a data source in MCP for Primavera P6 Settings "
+        raise ValueError(_t("The settings cannot be read ({err}): fix them in PrimaPilot Settings first.", err=err) if err
+                         else _t("There is no settings file: set up a data source in PrimaPilot Settings "
                                  "first."))
     if source not in (*SOURCE_LABELS, "saved"):
         raise ValueError(_t("source must be one of {sources}", sources=[*SOURCE_LABELS, "saved"]))
@@ -771,7 +771,7 @@ def p6_use_database(source: Optional[SourceKind] = None, profile: Optional[str] 
         where = tgt["copy"]["path"] if tgt["copy"] else tgt["points_to"]
         plan = [_t("Use {target} for this server process only: {where}", target=_describe(target), where=where),
                 _source_writes(src, data),
-                _t("config.json and MCP for Primavera P6 Settings keep the saved choice ({saved}); a restart of "
+                _t("config.json and PrimaPilot Settings keep the saved choice ({saved}); a restart of "
                    "the server, or p6_use_database(source=\"saved\"), returns to it", saved=_describe(saved))]
         override = (None if (src, name) == (saved["source"], saved["profile"]) else
                     {"source": src, "profile": name, "since": datetime.now().isoformat(timespec="seconds"),
@@ -807,7 +807,7 @@ def p6_pmdb_refresh() -> dict:
     st = _state.SETTINGS
     p = _config.pmdb_profile(st.raw, st.pmdb) if st.pmdb else None
     if p is None:
-        raise ValueError(_t("Not in P6 Professional SQL Server / Oracle mode: in MCP for Primavera P6 Settings "
+        raise ValueError(_t("Not in P6 Professional SQL Server / Oracle mode: in PrimaPilot Settings "
                             "(Database), choose 'P6 Professional on SQL Server or Oracle', add the database, test the "
                             "connection, click Use this database, then Save."))
     try:
@@ -815,7 +815,7 @@ def p6_pmdb_refresh() -> dict:
     except credentials.SecretStoreError as e:
         raise ValueError(str(e)) from None
     if not pw:
-        raise ValueError(_t("No password is stored for this database login: enter it in MCP for Primavera P6 Settings "
+        raise ValueError(_t("No password is stored for this database login: enter it in PrimaPilot Settings "
                             "(Database) and click Test connection."))
     try:
         m = _pmdb.copy(p, pw)

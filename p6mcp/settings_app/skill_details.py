@@ -14,7 +14,7 @@ from PySide6.QtCore import Qt
 from PySide6.QtWidgets import (QDialog, QDialogButtonBox, QFormLayout, QHBoxLayout, QLabel, QPlainTextEdit,
                                QPushButton, QVBoxLayout, QWidget)
 
-from p6mcp import settings_logic
+from p6mcp import commercial, settings_logic
 from p6mcp.i18n import tr
 from p6mcp.settings_app.cards import Badge, later, mono_font, primary
 from p6mcp.settings_app.common import note, pill
@@ -104,8 +104,11 @@ class SkillDetails(QDialog):
         self.head.setText(info.get("title") or info.get("name") or "")
         self.ident.setText(info.get("name") or "")
         author = info.get("author")
-        self.author.setText(f'<a href="https://github.com/{html.escape(author)}">{html.escape(author)}</a>'
-                            if author else "")
+        if author and commercial.url():
+            self.author.setText(author)
+        else:
+            self.author.setText(f'<a href="https://github.com/{html.escape(author)}">{html.escape(author)}</a>'
+                                if author else "")
         self.version.setText(str(info["version"]) if info.get("version") is not None else "")
         for key in ("source", "state", "offered"):
             if info.get(key):

@@ -24,15 +24,15 @@ class Resp(io.BytesIO):
         return False
 
 
-def release(payload=PAYLOAD, sums_for=None):
+def release(payload=PAYLOAD, sums_for=None, name=EXE):
     digest = hashlib.sha256(sums_for if sums_for is not None else payload).hexdigest()
-    files = {BASE + EXE: payload, BASE + updates.SUMS: f"{digest}  {EXE}\nabc  other.zip\n".encode()}
+    files = {BASE + name: payload, BASE + updates.SUMS: f"{digest}  {name}\nabc  other.zip\n".encode()}
     seen = []
 
     def opener(req, timeout):
         seen.append(req.full_url)
         return Resp(files[req.full_url])
-    info = {"latest": "9.9.9", "newer": True, "assets": {EXE: BASE + EXE, updates.SUMS: BASE + updates.SUMS}}
+    info = {"latest": "9.9.9", "newer": True, "assets": {name: BASE + name, updates.SUMS: BASE + updates.SUMS}}
     return info, opener, seen
 
 
@@ -132,6 +132,14 @@ def test_download_verifies_the_sha256(tmp_path):
     assert open(path, "rb").read() == PAYLOAD and os.path.basename(path) == EXE
     n = len(seen)
     assert updates.download(info, str(tmp_path), opener) == path and len(seen) == n + 1  # reused: only the sums
+
+
+def test_download_accepts_the_legacy_installer_name(tmp_path):
+    legacy = "P6MCP-Setup-9.9.9.exe"
+    info, opener, _seen = release(name=legacy)
+    path = updates.download(info, str(tmp_path), opener)
+    assert os.path.basename(path) == legacy
+    assert open(path, "rb").read() == PAYLOAD
 
 
 def test_download_refuses_a_wrong_hash(tmp_path):

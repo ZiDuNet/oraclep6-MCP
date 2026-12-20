@@ -22,7 +22,7 @@ CORE = core_skills.names()  # the bundled copy of the core set
 
 
 def builtin_entry(name: str) -> dict:
-    """A built-in skill entry of a catalog written for P6 MCP 1.8.2."""
+    """A built-in skill entry of a catalog written for PrimaPilot 1.8.2."""
     return {"schema": 1, "kind": shop.KIND, "builtin": True, "name": name, "title": name, "args": [],
             "description": "What-if of delaying one activity. Use when asked.", "template": "{rules}", "files": [],
             "tools": [], "writes": False, "min_app_version": "1.8.2", "version": 1, "author": "nizarhamza",
@@ -91,7 +91,7 @@ def test_check_shared():
     assert shop.check_shared(shop.meta(SKILL)) == []
     assert any("kind" in e for e in shop.check_shared(dict(shop.meta(SKILL), kind="other")))
     newer = shop.check_shared(dict(SKILL, min_app_version="99.0.0"))
-    assert any("needs MCP for Primavera P6 99.0.0" in e for e in newer)
+    assert any("needs PrimaPilot 99.0.0" in e for e in newer)
     assert any("unknown tools p6_nope" in e for e in shop.check_shared(dict(SKILL, template="Use p6_nope.")))
     assert shop.check_shared(dict(SKILL, name="delay-whatif")) == []  # no built-in name reserved since 1.9
     assert any("description is empty" in e for e in shop.check_shared(dict(SKILL, description="")))
@@ -469,9 +469,9 @@ def test_shop_tools(shop_server, server, tmp_path):
         p6.call("p6_shop_get", name="float-watc")
     row = p6.call("p6_shop_search", query="delaying")["rows"]  # a built-in entry of a 1.8.2 catalog
     assert [(r["name"], r["status"], r["author"]) for r in row] == [("delay-whatif", "newer_app", "nizarhamza")]
-    with pytest.raises(ValueError, match="built-in skill of P6 MCP 1.8 in an older catalog"):
+    with pytest.raises(ValueError, match="built-in skill of PrimaPilot 1.8 in an older catalog"):
         p6.call("p6_shop_get", name="delay-whatif")
-    with pytest.raises(ValueError, match="built-in skill of P6 MCP 1.8 in an older catalog"):
+    with pytest.raises(ValueError, match="built-in skill of PrimaPilot 1.8 in an older catalog"):
         p6.call("p6_shop_install", name="delay-whatif")
 
     skills_dir = tmp_path / "User" / ".claude" / "skills"
@@ -508,5 +508,5 @@ def test_the_4_0_catalog_and_entries_made_for_older_apps():
     cat = Catalog(SKILL, old)
     assert [e["name"] for e in shop.fetch_index(cat.opener)["skills"]] == ["float-watch"]  # never listed
     errs = shop.check_shared(shop.meta(old))
-    assert any("made for MCP for Primavera P6 up to 1.0.0" in e for e in errs)  # never installed
+    assert any("made for PrimaPilot up to 1.0.0" in e for e in errs)  # never installed
     assert shop.check_shared(shop.meta(dict(SKILL, max_app_version="99.0.0"))) == []

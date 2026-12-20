@@ -2,7 +2,7 @@
 name: p6-coding-and-wbs-restructure
 description: "Assign an activity code value to, and/or move to another WBS node, every activity of a P6 project that a rule selects (the filters of p6_query_activities: name, Activity ID prefix, WBS name, status, float, dates, codes, UDFs), with Activity IDs to leave out: dry runs with the activities matched and the plan, applied only on the user's explicit yes, then F9 in P6 for the moves. Use when the user asks to code, recode or move a group of activities, or to restructure the WBS or the activity codes of a schedule."
 ---
-<!-- p6mcp skill: written by P6 MCP Settings, overwritten on the next install -->
+<!-- p6mcp skill: written by PrimaPilot Settings, overwritten on the next install -->
 <!-- p6mcp files: ["reference/report.md", "reference/checks.md", "reference/spec.json", "reference/fields.md", "reference/example.md"] -->
 
 # Coding and WBS restructure

@@ -2,7 +2,7 @@
 name: p6-resource-wbs-summary
 description: "Units and costs of a P6 project by resource, then activities and units by WBS and by activity status, with totals. Use when the user asks how hours, units or costs are spread over resources, WBS or status."
 ---
-<!-- p6mcp skill: written by P6 MCP Settings, overwritten on the next install -->
+<!-- p6mcp skill: written by PrimaPilot Settings, overwritten on the next install -->
 <!-- p6mcp files: ["reference/report.md", "reference/checks.md", "reference/spec.json", "reference/fields.md", "reference/example.md"] -->
 
 # Resource and WBS summary

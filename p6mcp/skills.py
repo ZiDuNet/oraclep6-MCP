@@ -87,7 +87,7 @@ next_offset). Only for a skill that writes: writes take two calls; the first one
 only returns the plan and a confirmation_token; repeat it with dry_run=false and that token only after the
 user's explicit yes to that plan. After a write, ask the user to open P6 and press F9."""
 
-# No skill is built into MCP for Primavera P6 since 1.9: every one comes from the skill shop (p6mcp.shop), the core set
+# No skill is built into PrimaPilot since 1.9: every one comes from the skill shop (p6mcp.shop), the core set
 # (p6mcp.core_skills) installed at the first start of the Settings app. Kept empty for older callers.
 BUILTIN: tuple[Skill, ...] = ()
 BY_NAME = {s.name: s for s in BUILTIN}
@@ -232,7 +232,7 @@ def check_skill(item, others: tuple[str, ...] = (), strict: bool = False) -> lis
         unknown = [t for t in unknown if t not in REMOVED_TOOLS]
         if unknown:
             errs.append(f"unknown tools {', '.join(unknown)}: check the spelling (a skill made for a newer "
-                        "MCP for Primavera P6 needs that version)")
+                        "PrimaPilot needs that version)")
         if len(json.dumps(shared_item(item), ensure_ascii=False)) > MAX_JSON:
             errs.append(f"the skill and its reference files are longer than {MAX_JSON} characters")
     return errs
@@ -329,7 +329,7 @@ def tool_settings(cfg: Optional[dict]) -> tuple[str, bool]:
 
 def missing_tools(skill: Skill, profile: str, allow_writes: bool) -> list[str]:
     """Tools the skill needs (Skill.required_tools) that are not offered under these settings (an unknown name,
-    from a typo or a newer MCP for Primavera P6, is never offered)."""
+    from a typo or a newer PrimaPilot, is never offered)."""
     return [t for t in skill.required_tools()
             if t not in policy.TOOL_KIND or not policy.listed(t, profile, allow_writes)]
 
@@ -344,7 +344,7 @@ def offered(profile: str, allow_writes: bool, cfg: Optional[dict] = None) -> lis
     return [s for s in all_skills(cfg) if available(s, profile, allow_writes)]
 
 
-# -- house rules of the skills MCP for Primavera P6 installs as its core set (bundle) and the catalog marks core
+# -- house rules of the skills PrimaPilot installs as its core set (bundle) and the catalog marks core
 OUR_COMMENTS_RE = re.compile(r"<!-- p6mcp [^>]*-->\n?|^---$", re.M)  # MARKER, files list, frontmatter fences
 
 
@@ -424,9 +424,9 @@ def prompt_text(skill: Skill, values: dict) -> str:
 
 
 # -- skill folders for the clients' skills folders
-MARKER = "<!-- p6mcp skill: written by P6 MCP Settings, overwritten on the next install -->"
+MARKER = "<!-- p6mcp skill: written by PrimaPilot Settings, overwritten on the next install -->"
 FILES_RE = re.compile(r"<!-- p6mcp files: (\[.*?\]) -->")  # the reference files we wrote beside SKILL.md
-# P6 command files of P6 MCP 1.4 to 1.7 (p6-<name>.md, .prompt.md), replaced by the skill folders
+# P6 command files of PrimaPilot 1.4 to 1.7 (p6-<name>.md, .prompt.md), replaced by the skill folders
 
 
 def folder_name(skill: Skill) -> str:
@@ -466,7 +466,7 @@ def skill_files(skill: Skill) -> dict[str, str]:
 
 
 def written_files(skill_md_text: str) -> list[str]:
-    """Files a MCP for Primavera P6 SKILL.md says it wrote beside it (SKILL.md first); [] when the marker is missing."""
+    """Files a PrimaPilot SKILL.md says it wrote beside it (SKILL.md first); [] when the marker is missing."""
     if MARKER not in skill_md_text:
         return []
     m = FILES_RE.search(skill_md_text)

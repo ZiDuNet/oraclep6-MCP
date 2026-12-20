@@ -2,7 +2,7 @@
 name: p6-update-import-safely
 description: "Import an updated XER into an existing P6 project safely: inspect the file, dry run the update, report what it would change and what the XER lacks, then apply only on the user's explicit yes. Use when the user wants to import or load an XER update into a project."
 ---
-<!-- p6mcp skill: written by P6 MCP Settings, overwritten on the next install -->
+<!-- p6mcp skill: written by PrimaPilot Settings, overwritten on the next install -->
 <!-- p6mcp files: ["reference/report.md", "reference/checks.md", "reference/spec.json", "reference/fields.md", "reference/example.md"] -->
 
 # Update import (safe)

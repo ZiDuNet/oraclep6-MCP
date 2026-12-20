@@ -1,11 +1,11 @@
 <!doctype html>
-{% macro brand(admin=false) %}<span class="brand-copy">{{ 'P6 MCP 管理中心' if admin else 'P6 MCP 服务中心' }}<small>{{ 'OPERATIONS CONSOLE' if admin else 'PRIMAVERA WORKSPACE' }}</small></span>{% endmacro %}
+{% macro brand(admin=false) %}<span class="brand-copy">{{ 'PrimaPilot 管理中心' if admin else 'PrimaPilot 服务中心' }}<small>{{ 'OPERATIONS CONSOLE' if admin else 'PRIMAVERA WORKSPACE' }}</small></span>{% endmacro %}
 {% macro navlink(href, icon, text, active) %}<a class="side-link {{ 'active' if active else '' }}" {% if active %}aria-current="page"{% endif %} href="{{ href }}"><img src="/static/icons/{{ icon }}.svg" alt=""><span>{{ text }}</span></a>{% endmacro %}
 <html lang="zh-CN">
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width,initial-scale=1">
-  <title>{% block title %}P6 MCP 服务中心{% endblock %}</title>
+  <title>{% block title %}PrimaPilot 服务中心{% endblock %}</title>
   <link rel="icon" href="/static/favicon.svg" type="image/svg+xml">
   <link rel="stylesheet" href="/static/app.css?v=3">
   <link rel="stylesheet" href="/static/plaza.css?v=2">
@@ -29,7 +29,7 @@
     </nav>
   </aside>
   <main class="admin-main">
-    <header class="admin-top"><div><span class="eyebrow">P6 MCP / 管理后台</span><h1>{% block admin_heading %}{% endblock %}</h1></div><div class="account-chip"><span class="avatar">{{ user.name[:1] or user.email[:1].upper() }}</span><div>{{ user.name or '管理员' }}<small>{{ user.email }}</small></div></div></header>
+    <header class="admin-top"><div><span class="eyebrow">PrimaPilot / 管理后台</span><h1>{% block admin_heading %}{% endblock %}</h1></div><div class="account-chip"><span class="avatar">{{ user.name[:1] or user.email[:1].upper() }}</span><div>{{ user.name or '管理员' }}<small>{{ user.email }}</small></div></div></header>
     {% if message %}<div class="alert {{ 'error' if message.error else '' }}" role="status">{{ message.text }}</div>{% endif %}
     {% block admin_content %}{% endblock %}
   </main>
@@ -37,7 +37,7 @@
 {% else %}
 <header class="site-header"><a class="brand" href="/"><img class="brand-mark" src="/static/brand.svg" alt="">{{ brand() }}</a><nav aria-label="主导航"><a href="/skills" {% if request.url.path == '/skills' %}aria-current="page"{% endif %}>技能广场</a>{% if user %}<a href="/account" {% if request.url.path == '/account' %}aria-current="page"{% endif %}>个人中心</a>{% if user.role == 'admin' %}<a href="/admin">管理后台</a>{% endif %}<form method="post" action="/logout"><button class="btn secondary">退出登录</button></form>{% else %}<a class="btn primary" href="/login">登录</a>{% endif %}</nav></header>
 <main class="site-main">{% if message %}<div class="alert {{ 'error' if message.error else '' }}">{{ message.text }}</div>{% endif %}{% block content %}{% endblock %}</main>
-<footer class="site-footer">P6 MCP 商业服务中心 · 账号、技能与版本服务</footer>
+<footer class="site-footer">PrimaPilot 商业服务中心 · 账号、技能与版本服务</footer>
 {% endif %}
 </body>
 </html>

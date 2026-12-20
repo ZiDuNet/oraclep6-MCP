@@ -130,7 +130,7 @@ def test_figures_match_the_product(p6, tmp_path):
     assert res["size_bytes"] == len(page.encode("utf-8"))
     assert res["schedule_state"]["data_date"] and res["warnings"] == []
     assert d["meta"]["source_kind"] == "sqlite" and d["meta"]["source"] == "demo.db"
-    assert d["meta"]["generator"].startswith("MCP for Primavera P6 ")
+    assert d["meta"]["generator"].startswith("PrimaPilot ")
 
 
 def test_dataset_adds_up(p6, tmp_path):

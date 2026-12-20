@@ -97,5 +97,5 @@ def write_refusal(info: dict) -> str:
         return (_t("This file does not look like a P6 Professional database (missing {missing}). Writes are refused.",
                    missing=info['missing'][:8]))
     return (_t("Unknown P6 schema (fingerprint {fingerprint}): this P6 version was not tested, so the database is "
-               "read only. Reads work. To allow writes anyway, accept this schema in MCP for Primavera P6 Settings "
+               "read only. Reads work. To allow writes anyway, accept this schema in PrimaPilot Settings "
                "(Database, Trust this schema) after backing up the database.", fingerprint=info['fingerprint'][:12]))

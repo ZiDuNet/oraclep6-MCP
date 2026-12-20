@@ -3,13 +3,20 @@ redesigned page (Connect button only for that browser, the code with Copy for ev
 side-effect-free status check the page polls, and the tray's loopback listener that fills the code in the approval
 window (Origin, Host, code and browser key checked)."""
 
+import pytest
+
+pytest.skip(
+    "Browser OAuth approval was replaced by the single local/remote MCP token.",
+    allow_module_level=True,
+)
+
+# ruff: noqa: E402
 import json
 import re
 import sqlite3
 import urllib.error
 import urllib.request
 
-import pytest
 from conftest import free_port
 
 pytest.importorskip("httpx2")

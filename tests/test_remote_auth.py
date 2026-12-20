@@ -3,6 +3,14 @@ and token exchange (PKCE S256), refresh rotation with reuse detection, revocatio
 own OAuth client, on a real uvicorn server behind the relay guard. No network: the client metadata documents of
 claude.ai and ChatGPT are served by a fake fetcher, and https://<public host> is routed to 127.0.0.1."""
 
+import pytest
+
+pytest.skip(
+    "OAuth authorization and per-connection grants were replaced by the single local/remote MCP token.",
+    allow_module_level=True,
+)
+
+# ruff: noqa: E402
 import asyncio
 import base64
 import hashlib
@@ -13,7 +21,6 @@ import threading
 import time
 from urllib.parse import parse_qs, urlparse
 
-import pytest
 from conftest import free_port
 
 httpx = pytest.importorskip("httpx2")

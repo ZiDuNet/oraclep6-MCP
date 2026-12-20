@@ -1,16 +1,15 @@
 """Request limits and the optional IP allowlist of remote access.
 
-Rate limits (per caller IP reported by the trusted HTTPS reverse proxy): token buckets refilled continuously. The login
-endpoints are tight (a person connects an app a few times, a client refreshes its token once an hour); /mcp is
-generous (an AI app makes a few calls a second at most); /authorize/wait allows the browser page's polling (one
-request every 2 s) with room to spare. The file handoff pages (/files/<token>, /upload/<token>) take a page view
-and a POST per file: tight, a link guesser gets a few tries a minute against 256-bit tokens.
+Rate limits (per caller IP reported by the trusted HTTPS reverse proxy): token buckets refilled continuously.
+/mcp is generous because an AI app makes a few calls a second at most. The file handoff pages
+(/files/<token>, /upload/<token>) take a page view and a POST per file: tight, a link guesser gets a few tries a
+minute against 256-bit tokens.
 
-IP allowlist (setting remote_ip_allowlist, off by default): /mcp and the client endpoints of OAuth (/token,
-/register, /revoke) accept only Anthropic's published outbound ranges and OpenAI's connector ranges
+IP allowlist (setting remote_ip_allowlist, off by default): /mcp accepts only Anthropic's published outbound ranges
+and OpenAI's connector ranges
 (https://openai.com/chatgpt-connectors.json, refreshed daily, the last good copy kept). The browser pages
-(/authorize, /authorize/wait, the file handoff pages) and the metadata are not filtered: the user's own browser
-opens them. Defence in depth only: the OAuth token is the control.
+(the file handoff pages) are not filtered: the user's own browser opens them. Defence in depth only: the global
+MCP token is the control.
 """
 
 from __future__ import annotations
@@ -108,7 +107,7 @@ class Allowlist:
 
     @staticmethod
     def _fetch() -> dict:
-        req = urllib.request.Request(OPENAI_URL, headers={"user-agent": "MCP for Primavera P6"})
+        req = urllib.request.Request(OPENAI_URL, headers={"user-agent": "PrimaPilot"})
         with urllib.request.urlopen(req, timeout=20) as r:
             return json.loads(r.read(2_000_000))
 

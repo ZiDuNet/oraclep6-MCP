@@ -18,7 +18,7 @@ from p6mcp import jsonc
 from p6mcp.clients import files
 
 SERVER_KEY = "p6mcp"
-# Entries of other MCP for Primavera P6 installs (v2 single-file server, a second copy of this one)
+# Entries of other PrimaPilot installs (v2 single-file server, a second copy of this one)
 P6_MARKERS = ("p6_mcp_server", "p6mcp-server", "p6mcp.server")
 
 NOT_INSTALLED, NOT_REGISTERED, REGISTERED, OUTDATED, ERROR = (
@@ -59,7 +59,7 @@ class Status:
     state: str
     path: Optional[str] = None
     entry: Any = None                                    # our current entry, if any
-    others: list[str] = field(default_factory=list)      # other MCP for Primavera P6 entries (legacy installs)
+    others: list[str] = field(default_factory=list)      # other PrimaPilot entries (legacy installs)
     running: bool = False
     message: Optional[str] = None
     transport: str = "stdio"          # of the entry this installation expects for this client
@@ -206,11 +206,11 @@ class Adapter:
         return self._edit(lambda t: self.extra_register(self.set_entry(t, SERVER_KEY, entry), entry))
 
     def unregister(self, key: str = SERVER_KEY) -> dict:
-        """Remove the p6mcp entry (or, with key, another MCP for Primavera P6 entry such as a v2 install)."""
+        """Remove the p6mcp entry (or, with key, another PrimaPilot entry such as a v2 install)."""
         if key != SERVER_KEY:
             _t, _b, data = self._load()
             if key not in self.servers(data) or not _is_p6(self.servers(data)[key]):
-                raise ValueError(f"{key} is not a MCP for Primavera P6 entry of {self.name}: left unchanged")
+                raise ValueError(f"{key} is not a PrimaPilot entry of {self.name}: left unchanged")
         if key != SERVER_KEY:
             return self._edit(lambda t: self.delete_entry(t, key) if t.strip() else t)
 
@@ -244,7 +244,7 @@ class Adapter:
                 continue
             try:
                 listed = skills.written_files(files.read(md)[0] or "")
-            except files.ClientFileError:  # not UTF-8: not a file MCP for Primavera P6 wrote
+            except files.ClientFileError:  # not UTF-8: not a file PrimaPilot wrote
                 continue
             content = {}
             for rel in listed:

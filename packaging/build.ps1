@@ -1,5 +1,5 @@
 # Build every release artifact into packaging\dist:
-#   P6MCP-Setup-<v>.exe, P6MCP-<v>-portable.zip, p6mcp-<v>.mcpb, SHA256SUMS.txt
+#   PrimaPilot-Setup-<v>.exe, PrimaPilot-<v>-portable.zip, p6mcp-<v>.mcpb, SHA256SUMS.txt
 #
 #   powershell -ExecutionPolicy Bypass -File packaging\build.ps1            # unsigned
 #   powershell -ExecutionPolicy Bypass -File packaging\build.ps1 -Sign pfx  # signed with a .pfx (see sign.ps1)

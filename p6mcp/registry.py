@@ -313,7 +313,7 @@ def _gated(fn: Callable) -> Callable:
     sig = inspect.signature(fn)
     has_confirm = "confirm" in sig.parameters
     destructive = kind == _policy.DESTRUCTIVE
-    settings_only = kind == _policy.CONFIG  # changes MCP for Primavera P6's settings: the token is bound to the config file
+    settings_only = kind == _policy.CONFIG  # changes PrimaPilot's settings: the token is bound to the config file
 
     def scope() -> str:
         return (_state.SETTINGS.config_path or _config.config_path()) if settings_only else _state.DB_PATH

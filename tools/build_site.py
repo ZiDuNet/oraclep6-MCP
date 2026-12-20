@@ -298,7 +298,7 @@ def gallery_html():
             for mode, sfx in (("light", ""), ("dark", "-dark")))
         panels.append(
             f'<div class="tab-panel" role="tabpanel" id="st-p{i}" aria-labelledby="st-t{i}"{"" if sel else " hidden"}><figure>'
-            f'<div class="window"><div class="window-bar">{mark("app-ico")}<span class="ttl">MCP for Primavera P6 Settings</span><span class="win-btns" aria-hidden="true"><i class="min"></i><i class="max"></i><i class="cls"></i></span></div>'
+            f'<div class="window"><div class="window-bar">{mark("app-ico")}<span class="ttl">PrimaPilot Settings</span><span class="win-btns" aria-hidden="true"><i class="min"></i><i class="max"></i><i class="cls"></i></span></div>'
             f'<button class="zoom shot" type="button" data-zoom="/assets/img/settings-{key}-2360.webp" data-zoom-dark="/assets/img/settings-{key}-dark-2360.webp">{imgs}<span class="visually-hidden">, open at full size</span></button></div>'
             f'<figcaption><strong>{title}.</strong> {html.escape(cap)}</figcaption></figure></div>')
     return ('<div class="gallery" data-tabs data-reveal><div class="tabs-list" role="tablist" aria-label="Settings pages">' + "".join(tabs)
@@ -345,7 +345,7 @@ def topbar(page_url):
 <header class="topbar">
   <div class="topbar-inner">
     <button class="icon-btn menu-btn" type="button" aria-expanded="false" aria-controls="sidebar" aria-label="Open the navigation">{icon("menu")}</button>
-    <a class="brand" href="/" aria-label="MCP for Primavera P6, home">{mark()}<span class="brand-word"><span class="brand-name">MCP</span><span class="brand-tag">for Primavera P6</span></span></a>
+    <a class="brand" href="/" aria-label="PrimaPilot, home">{mark()}<span class="brand-word"><span class="brand-name">PrimaPilot</span></span></a>
     <button class="topbar-search" type="button" data-search-open aria-haspopup="dialog">{icon("search")}<span>Search the docs</span><kbd data-kbd>Ctrl K</kbd></button>
     <button class="icon-btn search-btn-s" type="button" data-search-open aria-haspopup="dialog" aria-label="Search the docs">{icon("search")}</button>
     <nav class="topnav" aria-label="Main">
@@ -375,7 +375,7 @@ FOOTER = f'''<footer class="site-foot">
   <div class="foot-inner">
     <div class="foot-grid">
       <div class="foot-brand">
-        <a class="brand" href="/" aria-label="MCP for Primavera P6, home">{mark()}<span class="brand-word"><span class="brand-name">MCP</span><span class="brand-tag">for Primavera P6</span></span></a>
+        <a class="brand" href="/" aria-label="PrimaPilot, home">{mark()}<span class="brand-word"><span class="brand-name">PrimaPilot</span></span></a>
         <p>Local MCP server for Primavera P6 Professional schedules. Free and open source under the Apache License 2.0.</p>
       </div>
       <nav aria-label="Documentation, footer"><p class="foot-title">Docs</p><ul>
@@ -392,7 +392,7 @@ FOOTER = f'''<footer class="site-foot">
         <li><a href="{GH}/blob/main/SECURITY.md">Security</a></li><li><a href="{GH}/issues">Report an issue</a></li>
         <li><a href="/llms.txt">llms.txt</a></li></ul></nav>
     </div>
-    <p class="legal">MCP for Primavera P6 is an independent project, not affiliated with, endorsed or sponsored by Oracle. Oracle, Primavera and P6 are trademarks of Oracle and/or its affiliates. The demo project shown on this site is synthetic.</p>
+    <p class="legal">PrimaPilot is an independent project, not affiliated with, endorsed or sponsored by Oracle. Oracle, Primavera and P6 are trademarks of Oracle and/or its affiliates. The demo project shown on this site is synthetic.</p>
   </div>
 </footer>'''
 
@@ -540,7 +540,7 @@ def build():
             lede = first(r'<p class="lede">(.*?)</p>', content, f"lede in {rel}")
             info[url] = {"title": plain(h1), "lede": html.unescape(plain(lede)), "toc": toc_items or []}
 
-    idx = [{"g": "Pages", "t": "Introduction", "d": "MCP for Primavera P6: what it is and how it works", "u": "/"},
+    idx = [{"g": "Pages", "t": "Introduction", "d": "PrimaPilot: what it is and how it works", "u": "/"},
            {"g": "Pages", "t": info["/guides/"]["title"], "d": info["/guides/"]["lede"], "u": "/guides/"}]
     for url in GUIDES:
         idx.append({"g": "Pages", "t": info[url]["title"], "d": info[url]["lede"], "u": url})

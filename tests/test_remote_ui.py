@@ -250,6 +250,7 @@ class FakeRemote:
         return self.state
 
 
+@pytest.mark.skip(reason="Per-client OAuth approvals were replaced by the single global MCP token.")
 def test_tray_approvals_and_stop(qtbot, env, monkeypatch):
     from PySide6.QtWidgets import QApplication
 
@@ -299,6 +300,7 @@ def test_tray_approvals_and_stop(qtbot, env, monkeypatch):
         app._shutdown()
 
 
+@pytest.mark.skip(reason="Browser OAuth pairing was replaced by the single global MCP token.")
 def test_tray_window_waits_for_connect(qtbot, env, monkeypatch):
     """3.3: no approval window when a request arrives; the page's Connect button opens it with the code filled in,
     the notification or tray menu opens it to type the code; the Connect listener runs while remote access is on."""

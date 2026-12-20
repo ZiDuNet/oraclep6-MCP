@@ -1,8 +1,8 @@
 ---
 name: p6-edit-audit-trail
-description: "What MCP for Primavera P6 changed in a P6 project and when, from its edit log: one page of the confirmed writes, newest first (tool, change, commit, backup in force, undone by a restore), whether the project is stale (changed after its last F9) and by what, and the backup copies a change can be undone with (read only). Use when the user asks what the AI changed, for the edit history or audit trail of a project, or which backups exist."
+description: "What PrimaPilot changed in a P6 project and when, from its edit log: one page of the confirmed writes, newest first (tool, change, commit, backup in force, undone by a restore), whether the project is stale (changed after its last F9) and by what, and the backup copies a change can be undone with (read only). Use when the user asks what the AI changed, for the edit history or audit trail of a project, or which backups exist."
 ---
-<!-- p6mcp skill: written by P6 MCP Settings, overwritten on the next install -->
+<!-- p6mcp skill: written by PrimaPilot Settings, overwritten on the next install -->
 <!-- p6mcp files: ["reference/report.md", "reference/checks.md", "reference/spec.json", "reference/fields.md", "reference/example.md"] -->
 
 # Edit audit trail
@@ -11,7 +11,7 @@ Inputs (take them from the user's message; ask for a required one that is missin
 - project: Project ID as shown in P6
 - since: Only the changes at or after this date (YYYY-MM-DD or YYYY-MM-DD HH:MM; empty: every change) (may be empty)
 
-Edit audit trail of project <project>: what MCP for Primavera P6 changed in it and when (one page of its edit log, newest first; only the changes at or after the date given, when the argument since is given), whether the project changed after its last F9 and by what, and the backup copies a change can be undone with. Read only: nothing is written to the database.
+Edit audit trail of project <project>: what PrimaPilot changed in it and when (one page of its edit log, newest first; only the changes at or after the date given, when the argument since is given), whether the project changed after its last F9 and by what, and the backup copies a change can be undone with. Read only: nothing is written to the database.
 
 This skill gives you every figure: you copy fields, you never compute them.
 - reference/spec.json: the calls, the slots (each a field of one call) and the tables.

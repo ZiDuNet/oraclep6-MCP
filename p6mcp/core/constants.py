@@ -86,7 +86,7 @@ STATUSES = {"not_started": "TK_NotStart", "in_progress": "TK_Active", "completed
 ACT_TYPES = {"task": "TT_Task", "resource_dependent": "TT_Rsrc", "start_milestone": "TT_Mile",
              "finish_milestone": "TT_FinMile", "level_of_effort": "TT_LOE", "wbs_summary": "TT_WBS"}
 XER_READ_ONLY = (_t("XER-only mode is read only: the XER files are analysed, never changed. Select a P6 database in "
-                    "MCP for Primavera P6 Settings to write."))
+                    "PrimaPilot Settings to write."))
 EPPM_TOOLS = ("p6_eppm_projects", "p6_eppm_pull", "p6_eppm_status")
 # Edits allowed on a P6 EPPM working copy: the ones the push can send (docs/EPPM_PLAN.md 4.1), plus the local backups
 EPPM_EDIT_TOOLS = frozenset({

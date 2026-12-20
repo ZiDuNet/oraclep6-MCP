@@ -227,7 +227,7 @@ def add_routes(srv: Any, issuer: str, resource: str, store: Store, extra_redirec
     @srv.custom_route("/.well-known/oauth-protected-resource", methods=["GET"])
     async def prm_root(request: Request) -> Response:
         return JSONResponse({"resource": resource, "authorization_servers": [issuer], "scopes_supported": SCOPES,
-                             "bearer_methods_supported": ["header"], "resource_name": "MCP for Primavera P6"})
+                             "bearer_methods_supported": ["header"], "resource_name": "PrimaPilot"})
 
     @srv.custom_route("/register", methods=["POST"])
     async def register(request: Request) -> Response:

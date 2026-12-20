@@ -228,13 +228,41 @@ def stylesheet() -> str:
     #homeSectionTitle {{ font-size: 16px; font-weight: 650; }}
     #stepNumber {{ color: {ACCENT}; background: #e8f1f7; border-radius: 13px; font-size: 12px; font-weight: 700; }}
     #homeCapability {{ color: {MUTED}; background: #edf2f6; border-radius: 5px; padding: 7px 10px; }}
+    #authorizationRoot {{ background: {CANVAS}; }}
+    #authorizationBrand {{ background: {NAVY}; }}
+    #authorizationPane {{ background: {CANVAS}; }}
+    #authorizationBrand QLabel {{ color: white; }}
+    #authorizationName {{ font-size: 28px; font-weight: 700; }}
+    #authorizationCaption {{ color: #a9c3d7; font-size: 13px; }}
+    #authorizationHeadline {{ font-size: 28px; font-weight: 650; }}
+    #authorizationBody {{ color: #c6d5e1; font-size: 13px; }}
+    #authorizationFoot {{ color: #8fa9be; font-size: 11px; }}
+    #authorizationExit {{ background: transparent; border: 0; color: {MUTED}; }}
+    #authorizationVersion {{ color: {MUTED}; font-size: 11px; }}
+    #accountHero {{ background: {WHITE}; border: 1px solid {BORDER}; border-radius: 12px; }}
+    #accountEyebrow {{ color: {ACCENT}; font-size: 11px; font-weight: 650; }}
     #accountCard {{ background: white; border: 1px solid {BORDER}; border-radius: 8px; }}
-    #accountTitle {{ font-size: 20px; font-weight: 650; }}
+    #accountTitle {{ font-size: 26px; font-weight: 650; }}
+    #accountPending {{ background: #eef5fa; border: 1px solid #cddfec; border-radius: 8px; }}
+    #accountPanelTitle {{ font-size: 14px; font-weight: 650; color: {ACCENT_DARK}; }}
+    #accountCode {{ font-size: 25px; font-weight: 700; color: {NAVY}; letter-spacing: 2px; }}
+    QFrame[accountMetric="true"] {{ background: {WHITE}; border: 1px solid {BORDER}; border-radius: 10px; }}
+    #accountMetricTitle {{ color: {MUTED}; font-size: 11px; font-weight: 600; }}
+    #accountMetricValue {{ color: {INK}; font-size: 18px; font-weight: 650; }}
+    #accountMetricDetail {{ font-size: 11px; }}
     #accountIntro {{ color: {MUTED}; }}
     #accountIdentity {{ font-size: 14px; line-height: 1.6; }}
     #accountLocalNote {{ background: #edf3f7; border-radius: 6px; padding: 14px 16px; }}
     #advancedButton {{ text-align: left; color: {MUTED}; border: 0; padding-left: 0; }}
     #shopGate {{ background: white; border: 1px solid {BORDER}; border-radius: 8px; }}
+    QFrame[clientsPanel="true"] {{ background: {WHITE}; border: 1px solid {BORDER}; border-radius: 12px; }}
+    #sectionTitle {{ font-size: 16px; font-weight: 650; }}
+    #clientList {{ background: transparent; border: 0; outline: 0; padding: 0; }}
+    #clientList::item {{ border: 1px solid transparent; border-radius: 7px; padding: 10px 12px; margin: 2px 0; }}
+    #clientList::item:hover {{ background: #eef4f8; }}
+    #clientList::item:selected {{ background: #dfeef8; color: {INK}; border-color: #b8d3e5; }}
+    #clientDetail {{ background: #f7f9fb; border: 1px solid {BORDER}; border-radius: 9px; }}
+    #clientDetailTitle {{ font-size: 17px; font-weight: 650; }}
     #shopGateTitle {{ font-size: 20px; font-weight: 650; }}
     #shopGateText {{ color: {MUTED}; font-size: 13px; }}
     #shopSearch {{ min-height: 32px; }}

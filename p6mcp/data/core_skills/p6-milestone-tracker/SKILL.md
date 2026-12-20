@@ -2,7 +2,7 @@
 name: p6-milestone-tracker
 description: "Milestones of a P6 project against its baseline: dates, variance in working and calendar days, float and critical flags, the open milestones most late and what drives the first one; with contract milestones given, their constraints, predecessors and float origin (the database is never written). Use when the user asks about milestones, key dates, contract milestones or how the milestones compare with the baseline."
 ---
-<!-- p6mcp skill: written by P6 MCP Settings, overwritten on the next install -->
+<!-- p6mcp skill: written by PrimaPilot Settings, overwritten on the next install -->
 <!-- p6mcp files: ["reference/report.md", "reference/checks.md", "reference/spec.json", "reference/fields.md", "reference/example.md"] -->
 
 # Milestone tracker

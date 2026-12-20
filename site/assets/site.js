@@ -1,4 +1,4 @@
-// MCP for Primavera P6: site behaviour. No dependencies. Every page works without it: content is in the
+// PrimaPilot: site behaviour. No dependencies. Every page works without it: content is in the
 // HTML, this adds the theme switch, navigation drawer, search, tabs, diagrams and replays.
 (function () {
   "use strict";

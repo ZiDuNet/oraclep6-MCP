@@ -1,4 +1,4 @@
-; MCP for Primavera P6 installer (Inno Setup 6). Per-user install, no administrator rights.
+; PrimaPilot installer (Inno Setup 6). Per-user install, no administrator rights.
 ;   ISCC packaging\installer.iss /DAppVersion=3.0.0
 ; Signing (optional): ISCC ... /DSIGN "/Sp6sign=signtool sign /fd SHA256 /tr http://timestamp.acs.microsoft.com /td SHA256 /f cert.pfx /p PASSWORD $f"
 ; Expects packaging\dist\P6MCP (PyInstaller) and the brand files in assets\brand.
@@ -12,28 +12,28 @@
 
 [Setup]
 AppId={{6F3A2D5E-9B1C-4C8E-A7D2-2E5B8F0C4A91}
-AppName=P6MCP 中文版
+AppName=PrimaPilot
 AppVersion={#AppVersion}
-AppVerName=P6MCP 中文版 {#AppVersion}
+AppVerName=PrimaPilot {#AppVersion}
 AppPublisher=ZiDuNet
 AppPublisherURL={#RepoUrl}
 AppSupportURL={#RepoUrl}/issues
 AppUpdatesURL={#RepoUrl}/releases
-AppComments=P6MCP 中文版：Primavera P6 本地 MCP 与 AI 计划工作台。保留上游 Apache-2.0 版权，不隶属于 Oracle。
+AppComments=PrimaPilot：面向 Oracle Primavera P6 的一体化 AI 工具套件。保留上游 Apache-2.0 版权，不隶属于 Oracle。
 ; the folder keeps the name of versions 1.x (P6 MCP): client entries and automatic updates point at it
 DefaultDirName={localappdata}\Programs\P6 MCP
-DefaultGroupName=P6MCP 中文版
+DefaultGroupName=PrimaPilot
 DisableProgramGroupPage=yes
 PrivilegesRequired=lowest
 ArchitecturesAllowed=x64compatible
 ArchitecturesInstallIn64BitMode=x64compatible
 MinVersion=10.0
 OutputDir=dist
-OutputBaseFilename=P6MCP-Setup-{#AppVersion}
+OutputBaseFilename=PrimaPilot-Setup-{#AppVersion}
 SetupIconFile=..\assets\brand\ico\p6mcp.ico
 UninstallDisplayIcon={app}\p6mcp.ico
 ; no image at the top right of the inner pages (removed in 3.0.0 at the user's request): hidden in InitializeWizard
-UninstallDisplayName=P6MCP 中文版
+UninstallDisplayName=PrimaPilot
 Compression=lzma2/max
 SolidCompression=yes
 WizardStyle=modern
@@ -60,16 +60,16 @@ Name: "zh"; MessagesFile: "ChineseSimplified.isl"
 Name: "en"; MessagesFile: "compiler:Default.isl"
 
 [CustomMessages]
-zh.RegisterWith=将 P6MCP 注册到 %1（之后请重启该客户端）
-zh.RunAtStartup=登录 Windows 时启动 P6MCP（通知区域）
-zh.OpenSettings=打开 P6MCP 设置并选择 P6 数据源
-zh.SettingsShortcut=P6MCP 设置
-zh.Privacy=商业版 P6MCP 会向配置的服务发送账号、设备、订阅、更新和技能元数据。除非你主动启用远程访问，计划数据保留在本机；工具结果会发送给 MCP 客户端使用的 AI 模型。
-en.RegisterWith=Register MCP for Primavera P6 with %1 (restart it afterwards)
-en.RunAtStartup=Start MCP for Primavera P6 when I sign in to Windows (notification area)
-en.OpenSettings=Open MCP for Primavera P6 Settings to choose a database
-en.SettingsShortcut=MCP for Primavera P6 Settings
-en.Privacy=Commercial P6MCP sends account, device, subscription, update and skill metadata to its configured service. Schedule data stays local unless you explicitly use remote access. Tool results go to the AI model used by your MCP client.
+zh.RegisterWith=将 PrimaPilot 注册到 %1（之后请重启该客户端）
+zh.RunAtStartup=登录 Windows 时启动 PrimaPilot（通知区域）
+zh.OpenSettings=打开 PrimaPilot 设置并选择 P6 数据源
+zh.SettingsShortcut=PrimaPilot 设置
+zh.Privacy=商业版 PrimaPilot 会向配置的服务发送账号、设备、订阅、更新和技能元数据。除非你主动启用远程访问，计划数据保留在本机；工具结果会发送给 MCP 客户端使用的 AI 模型。
+en.RegisterWith=Register PrimaPilot with %1 (restart it afterwards)
+en.RunAtStartup=Start PrimaPilot when I sign in to Windows (notification area)
+en.OpenSettings=Open PrimaPilot Settings to choose a database
+en.SettingsShortcut=PrimaPilot Settings
+en.Privacy=Commercial PrimaPilot sends account, device, subscription, update and skill metadata to its configured service. Schedule data stays local unless you explicitly use remote access. Tool results go to the AI model used by your MCP client.
 
 [Tasks]
 Name: "startup"; Description: "{cm:RunAtStartup}"; Flags: unchecked
@@ -89,7 +89,7 @@ Type: files; Name: "{group}\Désinstaller P6 MCP.lnk"
 
 [Icons]
 Name: "{group}\{cm:SettingsShortcut}"; Filename: "{app}\p6mcp-settings.exe"; IconFilename: "{app}\p6mcp.ico"
-Name: "{group}\{cm:UninstallProgram,MCP for Primavera P6}"; Filename: "{uninstallexe}"
+Name: "{group}\{cm:UninstallProgram,PrimaPilot}"; Filename: "{uninstallexe}"
 
 [Run]
 Filename: "{app}\p6mcp-server.exe"; Parameters: "setup startup on"; Flags: runhidden; Tasks: startup

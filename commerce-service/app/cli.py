@@ -10,7 +10,7 @@ from .services import create_user, parse_skill
 
 
 def main() -> None:
-    parser = argparse.ArgumentParser(prog="p6mcp-commerce", description="P6 MCP 商业服务中心")
+    parser = argparse.ArgumentParser(prog="PrimaPilot-commerce", description="PrimaPilot 商业服务中心")
     parser.add_argument("command", choices=["serve", "init", "create-admin", "import-skill", "verify"])
     parser.add_argument("path", nargs="?")
     args = parser.parse_args()
@@ -41,7 +41,7 @@ def main() -> None:
                 item=item,
                 title=item.get("title", item["name"]),
                 description=item["description"],
-                author=item.get("author", "P6 MCP"),
+                author=item.get("author", "PrimaPilot"),
                 category="精选",
                 visibility="public",
                 featured=True,

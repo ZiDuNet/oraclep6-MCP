@@ -10,7 +10,7 @@ from PySide6.QtGui import QDesktopServices
 from PySide6.QtWidgets import (QComboBox, QFormLayout, QHBoxLayout, QLabel, QMessageBox, QPushButton,
                                QVBoxLayout, QWidget)
 
-from p6mcp import __version__, config, runtime, updates
+from p6mcp import __version__, commercial, config, runtime, updates
 from p6mcp.i18n import tr
 from p6mcp.settings_app import a11y
 from p6mcp.settings_app.common import Check, Job, group, note, pill, start
@@ -61,6 +61,8 @@ class LogsPage(QWidget):
         self.update_btn.clicked.connect(self.update_now)
         self.open_btn = QPushButton(tr("upd.open"))
         self.open_btn.clicked.connect(self._open_release)
+        if commercial.managed():
+            self.open_btn.setText("打开服务中心")
         row.addWidget(self.check_btn)
         row.addWidget(self.update_btn)
         row.addWidget(self.open_btn)
@@ -69,7 +71,11 @@ class LogsPage(QWidget):
         self.state = a11y.live(QLabel())
         self.state.setWordWrap(True)
         ul.addWidget(self.state)
-        ul.addWidget(note(tr("upd.note")))
+        ul.addWidget(note(
+            "更新由当前配置的软件服务中心检查。下载的更新清单会验证签名和 SHA-256，"
+            "安装时保留 MCP 客户端配置。"
+            if commercial.managed() else tr("upd.note")
+        ))
         lay.addWidget(box)
         lay.addStretch(1)
         self.updater = getattr(win, "updater", None)  # the tray's Updater (None: check only)
@@ -117,7 +123,7 @@ class LogsPage(QWidget):
             self.updater.update_now(self._ask_clients)
 
     def _ask_clients(self, clients: list[dict]) -> Optional[bool]:
-        """MCP clients run MCP for Primavera P6: True = close them and update now, False = update when they close."""
+        """MCP clients run PrimaPilot: True = close them and update now, False = update when they close."""
         names = ", ".join(sorted({os.path.splitext(c["client"])[0] for c in clients}))
         box = QMessageBox(QMessageBox.Icon.Question, tr("upd.box"), tr("upd.in_use", names=names), parent=self)
         now = box.addButton(tr("upd.close_now"), QMessageBox.ButtonRole.AcceptRole)
@@ -192,19 +198,26 @@ class AboutPage(QWidget):
         super().__init__()
         self.win = win
         lay = QVBoxLayout(self)
-        title = QLabel(f"<h2>MCP for Primavera P6 {__version__}</h2>")
+        title = QLabel(f"<h2>PrimaPilot {__version__}</h2>")
         lay.addWidget(title)
-        lay.addWidget(note(tr("about.tagline")))
+        tagline = note("面向 Oracle Primavera P6 的一体化 AI 工具套件。连接通用 AI 客户端与 P6，"
+                       "用自然语言编制计划、分析指标、更新进度并产出汇报材料。")
+        tagline.setWordWrap(True)
+        lay.addWidget(tagline)
         box, bl = group(tr("about.privacy"))
         priv = QLabel(tr("about.privacy.text"))
         priv.setWordWrap(True)
         bl.addWidget(priv)
         lay.addWidget(box)
         box, ll = group(tr("about.project"))
-        link = QLabel(f'<a href="{updates.REPO_URL}">{updates.REPO_URL}</a>')
-        link.setOpenExternalLinks(True)
-        link.setTextInteractionFlags(Qt.TextInteractionFlag.TextBrowserInteraction)
-        ll.addWidget(link)
+        if commercial.managed():
+            box.setTitle("软件服务")
+            ll.addWidget(note("账号、订阅、技能商店与软件更新由当前配置的软件服务中心提供。"))
+        else:
+            link = QLabel(f'<a href="{updates.REPO_URL}">{updates.REPO_URL}</a>')
+            link.setOpenExternalLinks(True)
+            link.setTextInteractionFlags(Qt.TextInteractionFlag.TextBrowserInteraction)
+            ll.addWidget(link)
         lic = QLabel(tr("about.license"))
         lic.setWordWrap(True)
         ll.addWidget(lic)

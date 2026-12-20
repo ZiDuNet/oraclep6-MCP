@@ -178,7 +178,7 @@ def _openpyxl():
         import openpyxl
     except ImportError:
         raise ValueError(_t("Reading Excel files needs the openpyxl package, missing here: save the sheet as .csv, "
-                            "or reinstall MCP for Primavera P6.")) from None
+                            "or reinstall PrimaPilot.")) from None
     return openpyxl
 
 

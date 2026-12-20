@@ -1,6 +1,6 @@
 """Launch a disposable desktop preview for manual acceptance, without real user credentials.
 
-Client paths and installation state are read from this PC. All P6 MCP state stays in a temporary
+Client paths and installation state are read from this PC. All PrimaPilot state stays in a temporary
 folder, and every client registration or skill write is blocked.
 """
 
@@ -67,7 +67,7 @@ app.setWindowIcon(app_icon())
 theme.install_fonts(app)
 a11y.FocusRing.install(app)
 window = SettingsWindow(auto_update_check=False)
-window.setWindowTitle("P6 MCP - 商业化界面验收（只读客户端路径）")
+window.setWindowTitle("PrimaPilot - 商业化界面验收（只读客户端路径）")
 client_page = window.page(ClientsPage)
 client_page._act = lambda *_args, **_kwargs: False
 original_show_selected = client_page._show_selected

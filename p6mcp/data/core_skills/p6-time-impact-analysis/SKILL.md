@@ -2,7 +2,7 @@
 name: p6-time-impact-analysis
 description: "Time impact analysis of a delay event on a P6 project: the event is a fragnet of new activities linked to existing ones, inserted in memory by this server's CPM engine (the database is never written); reports the fragnet activities' dates and float, the delay to the project finish and to the milestones, the driving path from the fragnet to the finish and the assumptions (open ends, DCMA before and after). Use when the user asks for a time impact analysis, a fragnet, or the effect of a delay event or a change on the finish."
 ---
-<!-- p6mcp skill: written by P6 MCP Settings, overwritten on the next install -->
+<!-- p6mcp skill: written by PrimaPilot Settings, overwritten on the next install -->
 <!-- p6mcp files: ["reference/report.md", "reference/checks.md", "reference/spec.json", "reference/fields.md", "reference/example.md"] -->
 
 # Time impact analysis (fragnet)

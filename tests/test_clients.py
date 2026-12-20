@@ -10,7 +10,7 @@ from p6mcp.clients import files
 from p6mcp.clients.__main__ import main as cli
 from p6mcp.clients.base import Launch
 
-LN = Launch(r"C:\Program Files\P6 MCP\p6mcp-server.exe", [])
+LN = Launch(r"C:\Program Files\PrimaPilot\p6mcp-server.exe", [])
 V2 = {"command": "python", "args": [r"C:\p6-mcp\p6_mcp_server.py"], "env": {"P6_DB_PATH": r"C:\x\demo.db"}}
 
 CLAUDE = ('{\n  "globalShortcut": "Ctrl+Space",\n  "mcpServers": {\n    "primavera-p6": %s,\n'
@@ -186,7 +186,7 @@ def test_legacy_entry_removal(home):
     ad = clients.get("claude_desktop")
     path = os.path.join(home["roaming"], "Claude", "claude_desktop_config.json")
     put(path, CLAUDE)
-    with pytest.raises(ValueError, match="not a MCP for Primavera P6 entry"):
+    with pytest.raises(ValueError, match="not a PrimaPilot entry"):
         ad.unregister("filesystem")
     ad.unregister("primavera-p6")
     data = json.loads(raw(path))
@@ -256,8 +256,8 @@ def test_launch_uses_console_python(monkeypatch):
     monkeypatch.setattr(base.sys, "executable", r"C:\py\pythonw.exe")
     assert base.launch().command == r"C:\py\python.exe" and base.launch().args == ["-m", "p6mcp"]
     monkeypatch.setattr(base.sys, "frozen", True, raising=False)
-    monkeypatch.setattr(base.sys, "executable", r"C:\Program Files\P6 MCP\p6mcp-settings.exe")
-    assert base.launch().command == r"C:\Program Files\P6 MCP\p6mcp-server.exe"
+    monkeypatch.setattr(base.sys, "executable", r"C:\Program Files\PrimaPilot\p6mcp-settings.exe")
+    assert base.launch().command == r"C:\Program Files\PrimaPilot\p6mcp-server.exe"
 
 
 HTTP = clients.HttpTarget("http://127.0.0.1:40000/mcp", "tok-123")
@@ -345,7 +345,7 @@ def test_json_clients_register_update_unregister(home, cid):
     assert ad.status(LN).state == clients.REGISTERED
     assert ad.register(LN)["changed"] is False
 
-    new = Launch(r"D:\P6 MCP 2\p6mcp-server.exe", [])  # moved installation: outdated, then repaired
+    new = Launch(r"D:\PrimaPilot 2\p6mcp-server.exe", [])  # moved installation: outdated, then repaired
     assert ad.status(new).state == clients.OUTDATED
     ad.register(new)
     assert ad.status(new).state == clients.REGISTERED and jsonc.loads(raw(path))[key]["p6mcp"]["command"] == new.command
@@ -408,12 +408,12 @@ def test_continue_block_file(home, monkeypatch, tmp_path):
     res = ad.register(LN)
     assert res["backup"] is None
     data = json.loads(raw(path))  # JSON is valid YAML: Continue reads it as a block
-    assert data == {"name": "MCP for Primavera P6", "version": "1.0.0", "schema": "v1",
+    assert data == {"name": "PrimaPilot", "version": "1.0.0", "schema": "v1",
                     "mcpServers": [{"name": "p6mcp", "command": LN.command, "args": []}]}
     assert ad.status(LN).state == clients.REGISTERED and ad.register(LN)["changed"] is False
     assert raw(os.path.join(folder, "config.yaml")).startswith("name: Local Config")  # the user's config untouched
 
-    new = Launch(r"D:\P6 MCP 2\p6mcp-server.exe", [])
+    new = Launch(r"D:\PrimaPilot 2\p6mcp-server.exe", [])
     assert ad.status(new).state == clients.OUTDATED
     res = ad.register(new)
     assert res["backup"] and json.loads(raw(path))["mcpServers"] == [{"name": "p6mcp", "command": new.command,
@@ -440,7 +440,7 @@ def test_continue_block_file(home, monkeypatch, tmp_path):
     put(path, CONTINUE_YAML)  # rewritten as YAML: refused, never touched
     before = backups("continue")
     st = ad.status(LN)
-    assert st.state == clients.ERROR and "not written by MCP for Primavera P6" in st.message
+    assert st.state == clients.ERROR and "not written by PrimaPilot" in st.message
     with pytest.raises(jsonc.JsoncError):
         ad.register(LN)
     with pytest.raises(jsonc.JsoncError):
@@ -487,7 +487,7 @@ def test_codex_toml(home, monkeypatch, tmp_path):
     assert ad.status(LN).state == clients.NOT_REGISTERED
     res = ad.register(LN)  # missing file
     assert res["backup"] is None
-    assert raw(path) == ("[mcp_servers.p6mcp]\ncommand = 'C:\\Program Files\\P6 MCP\\p6mcp-server.exe'\nargs = []\n"
+    assert raw(path) == ("[mcp_servers.p6mcp]\ncommand = 'C:\\Program Files\\PrimaPilot\\p6mcp-server.exe'\nargs = []\n"
                          "startup_timeout_sec = 30\ntool_timeout_sec = 600\n")
     assert ad.status(LN).state == clients.REGISTERED
     assert ad.unregister()["changed"] and raw(path) == ""

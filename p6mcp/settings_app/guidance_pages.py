@@ -582,8 +582,10 @@ class SkillsPage(QWidget):
         custom, shared = bool(r["custom"]), bool(r.get("source"))
         locked = "" if custom else tr("skill.locked")
         share = tr("skill.share.note") if custom and not shared else (tr("skill.share.shop") if shared else locked)
+        if commercial.url():
+            share = ""
         return {"details": (True, ""), "edit": (custom, locked), "copy": (True, ""), "export": (True, ""),
-                "share": (custom and not shared, share), "remove": (custom, locked)}
+                "share": (custom and not shared and not commercial.url(), share), "remove": (custom, locked)}
 
     def menu_for(self, name: str, parent: QWidget) -> QMenu:
         """The "..." menu of a card (also the Menu key and a right click)."""
@@ -592,9 +594,11 @@ class SkillsPage(QWidget):
         menu.setAttribute(Qt.WidgetAttribute.WA_DeleteOnClose)  # built for each opening
         menu.setToolTipsVisible(True)
         allowed = self.allowed(self.row(name))
-        for key, label, fn in (("details", "skill.details", self.details), ("edit", "skill.edit", self.edit),
-                               ("copy", "skill.copy", self.copy), ("export", "skill.export", self.export),
-                               ("share", "skill.share", self.share)):
+        actions = [("details", "skill.details", self.details), ("edit", "skill.edit", self.edit),
+                   ("copy", "skill.copy", self.copy), ("export", "skill.export", self.export)]
+        if not commercial.url():
+            actions.append(("share", "skill.share", self.share))
+        for key, label, fn in actions:
             act = menu.addAction(tr(label))
             act.setObjectName(key)
             act.setEnabled(allowed[key][0])
@@ -770,6 +774,8 @@ class SkillsPage(QWidget):
         return path or None
 
     def share(self) -> bool:
+        if commercial.url():
+            return False
         r = self.current()
         if not r or not r["custom"] or r.get("source"):
             return False

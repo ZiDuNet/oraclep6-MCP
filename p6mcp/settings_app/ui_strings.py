@@ -7,7 +7,7 @@ are incorporated into the translated catalogs.
 # ruff: noqa: E501 - translated text is kept in the same form as the JSON catalogs
 
 COMMON = {
-    "app.brand": "MCP for Primavera P6",
+    "app.brand": "PrimaPilot",
     "app.local": "Local workspace  |  v{version}",
     "app.wizard": "Setup guide",
     "app.save.hint": "Changes are applied when you save.",
@@ -100,7 +100,7 @@ COMMON = {
     "wizard.source.ready": "{source} is confirmed. Continue to connect an AI client.",
     "wizard.source.pending": "Open the connection page, complete the test and select the confirmed connection.",
     "wizard.clients.title": "Connect your AI client",
-    "wizard.clients.text": "The client page detects supported applications and adds the P6 MCP entry while preserving their other settings.",
+    "wizard.clients.text": "The client page detects supported applications and adds the PrimaPilot entry while preserving their other settings.",
     "wizard.clients.open": "Choose an AI client",
     "wizard.clients.register": "Register selected client",
     "wizard.clients.note": "After registration, fully close and reopen the client. This guide can install skills for the selected client in the next step.",
@@ -217,7 +217,7 @@ ZH = {
     "wizard.source.ready": "{source} 已确认，可以继续连接 AI 客户端。",
     "wizard.source.pending": "请打开连接页面，完成测试并选择已确认的连接。",
     "wizard.clients.title": "连接您的 AI 客户端",
-    "wizard.clients.text": "客户端页面会检测支持的程序，在保留其他设置的同时添加 P6 MCP 配置。",
+    "wizard.clients.text": "客户端页面会检测支持的程序，在保留其他设置的同时添加 PrimaPilot 配置。",
     "wizard.clients.open": "选择 AI 客户端",
     "wizard.clients.register": "注册选中的客户端",
     "wizard.clients.note": "注册后请完全退出并重新打开客户端。下一步可为选中的客户端安装 P6 技能。",
@@ -281,7 +281,7 @@ FR = {
     "wizard.source.text": "Sélectionnez la source à utiliser, puis ajoutez, testez et confirmez sa connexion.",
     "wizard.source.choose": "Type de source", "wizard.source.open": "Configurer et tester la connexion",
     "wizard.source.ready": "{source} est confirmé. Continuez vers le client IA.", "wizard.source.pending": "Ouvrez la page de connexion, effectuez le test et confirmez la connexion.",
-    "wizard.clients.title": "Connecter votre client IA", "wizard.clients.text": "La page détecte les applications et ajoute P6 MCP en conservant leurs autres réglages.",
+    "wizard.clients.title": "Connecter votre client IA", "wizard.clients.text": "La page détecte les applications et ajoute PrimaPilot en conservant leurs autres réglages.",
     "wizard.clients.open": "Choisir un client IA", "wizard.clients.register": "Enregistrer le client sélectionné",
     "wizard.clients.note": "Après l'enregistrement, fermez entièrement puis rouvrez le client.", "wizard.clients.ready": "{name} est enregistré. Continuez avec les compétences.",
     "wizard.clients.pending": "Sélectionnez un client installé, enregistrez-le et redémarrez-le.", "wizard.clients.registered": "{name} est enregistré. Redémarrez le client, puis continuez.",

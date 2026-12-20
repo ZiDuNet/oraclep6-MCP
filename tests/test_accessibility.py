@@ -17,7 +17,6 @@ from test_settings_app import env, make, three_skills  # noqa: E402, F401  (env:
 
 from p6mcp import i18n  # noqa: E402
 from p6mcp.settings_app import a11y, cards, common, tray  # noqa: E402
-from p6mcp.settings_app.approval import ApprovalDialog  # noqa: E402
 from p6mcp.settings_app.guidance_pages import FileDialog, SkillDialog, SkillsPage  # noqa: E402
 from p6mcp.settings_app.pages import DatabasePage, ToolsPage  # noqa: E402
 from p6mcp.settings_app.skill_details import Action, SkillDetails  # noqa: E402
@@ -95,9 +94,7 @@ def test_dialogs_have_names_and_close_with_escape(qtbot, env):  # noqa: F811  (e
                                        "template": "t", "files": [{"path": "a.md", "text": "x"}]}),
                SkillDetails(w, {"title": "X", "name": "p6-x", "description": "d", "md": "# x", "tools": [],
                                 "author": "someone", "version": 2, "source": ("ok", "Shop")},
-                            [Action("install", "Install", lambda: None, primary=True)]),
-               ApprovalDialog({"id": "r1", "client_name": "Claude", "redirect_uri": "https://claude.ai/cb",
-                               "via": "dcr"}, True, lambda *a: None)]
+                            [Action("install", "Install", lambda: None, primary=True)])]
     for dlg in dialogs:
         qtbot.addWidget(dlg)
         assert a11y.problems(dlg) == [], type(dlg).__name__
@@ -109,9 +106,6 @@ def test_dialogs_have_names_and_close_with_escape(qtbot, env):  # noqa: F811  (e
     box = common.question_box(w, "t", "q")
     assert box.escapeButton() is box.button(QMessageBox.StandardButton.No)
     assert box.defaultButton() is box.button(QMessageBox.StandardButton.No)
-    # the approval window's code field is named by its label (and its access key reaches it)
-    dlg = dialogs[-1]
-    assert a11y.exposed_name(dlg.code) == i18n.tr("remote.approve.code")
 
 
 # ----------------------------------------------------------------- keyboard

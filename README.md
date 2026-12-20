@@ -1,16 +1,16 @@
 <!-- mcp-name: io.github.nizarhamza/p6-mcp -->
-![MCP for Primavera P6](assets/brand/png/p6mcp-banner.png)
+![PrimaPilot](assets/brand/png/p6mcp-banner.png)
 
 [![Latest release](https://img.shields.io/github/v/release/nizarhamza/p6-mcp?label=release)](https://github.com/nizarhamza/p6-mcp/releases/latest)
 [![License: Apache 2.0](https://img.shields.io/badge/license-Apache%202.0-blue)](LICENSE)
 ![Windows 10 and 11](https://img.shields.io/badge/platform-Windows%2010%20%7C%2011-0A1A33)
 [![M8ven Score](https://m8ven.ai/badge/mcp/nizarhamza-p6-mcp-151l9d?v=5514a55ce01fb84cdf4699c8d59f0d6b)](https://m8ven.ai/mcp/nizarhamza-p6-mcp-151l9d?s=readme)
-[![MCP for Primavera P6 MCP server](https://mcprush.com/badge/mcp-for-primavera-p6/card.svg)](https://mcprush.com/to/mcp-for-primavera-p6?ref=badge)
-[![P6 MCP MCP server – quality and maintenance score on Glama](https://glama.ai/mcp/servers/nizarhamza/p6-mcp/badges/card.svg)](https://glama.ai/mcp/servers/nizarhamza/p6-mcp)
+[![PrimaPilot MCP server](https://mcprush.com/badge/mcp-for-primavera-p6/card.svg)](https://mcprush.com/to/mcp-for-primavera-p6?ref=badge)
+[![PrimaPilot MCP server – quality and maintenance score on Glama](https://glama.ai/mcp/servers/nizarhamza/p6-mcp/badges/card.svg)](https://glama.ai/mcp/servers/nizarhamza/p6-mcp)
 
-# MCP for Primavera P6: Primavera P6 MCP Server
+# PrimaPilot: AI Toolkit for Oracle Primavera P6
 
-**MCP for Primavera P6** is a local [Model Context Protocol (MCP)](https://modelcontextprotocol.io) server that
+**PrimaPilot** is a local [Model Context Protocol (MCP)](https://modelcontextprotocol.io) server that
 connects Claude, ChatGPT, Cursor, VS Code and any other MCP client to your **Oracle Primavera P6 Professional**
 schedules on Windows. It reads the P6 database itself (P6 Professional standalone, SQLite), a local read-only
 copy of projects of a **P6 Professional database on SQL Server or Oracle**, plain **XER files**, or projects of a
@@ -21,7 +21,7 @@ changes back**: to the P6 database (durations, logic, constraints, actuals, reso
 baselines, steps, notebooks, expenses and UDFs), or to the P6 EPPM server through a push you approve. Each change is previewed in a dry run, applied only after your confirmation,
 backed up first and recorded in an edit log.
 
-> MCP for Primavera P6 is an independent project. It is not affiliated with, endorsed or sponsored by Oracle.
+> PrimaPilot is an independent project. It is not affiliated with, endorsed or sponsored by Oracle.
 > Oracle, Primavera and P6 are trademarks of Oracle and/or its affiliates.
 
 ![Demo, a replay of a real run on the synthetic demo project DEMO-SS225: an AI assistant traces the driving path of MS-1100 - Project completion, then runs a what-if on PRC-TR-1040](docs/images/demo.gif)
@@ -67,16 +67,16 @@ from the schedule; the model explains it. Dates and float come from P6's last sc
 
 ## Install
 
-MCP for Primavera P6 runs on Windows 10 or 11, next to P6 Professional. Nothing else to install: Python is
+PrimaPilot runs on Windows 10 or 11, next to P6 Professional. Nothing else to install: Python is
 bundled.
 
-1. Download `P6MCP-Setup-<version>.exe` from
+1. Download `PrimaPilot-Setup-<version>.exe` from
    [Releases](https://github.com/nizarhamza/p6-mcp/releases/latest) and check it against
-   `SHA256SUMS.txt` (`certutil -hashfile P6MCP-Setup-3.1.1.exe SHA256`).
+   `SHA256SUMS.txt` (`certutil -hashfile PrimaPilot-Setup-3.1.1.exe SHA256`).
 2. Run it. It installs for your Windows user only (no administrator rights) and, on its last page, offers to
    register the server with every MCP client it finds (Claude Desktop, Claude Code, Cursor, VS Code, LM Studio,
    Cline, Devin (formerly Windsurf), Zed, Continue, Gemini CLI, Codex). Untick the ones you do not want.
-3. **MCP for Primavera P6 Settings** opens. Under **Database**, pick your P6 database (suggestions come from
+3. **PrimaPilot Settings** opens. Under **Database**, pick your P6 database (suggestions come from
    P6's own connection list), click **Test connection** (read only), then **Use this database**, and **Save**.
    The server never picks a database by itself: until you do this, every tool answers "No database configured".
 4. Restart your MCP client completely.
@@ -111,7 +111,7 @@ the database there), or edit `%APPDATA%\Claude\claude_desktop_config.json`:
 {
   "mcpServers": {
     "p6mcp": {
-      "command": "C:\\Users\\<you>\\AppData\\Local\\Programs\\P6 MCP\\p6mcp-server.exe",
+      "command": "C:\\Users\\<you>\\AppData\\Local\\Programs\\PrimaPilot\\p6mcp-server.exe",
       "args": []
     }
   }
@@ -136,7 +136,7 @@ By hand, run **MCP: Open User Configuration** and add:
   "servers": {
     "p6mcp": {
       "type": "stdio",
-      "command": "C:\\Users\\<you>\\AppData\\Local\\Programs\\P6 MCP\\p6mcp-server.exe",
+      "command": "C:\\Users\\<you>\\AppData\\Local\\Programs\\PrimaPilot\\p6mcp-server.exe",
       "args": []
     }
   }
@@ -385,9 +385,9 @@ Settings shows a short notice of these changes on the first start of 4.0.
 ## Compared with XER-only MCP servers
 
 Several MCP servers read Primavera P6 **XER files**; some can also edit an XER and export a new one to import
-back into P6. MCP for Primavera P6 works on the **P6 Professional database itself**, and reads XER files too.
+back into P6. PrimaPilot works on the **P6 Professional database itself**, and reads XER files too.
 
-| | MCP for Primavera P6 | Typical XER-file MCP server |
+| | PrimaPilot | Typical XER-file MCP server |
 |---|---|---|
 | Reads XER files | Yes: inspect, import, export, XER-only mode | Yes |
 | Reads the P6 Professional database directly (every project, baselines, EPS, codes, UDFs, schedule options) | Yes | No: export an XER first |
@@ -421,10 +421,10 @@ back into P6. MCP for Primavera P6 works on the **P6 Professional database itsel
 - A **backup** is taken before every write (with a retention you choose), writes are refused while **P6 is
   running**, and every write goes to the **edit log** with its parameters.
 - Writes are refused on a P6 schema version the server was not tested with, unless you trust it explicitly.
-- **Remote access** (claude.ai, ChatGPT in the browser; off by default): each connection is approved on the PC
-  (Connect with this PC in the browser that started it, or the code typed); remote clients never get delete, restore or shop tools,
-  get file exports and XER import only through one-time links with **Allow file downloads and uploads** on, edit only
-  with the remote edit switch and a connection approved with edits, and every call is in the audit log. See
+- **Remote access** (claude.ai, ChatGPT in the browser; off by default): local and remote MCP share one global
+  Bearer token. Remote clients never get delete, restore or shop tools, get file exports and XER import only
+  through one-time links with **Allow file downloads and uploads** on, edit only with both write switches on,
+  and every call is in the audit log. See
   [Remote access](#remote-access-claudeai-and-chatgpt-in-the-browser).
 - These rules are enforced by the server itself on every call, not only by the Settings window.
 
@@ -526,7 +526,7 @@ hosted by the notification area app, for clients that need HTTP or to share one 
 
 Remote access uses the **ZiDuNet/nps** client bundled with the full Windows app. NPC opens an outbound tunnel
 from this PC to your NPS server and forwards the NPS TCP tunnel to the shared MCP listener on `127.0.0.1:39217`.
-No inbound port is opened on this PC. Each connection still requires OAuth approval on this PC.
+No inbound port is opened on this PC. Local and remote MCP use the same global Bearer token.
 
 1. Enter the **NPS server address**, including its Bridge port, for example `nps.example.com:8024`, and the
    **NPC vkey**. The app creates `%LOCALAPPDATA%\P6MCP\logs\npc.conf` containing the Bridge address and vkey.
@@ -538,20 +538,20 @@ No inbound port is opened on this PC. Each connection still requires OAuth appro
 3. Click **Save connection**, tick **Turn on remote access**, and save. The notification area app supervises both
    the remote MCP server and NPC. Copy the displayed `https://<host>/mcp` address into the MCP client.
 4. In claude.ai use Customize, Connectors, Add custom connector. In ChatGPT use Settings, Apps and Connectors,
-   Advanced settings, Developer mode, then Add custom MCP server with OAuth authentication. Approve the code on
-   this PC as described by the connection page.
+   Advanced settings, Developer mode, then Add custom MCP server with Bearer authentication. Paste the global
+   token shown under **MCP 服务** in PrimaPilot.
 
 The app does not change your NPS server or reverse proxy. NPS tunnel ports, TLS and server-side Basic
 authentication stay under your server configuration. The NPC vkey only authenticates NPC to NPS. The MCP Bearer
-token is issued, stored and checked by this app under **MCP 服务 -> 权限与授权**. Copy its `Authorization: Bearer ...`
+token is stored and checked by this app under **MCP 服务**. Copy its `Authorization: Bearer ...`
 value into the MCP client. If the proxy also uses Basic authentication, configure it at the proxy and preserve the
 Bearer header on the request. **Clear connection** stops local access and removes the local address and saved vkey,
 leaving server-side configuration available for inspection.
 
 What a remote client gets:
 
-- read tools; edits only with **Allow edits from remote clients** on (Settings), **Allow write operations** on
-  (Tools and safety) and a connection approved with edits, and every edit still takes the dry run and your
+- read tools; edits only with **Allow edits from remote clients** on (Remote access) and **Allow write operations** on
+  (Tools and safety), and every edit still takes the dry run and your
   confirmation in the chat, with a backup first and an edit log entry naming the app;
 - file exports (XER, Excel, Word or HTML dashboard, look-ahead, Word reports) and XER import only with **Allow file
   downloads and uploads** on (off by default; see below);
@@ -801,7 +801,7 @@ Yes, under the Apache License 2.0.
 
 ## Troubleshooting
 
-- **"No database configured"**: open MCP for Primavera P6 Settings, select a database, Test connection, Use this
+- **"No database configured"**: open PrimaPilot Settings, select a database, Test connection, Use this
   database, Save.
 - **A tool is "not available in the Basic (or Review) profile"**: switch to Full under Tools and safety, Save,
   restart the client.
@@ -824,7 +824,7 @@ name, so updates and client registrations carry over.
 
 ## Uninstall
 
-Windows Settings > Apps > MCP for Primavera P6. The uninstaller removes the program, the `p6mcp` entries from your
+Windows Settings > Apps > PrimaPilot. The uninstaller removes the program, the `p6mcp` entries from your
 MCP clients and the startup entry. Your settings, backups and logs are kept.
 
 ## Development

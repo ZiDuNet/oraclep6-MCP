@@ -13,7 +13,7 @@
 3. 浏览器打开 `verification_uri_complete`，用户登录并确认 8 位授权码。
 4. 软件每 3 秒调用 `POST /api/v1/auth/token`。`428` 表示等待用户授权，`403` 表示未订阅、
    设备已解绑或设备席位已满。
-5. 返回的 `refresh_token` 存入 Windows Credential Manager，服务名 `P6MCP`，键 `cloud:refresh`。
+5. 返回的 `refresh_token` 存入 Windows Credential Manager，服务名 `PrimaPilot`，键 `cloud:refresh`。
 6. `entitlement` 使用 Ed25519 签名。客户端必须验证公钥、签名、设备 ID、订阅到期与离线到期。
 
 刷新调用 `POST /api/v1/auth/refresh`，每次轮换 refresh token。旧令牌重放会吊销后续会话链。
@@ -34,7 +34,7 @@
 原 `v4/index.json` 和 `v4/skills/{name}/p6mcp.json` 路径保持不变。两者都要求
 `Authorization: Bearer <access_token>` 和有效订阅，目录与下载均验证用户分组；匿名请求返回 401。
 
-技能正文的 SHA-256 必须与目录一致。上传只接受 P6 MCP 的 JSON、ZIP 或纯文本 SKILL.md 技能包，
+技能正文的 SHA-256 必须与目录一致。上传只接受 PrimaPilot 的 JSON、ZIP 或纯文本 SKILL.md 技能包，
 不接受可执行脚本和路径穿越。分组变化立即影响后续目录及下载权限。客户端同步时，未编辑的云端
 安装副本会被移除；用户自己编写或修改的技能保留。
 

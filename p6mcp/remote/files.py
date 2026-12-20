@@ -6,7 +6,7 @@ the remote switch remote_allow_files (off by default):
 - Downloads: p6_export_xer, p6_export_dashboard (.xlsx, or .docx when file_name ends so), p6_export_lookahead,
   p6_export_report (.docx) and p6_export_html_dashboard (.html, sent as a plain download), called remotely, write
   into a private folder
-  of the connection (remote\\files\\<grant digest>\\<file id>\\<name> under %LOCALAPPDATA%\\P6MCP) and return
+  of the global remote session (remote\\files\\<grant digest>\\<file id>\\<name> under %LOCALAPPDATA%\\P6MCP) and return
   download_url = https://<public host>/files/<token>. GET shows a page with a Download button (no side effect: a
   link preview or a prefetch never spends the link); POST sends the file once (attachment, no caching), then the
   file and its record are deleted.
@@ -15,9 +15,9 @@ the remote switch remote_allow_files (off by default):
   then p6_inspect_xer and p6_import_xer take upload_id instead of a path (the import is still a write: remote edits
   switch, scope p6:write, dry run and confirmation).
 
-Links carry only a random token (TOKEN_BYTES, 256 bits). Tokens are stored as SHA-256 hashes in auth.db (table files,
-the OAuth store), compared in constant time; a link works once and for LINK_TTL. An uploaded XER stays usable by its
-upload_id for UPLOAD_KEEP, by the connection that asked for the link only. Revoking a connection deletes its rows
+Links carry only a random token (TOKEN_BYTES, 256 bits). Tokens are stored as SHA-256 hashes in auth.db (table files),
+compared in constant time; a link works once and for LINK_TTL. An uploaded XER stays usable by its
+upload_id for UPLOAD_KEEP, by the shared session that asked for the link only. Clearing file handoff deletes its rows
 (Store.revoke); the sweep (at start, on access and every SWEEP_SECONDS) removes expired rows and every folder no
 live row names. The audit log gets link minted / used / expired and upload received / refused events, never a token,
 a file name or file contents.
@@ -390,7 +390,7 @@ def remote_doc(name: str, doc: Optional[str]) -> str:
 
 
 UPLOAD_LINK_DOC = """Make a one-time upload page for an XER file: the user opens upload_url in their browser and
-sends one .xer (up to 50 MB) from their computer or phone to MCP for Primavera P6 on the PC (15 minutes, single
+sends one .xer (up to 50 MB) from their computer or phone to PrimaPilot on the PC (15 minutes, single
 use). Then pass the returned upload_id to p6_inspect_xer and p6_import_xer instead of a path (the import still
 needs a dry run and the user's confirmation). Nothing is imported by the upload itself."""
 

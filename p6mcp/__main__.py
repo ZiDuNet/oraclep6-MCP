@@ -5,7 +5,7 @@
     p6mcp-server --remote [--port N]  standalone remote-only mode for older launchers
     p6mcp-server clients ...        client registration (see p6mcp.clients.__main__)
     p6mcp-server setup ...          installer helpers (see p6mcp.setup_cli)
-    p6mcp-server remote ...         remote access connections: approve, deny, revoke (see p6mcp.remote.cli)
+    p6mcp-server remote forget      uninstall cleanup for remote access secrets and file handoffs
 """
 
 
@@ -27,7 +27,7 @@ def main() -> None:
         sys.exit(setup_main(args[1:]))
     from p6mcp import runtime
     if runtime.setup_running():  # the clients and setup commands above run inside setup itself
-        print("MCP for Primavera P6 is being updated: restart the MCP client (or the server) in a minute.",
+        print("PrimaPilot is being updated: restart the MCP client (or the server) in a minute.",
               file=sys.stderr)
         sys.exit(1)
     if "--remote" in args:
@@ -35,7 +35,7 @@ def main() -> None:
         try:
             commercial.require_runtime()
         except PermissionError as exc:
-            print(f"P6 MCP 启动已阻止：{exc}", file=sys.stderr)
+            print(f"PrimaPilot 启动已阻止：{exc}", file=sys.stderr)
             sys.exit(3)
         from p6mcp.remote.server import main as remote_main
         sys.exit(remote_main(args))
@@ -44,7 +44,7 @@ def main() -> None:
         try:
             commercial.require_runtime()
         except PermissionError as exc:
-            print(f"P6 MCP 启动已阻止：{exc}", file=sys.stderr)
+            print(f"PrimaPilot 启动已阻止：{exc}", file=sys.stderr)
             sys.exit(3)
         from p6mcp.http_server import main as http_main
         sys.exit(http_main(args))
@@ -53,7 +53,7 @@ def main() -> None:
     try:
         commercial.require_runtime()
     except PermissionError as exc:
-        print(f"P6 MCP 启动已阻止：{exc}", file=sys.stderr)
+        print(f"PrimaPilot 启动已阻止：{exc}", file=sys.stderr)
         sys.exit(3)
     from p6mcp.server import mcp
     mcp.run()

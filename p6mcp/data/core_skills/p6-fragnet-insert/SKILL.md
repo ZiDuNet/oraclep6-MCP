@@ -2,7 +2,7 @@
 name: p6-fragnet-insert
 description: "Write an approved fragnet (the new activities and links of a time impact analysis) into a P6 project: the what-if of the fragnet first (its dates, the delay to the project finish, the engine's trust), then a dry run of the new activities with their relationships, applied only on the user's explicit yes, then F9 in P6. Use when the user asks to insert, add or write an approved fragnet, a change order or a delay event into the schedule."
 ---
-<!-- p6mcp skill: written by P6 MCP Settings, overwritten on the next install -->
+<!-- p6mcp skill: written by PrimaPilot Settings, overwritten on the next install -->
 <!-- p6mcp files: ["reference/report.md", "reference/checks.md", "reference/spec.json", "reference/fields.md", "reference/example.md"] -->
 
 # Fragnet insert

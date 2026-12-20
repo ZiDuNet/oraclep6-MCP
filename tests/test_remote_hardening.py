@@ -55,7 +55,7 @@ def audit_text() -> str:
 def test_tool_calls_are_audited_without_values(p6):
     p6.set(remote_public_host=HOST, remote_allow_writes=True)
     call(p6, "p6_query_activities", token(["p6:read"]), project="DEMO-A", limit=5)
-    with pytest.raises(Exception, match="approved read only"):
+    with pytest.raises(Exception, match="does not carry P6 write access"):
         call(p6, "p6_update_activities", token(["p6:read"]), project="DEMO-A",
              items=[{"task_code": "A1020", "remaining_days": 12}])
     rows = [r for r in audit.read() if r["event"] == "tool"]

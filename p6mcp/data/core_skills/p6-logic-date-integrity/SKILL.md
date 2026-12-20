@@ -2,7 +2,7 @@
 name: p6-logic-date-integrity
 description: "Checks that the stored dates of a P6 project follow from its logic, durations and schedule options: this server's CPM engine against the last F9, the activities whose dates differ with their probable cause, and the schedule options in force (read only). Use before pressing F9 on an imported update, or when the user asks whether the submitted dates can be trusted."
 ---
-<!-- p6mcp skill: written by P6 MCP Settings, overwritten on the next install -->
+<!-- p6mcp skill: written by PrimaPilot Settings, overwritten on the next install -->
 <!-- p6mcp files: ["reference/report.md", "reference/checks.md", "reference/spec.json", "reference/fields.md", "reference/example.md"] -->
 
 # Logic and date integrity

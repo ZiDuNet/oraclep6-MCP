@@ -35,9 +35,10 @@ VERSION_TEMPLATE = """VSVersionInfo(
       StringStruct('FileDescription', '{desc}'),
       StringStruct('FileVersion', '{v}'),
       StringStruct('InternalName', '{name}'),
-      StringStruct('LegalCopyright', 'Copyright 2026 ZiDuNet. Contains work copyright Nizar Hamza. Apache License 2.0. Not affiliated with Oracle.'),
+      StringStruct('LegalCopyright', 'Copyright 2026 ZiDuNet. Contains work copyright Nizar Hamza. '
+                                    'Apache License 2.0. Not affiliated with Oracle.'),
       StringStruct('OriginalFilename', '{name}.exe'),
-      StringStruct('ProductName', 'P6MCP 中文版'),
+      StringStruct('ProductName', 'PrimaPilot'),
       StringStruct('ProductVersion', '{v}')])]),
     VarFileInfo([VarStruct('Translation', [1033, 1200])])
   ]

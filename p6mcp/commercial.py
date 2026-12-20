@@ -225,7 +225,7 @@ def require_tool(tool: str, source: str) -> None:
             raise PermissionError("订阅已到期，当前仅允许只读查询，请续费后执行写操作")
         return
     if required() and not state.get("valid"):
-        raise PermissionError("请先在 P6 MCP 设置的“账号与订阅”页面登录，并确认订阅有效。")
+        raise PermissionError("请先在 PrimaPilot 的“账号与订阅”页面登录，并确认订阅有效。")
     claims = state.get("claims") or {}
     if not claims:
         if required():
@@ -255,7 +255,7 @@ def require_runtime() -> None:
 
 
 def begin_login() -> dict:
-    result = request("/api/v1/auth/device", {"device_id": device_id(), "device_name": platform.node() or "P6 MCP"})
+    result = request("/api/v1/auth/device", {"device_id": device_id(), "device_name": platform.node() or "PrimaPilot"})
     # Older service versions redirect unauthenticated /activate requests without preserving the code.
     activate = "/activate?" + urlencode({"code": result["user_code"]})
     login_url = url() + "/login?" + urlencode({"next": activate})

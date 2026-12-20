@@ -15,7 +15,7 @@ connect their AI client, or follow one concrete guide.
 
 ## Product Purpose
 
-The landing site of MCP for Primavera P6, a local MCP server with a Windows installer that lets any MCP client
+The landing site of PrimaPilot, a local MCP server with a Windows installer that lets any MCP client
 (Claude, ChatGPT through Codex or a tunnel, Cursor, VS Code) read, analyse and, when allowed, edit P6 schedules:
 the P6 Professional database or XER files. It exists to be found for long-tail scheduling queries and to convert
 a visit into an installer download. Success: a visitor downloads the installer from the latest GitHub release, or

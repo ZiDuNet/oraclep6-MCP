@@ -28,7 +28,7 @@ def _eppm_profile() -> dict:
     st = _state.SETTINGS
     p = _config.eppm_profile(st.raw, st.eppm) if st.eppm else None
     if p is None:
-        raise ValueError(_t("Not in P6 EPPM mode: in MCP for Primavera P6 Settings (Database), choose 'A P6 EPPM "
+        raise ValueError(_t("Not in P6 EPPM mode: in PrimaPilot Settings (Database), choose 'A P6 EPPM "
                             "server', add the server, test the connection, click Use this server, then Save."))
     return p
 
@@ -40,7 +40,7 @@ def _eppm_secret(key: str, what: str) -> str:
     except credentials.SecretStoreError as e:
         raise ValueError(str(e)) from None
     if not pw:
-        raise ValueError(_t("No {what} is stored for this server: enter it in MCP for Primavera P6 Settings "
+        raise ValueError(_t("No {what} is stored for this server: enter it in PrimaPilot Settings "
                             "(Database) and click Test connection.", what=what))
     return pw
 
@@ -99,7 +99,7 @@ def p6_eppm_pull(projects: list[str], include_baseline: bool = True,
     reads (the projects pulled before are refreshed too). Reads the server only: nothing is changed there.
     projects: Project IDs (see p6_eppm_projects). include_baseline: also copy each project's current
     baseline (needed by baseline variance, BEI and milestones vs baseline).
-    route: sql (the read-only SQL account set in MCP for Primavera P6 Settings: every table as stored),
+    route: sql (the read-only SQL account set in PrimaPilot Settings: every table as stored),
     rest (the server's XER export, for servers without a SQL account), auto = sql when it is set up and
     its driver installed, else rest.
     A pull rebuilds the working copy: it is refused while local edits are pending (see p6_eppm_status)
@@ -131,10 +131,10 @@ def _eppm_pull_now(p: dict, projects: list[str], include_baseline: bool = True, 
     if route == "sql" or (route == "auto" and p.get("sql")):
         if not p.get("sql"):
             raise ValueError(_t("This server has no read-only SQL account: use route='rest', or add the account in "
-                                "MCP for Primavera P6 Settings (Database)."))
+                                "PrimaPilot Settings (Database)."))
         driver_ok = sql.driver_module(p["sql"]["driver"]) is not None
         if route == "sql" and not driver_ok:
-            raise ValueError(_t("The {driver} driver is not installed: install it from MCP for Primavera P6 Settings "
+            raise ValueError(_t("The {driver} driver is not installed: install it from PrimaPilot Settings "
                                 "(Database, Test connection), or use route='rest'.",
                                 driver=sql.DRIVERS[p["sql"]["driver"]]))
         if driver_ok:

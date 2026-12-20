@@ -1,7 +1,7 @@
 <!--page
 {
   "url": "/",
-  "title": "Primavera P6 MCP Server: connect Claude, ChatGPT and Cursor to P6",
+  "title": "PrimaPilot: AI Toolkit for Oracle Primavera P6",
   "description": "Local MCP server for Primavera P6 Professional and XER files: critical path, driving path, DCMA 14-point check, update comparison, what-if, and safe write-back.",
   "canonical": "https://mcp-for-primavera-p6.pages.dev/",
   "toc": "auto",
@@ -10,14 +10,14 @@
 -->
 <!--head-->
 <meta property="og:type" content="website">
-<meta property="og:site_name" content="MCP for Primavera P6">
-<meta property="og:title" content="Primavera P6 MCP Server: connect Claude, ChatGPT and Cursor to P6">
+<meta property="og:site_name" content="PrimaPilot">
+<meta property="og:title" content="PrimaPilot: AI Toolkit for Oracle Primavera P6">
 <meta property="og:description" content="Ask your P6 schedule in plain language. Driving path, total float, DCMA 14-point check, update comparison and what-if, computed from the schedule. Edits only with your confirmation.">
 <meta property="og:url" content="https://mcp-for-primavera-p6.pages.dev/">
 <meta property="og:image" content="https://mcp-for-primavera-p6.pages.dev/assets/og.png">
 <meta property="og:image:width" content="1200">
 <meta property="og:image:height" content="630">
-<meta property="og:image:alt" content="MCP for Primavera P6: local MCP server for P6 schedules">
+<meta property="og:image:alt" content="PrimaPilot: local MCP server for P6 schedules">
 <meta name="twitter:card" content="summary_large_image">
 <script type="application/ld+json">
 {
@@ -26,10 +26,10 @@
     {
       "@type": "SoftwareApplication",
       "@id": "https://mcp-for-primavera-p6.pages.dev/#app",
-      "name": "MCP for Primavera P6",
+      "name": "PrimaPilot",
       "alternateName": [
-        "P6 MCP",
-        "Primavera P6 MCP server"
+        "PrimaPilot",
+        "Primavera P6 AI toolkit"
       ],
       "description": "Local Model Context Protocol (MCP) server that connects Claude, ChatGPT, Cursor, VS Code and other MCP clients to Primavera P6 Professional schedules (standalone SQLite database or XER files): critical path, driving path, total float, DCMA 14-point check, update comparison, CPM what-if, Monte Carlo risk, and edits written back to the P6 database after a dry run, a confirmation and a backup.",
       "applicationCategory": "BusinessApplication",
@@ -69,7 +69,7 @@
     {
       "@type": "WebSite",
       "@id": "https://mcp-for-primavera-p6.pages.dev/#site",
-      "name": "MCP for Primavera P6",
+      "name": "PrimaPilot",
       "url": "https://mcp-for-primavera-p6.pages.dev/"
     },
     {
@@ -80,7 +80,7 @@
           "name": "What is an MCP server for Primavera P6?",
           "acceptedAnswer": {
             "@type": "Answer",
-            "text": "MCP (Model Context Protocol) is the open standard AI assistants use to call tools. MCP for Primavera P6 gives an assistant [[n:all]] tools that read and analyse P6 schedules, so you ask in plain language and get answers computed from the schedule rather than guessed by the model."
+            "text": "MCP (Model Context Protocol) is the open standard AI assistants use to call tools. PrimaPilot gives an assistant [[n:all]] tools that read and analyse P6 schedules, so you ask in plain language and get answers computed from the schedule rather than guessed by the model."
           }
         },
         {
@@ -148,7 +148,7 @@
 <header class="doc-head">
   <p class="eyebrow">[[i:sparkles]]Introduction</p>
   <h1 class="page-title" id="top">Ask your Primavera&nbsp;P6 schedule, in plain language</h1>
-  <p class="lede"><strong>MCP for Primavera P6</strong> is a local MCP server for Claude, ChatGPT, Cursor and VS Code. It reads the P6 Professional database or XER files and computes the answer from the schedule: driving path, total float, the DCMA 14-point check, what changed since the last update, what-if and risk. When you allow it, it <strong>edits the schedule too</strong>: previewed, confirmed by you, backed up and logged.</p>
+  <p class="lede"><strong>PrimaPilot</strong> is a local MCP server for Claude, ChatGPT, Cursor and VS Code. It reads the P6 Professional database or XER files and computes the answer from the schedule: driving path, total float, the DCMA 14-point check, what changed since the last update, what-if and risk. When you allow it, it <strong>edits the schedule too</strong>: previewed, confirmed by you, backed up and logged.</p>
   <div class="hero-actions">
     <a class="btn btn-primary btn-stack" href="https://github.com/nizarhamza/p6-mcp/releases/latest">[[i:download]]<span>Download for Windows<small>Version [[version]] installer, Windows 10 and 11</small></span></a>
     <a class="btn btn-secondary" href="#architecture">See how it works</a>
@@ -181,7 +181,7 @@
       </div>
       <div class="ov-core">
         [[mark]]
-        <p class="ov-name">MCP for Primavera P6</p>
+        <p class="ov-name">PrimaPilot</p>
         <p>Local server and Settings app</p>
         <ul class="ov-stats">
           <li><b data-count="[[n:all]]">[[n:all]]</b>tools</li>
@@ -239,16 +239,16 @@
       <div class="seq-heads">
         <div class="seq-head">[[i:user]]You<small>in the chat</small></div>
         <div class="seq-head">[[i:bot]]AI client<small>Claude, Cursor...</small></div>
-        <div class="seq-head">[[mark-s]]MCP for P6<small>local process</small></div>
+        <div class="seq-head">[[mark-s]]PrimaPilot<small>local process</small></div>
         <div class="seq-head">[[i:database]]P6 database<small>SQLite or XER</small></div>
       </div>
       <ol class="seq-body">
         <li class="seq-step s12" data-step><div class="seq-row"><span class="seq-arrow"></span></div><p class="seq-msg"><span><span class="visually-hidden">From you to the AI client: </span>"What drives MS-1100 - Project completion?"</span></p></li>
-        <li class="seq-step s23" data-step><div class="seq-row"><span class="seq-arrow"></span></div><p class="seq-msg"><span><span class="visually-hidden">From the AI client to MCP for P6: </span><code>p6_driving_path(project="DEMO-SS225", activity="MS-1100")</code></span></p></li>
-        <li class="seq-step lane3" data-step><div class="seq-row"><span class="seq-self">[[i:shield]]Policy gate</span></div><p class="seq-msg"><span><span class="visually-hidden">Inside MCP for P6: </span>The tool is in the tool profile and only reads, so it runs. A write would need a dry run and your confirmation.</span></p></li>
-        <li class="seq-step s34" data-step><div class="seq-row"><span class="seq-arrow"></span></div><p class="seq-msg"><span><span class="visually-hidden">From MCP for P6 to the P6 database: </span>One read-only snapshot of the last F9: links, dates, calendars, the lag calendar rule</span></p></li>
-        <li class="seq-step lane3" data-step><div class="seq-row"><span class="seq-self">[[i:cpu]]Trace</span></div><p class="seq-msg"><span><span class="visually-hidden">Inside MCP for P6: </span>Follows the driving links back to the root cause: each lag on the lag-rule calendar, each gap in working time of the successor's calendar</span></p></li>
-        <li class="seq-step s23 l ret" data-step><div class="seq-row"><span class="seq-arrow"></span></div><p class="seq-msg"><span><span class="visually-hidden">From MCP for P6 back to the AI client: </span>JSON result: 24 activities on the path, root cause the data date, total float -36 days</span></p></li>
+        <li class="seq-step s23" data-step><div class="seq-row"><span class="seq-arrow"></span></div><p class="seq-msg"><span><span class="visually-hidden">From the AI client to PrimaPilot: </span><code>p6_driving_path(project="DEMO-SS225", activity="MS-1100")</code></span></p></li>
+        <li class="seq-step lane3" data-step><div class="seq-row"><span class="seq-self">[[i:shield]]Policy gate</span></div><p class="seq-msg"><span><span class="visually-hidden">Inside PrimaPilot: </span>The tool is in the tool profile and only reads, so it runs. A write would need a dry run and your confirmation.</span></p></li>
+        <li class="seq-step s34" data-step><div class="seq-row"><span class="seq-arrow"></span></div><p class="seq-msg"><span><span class="visually-hidden">From PrimaPilot to the P6 database: </span>One read-only snapshot of the last F9: links, dates, calendars, the lag calendar rule</span></p></li>
+        <li class="seq-step lane3" data-step><div class="seq-row"><span class="seq-self">[[i:cpu]]Trace</span></div><p class="seq-msg"><span><span class="visually-hidden">Inside PrimaPilot: </span>Follows the driving links back to the root cause: each lag on the lag-rule calendar, each gap in working time of the successor's calendar</span></p></li>
+        <li class="seq-step s23 l ret" data-step><div class="seq-row"><span class="seq-arrow"></span></div><p class="seq-msg"><span><span class="visually-hidden">From PrimaPilot back to the AI client: </span>JSON result: 24 activities on the path, root cause the data date, total float -36 days</span></p></li>
         <li class="seq-step s12 l ret" data-step><div class="seq-row"><span class="seq-arrow"></span></div><p class="seq-msg"><span><span class="visually-hidden">From the AI client back to you: </span>"The finish is driven by PRC-TR-1040 - Power transformers 225/63 kV - manufacturing, still in progress..."</span></p></li>
       </ol>
     </div>
@@ -543,7 +543,7 @@
   <h2 id="install-h"><a class="anchor" href="#install" aria-hidden="true" tabindex="-1">[[i:link]]</a>Install in five minutes</h2>
   <p>Windows 10 or 11, next to P6 Professional. Python is bundled: nothing else to install.</p>
   <ol class="steps">
-    <li data-reveal><h3>Download</h3><p><code>P6MCP-Setup-[[version]].exe</code> from the latest release; check it against <code>SHA256SUMS.txt</code>.</p></li>
+    <li data-reveal><h3>Download</h3><p><code>PrimaPilot-Setup-[[version]].exe</code> from the latest release; check it against <code>SHA256SUMS.txt</code>.</p></li>
     <li data-reveal><h3>Run the installer</h3><p>Per-user install, no administrator rights. Its last page offers to register the server with the MCP clients it finds.</p></li>
     <li data-reveal><h3>Pick your database</h3><p>In the Settings window: your P6 database, <strong>Test connection</strong> (read only), <strong>Use this database</strong>, <strong>Save</strong>.</p></li>
     <li data-reveal><h3>Ask</h3><p>Restart your MCP client and ask: "List my P6 projects".</p></li>
@@ -576,7 +576,7 @@
   <div class="table-wrap">
     <table class="compare">
       <caption>"Varies": some XER servers do it, others do not.</caption>
-      <thead><tr><th scope="col">Capability</th><th scope="col" class="ours">MCP for Primavera P6</th><th scope="col">Typical XER-file MCP server</th></tr></thead>
+      <thead><tr><th scope="col">Capability</th><th scope="col" class="ours">PrimaPilot</th><th scope="col">Typical XER-file MCP server</th></tr></thead>
       <tbody>
         <tr><th scope="row">Reads the P6 Professional database directly</th><td class="ours">Yes, every project, baseline, code, UDF and schedule option</td><td>No: export an XER first</td></tr>
         <tr><th scope="row">Writes changes back to P6</th><td class="ours">Yes, into the database; then F9 in P6</td><td>No, or edits an XER you import again</td></tr>

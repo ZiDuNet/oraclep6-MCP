@@ -687,7 +687,7 @@ def test_release_upload_validates_version_and_never_overwrites_existing_file(cli
                 "percent": "100",
                 "min_app_version": minimum,
             },
-            files={"file": ("P6MCP-Setup.exe", content, "application/octet-stream")},
+            files={"file": ("PrimaPilot-Setup.exe", content, "application/octet-stream")},
             follow_redirects=True,
         )
 
@@ -749,7 +749,7 @@ def test_release_upload_removes_the_file_when_database_commit_fails(client, monk
     response = client.post(
         "/admin/updates/upload",
         data={"version": "4.7.0", "channel": "stable", "notes": "提交失败", "percent": "100"},
-        files={"file": ("P6MCP-Setup.exe", b"installer", "application/octet-stream")},
+        files={"file": ("PrimaPilot-Setup.exe", b"installer", "application/octet-stream")},
         follow_redirects=True,
     )
     assert "发布失败" in response.text

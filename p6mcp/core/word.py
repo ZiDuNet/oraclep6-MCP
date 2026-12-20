@@ -59,8 +59,8 @@ def _docx():
         import docx
     except ImportError:
         if getattr(sys, "frozen", False):
-            raise ValueError(_t("Word export needs the python-docx package, missing from this MCP for Primavera P6 "
-                                "build: reinstall MCP for Primavera P6")) from None
+            raise ValueError(_t("Word export needs the python-docx package, missing from this PrimaPilot "
+                                "build: reinstall PrimaPilot")) from None
         raise ValueError(_t("Word export needs the python-docx package: run '\"{python}\" -m pip install "
                             "python-docx', then restart the server", python=sys.executable)) from None
     return docx
@@ -154,8 +154,8 @@ def _word_doc(template: Optional[str], brand: Mapping, title: str) -> Any:
             s.font.color.rgb = RGBColor.from_string(brand["primary"] if name != "Title" else DASH_INK)
         _footer(doc, title)
     doc.core_properties.title = _clean(title)[:255]
-    doc.core_properties.author = "MCP for Primavera P6"
-    doc.core_properties.comments = f"MCP for Primavera P6 server {SERVER_VERSION}"
+    doc.core_properties.author = "PrimaPilot"
+    doc.core_properties.comments = f"PrimaPilot server {SERVER_VERSION}"
     return doc
 
 
@@ -1045,7 +1045,7 @@ def _dash_docx(d: dict, template: Optional[str]) -> tuple[Any, dict, list]:
         if warn:
             r.font.color.rgb = RGBColor.from_string(DASH_FLOAT["neg"])
     _para(doc, f"Source: {d['db']}, project {d['project']}. Values of the last F9"
-          + (f" ({lsd:%d-%b-%Y %H:%M})" if lsd else "") + f". MCP for Primavera P6 server {SERVER_VERSION}.",
+          + (f" ({lsd:%d-%b-%Y %H:%M})" if lsd else "") + f". PrimaPilot server {SERVER_VERSION}.",
           size=8, color=DASH_MUTED)
     return doc, counts, m["card_values"]
 

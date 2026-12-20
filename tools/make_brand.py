@@ -1,4 +1,4 @@
-"""Generate every P6 MCP logo from assets/brand/source/image-1.svg.
+"""Generate every PrimaPilot logo from assets/brand/source/image-1.svg.
 
 The supplied artwork contains a circular schedule/network mark and a vertical wordmark. Application icons use the
 cropped mark only. The window header and banner use a horizontal wordmark whose text is converted to SVG paths.
@@ -88,7 +88,7 @@ def small_mark() -> str:
 </g>"""
 
 
-def svg(width: float, height: float, body: str, title: str = "MCP for Primavera P6") -> str:
+def svg(width: float, height: float, body: str, title: str = "PrimaPilot") -> str:
     return (f'<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 {width:g} {height:g}" width="{width:g}" '
             f'height="{height:g}" role="img"><title>{title}</title>{body}</svg>\n')
 
@@ -182,7 +182,7 @@ def placed_mark(scale: float, center_x: float, center_y: float, dark: bool = Fal
 def mono_mark(color: str) -> str:
     drawing = re.sub(r'(fill|stroke)="(?:url\(#[^)]+\)|#[0-9A-Fa-f]{6})"',
                      lambda match: f'{match.group(1)}="{color}"', definitions() + mark())
-    return svg(512, 512, drawing, "P6 MCP")
+    return svg(512, 512, drawing, "PrimaPilot")
 
 
 def embedded_mark() -> str:
@@ -233,7 +233,7 @@ def icon(tile: bool, small: bool = False) -> str:
                               f'<g transform="translate({offset:g} {offset:g}) scale({scale:g})">'
                               '<g transform="translate(256 256)">', 1)
     drawing += "</g>"
-    return svg(512, 512, definitions() + background + drawing, "P6 MCP")
+    return svg(512, 512, definitions() + background + drawing, "PrimaPilot")
 
 
 def render(svg_text: str, path: Path, height: int, width: int | None = None) -> None:
@@ -268,12 +268,12 @@ def main() -> None:
     (BRAND / "source" / "image-1.svg").write_bytes(source.read_bytes())
     _app = QGuiApplication(sys.argv[:1])
     fonts = Type()
-    write("svg/p6mcp-mark.svg", svg(512, 512, definitions() + mark(), "P6 MCP"))
-    write("svg/p6mcp-mark-on-dark.svg", svg(512, 512, definitions() + placed_mark(1.0, 256, 256, True), "P6 MCP"))
+    write("svg/p6mcp-mark.svg", svg(512, 512, definitions() + mark(), "PrimaPilot"))
+    write("svg/p6mcp-mark-on-dark.svg", svg(512, 512, definitions() + placed_mark(1.0, 256, 256, True), "PrimaPilot"))
     write("svg/p6mcp-icon.svg", icon(True))
     write("svg/p6mcp-icon-small.svg", icon(True, True))
     write("svg/p6mcp-app-icon.svg", icon(False))
-    write("svg/p6mcp-inline.svg", svg(512, 512, inline_mark(), "P6 MCP"))
+    write("svg/p6mcp-inline.svg", svg(512, 512, inline_mark(), "PrimaPilot"))
     (ROOT / "p6mcp" / "remote" / "brand_mark.svg").write_text(embedded_mark(), encoding="utf-8", newline="\n")
     write("svg/p6mcp-lockup.svg", lockup(fonts))
     write("svg/p6mcp-lockup-on-dark.svg", lockup(fonts, dark=True))
@@ -309,7 +309,7 @@ def main() -> None:
                 + placed_mark(0.625, 280, 315, True)
                 + wordmark(fonts, 520, 305, 108, True)[0]
                 + f'<path d="{text_path(DESCRIPTOR, fonts.font(400, 30), 524, 365)}" fill="{MIST}"/>',
-             "MCP for Primavera P6")
+             "PrimaPilot")
     render(og, site / "assets" / "og.png", 630, 1200)
     print("PNG icons, p6mcp.ico, lockups, marks and banner written")
 

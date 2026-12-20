@@ -316,7 +316,10 @@ class ShopPage(QWidget):
     def refresh(self) -> None:
         self.intro.setVisible(not commercial.url())
         if not commercial.url():
-            self.intro.setText(tr("shop.intro", repo=shop.REPO))
+            self.intro.setText(
+                "浏览当前软件服务中心提供的专业技能。先查看介绍，再决定是否安装。"
+                if commercial.managed() else tr("shop.intro", repo=shop.REPO)
+            )
         catalog = (self.index or {}).get("skills") or []
         gate_visible = False
         if not self.enabled():
@@ -510,7 +513,7 @@ class ShopPage(QWidget):
 
     def _show_md(self, e: dict) -> None:
         dlg = self.dialog
-        if e.get("builtin"):  # a built-in skill of P6 MCP 1.8.2 in an older catalog: nothing to read
+        if e.get("builtin"):  # a built-in skill of PrimaPilot 1.8.2 in an older catalog: nothing to read
             dlg.set_md(tr("shop.status." + shop.NEWER_APP))
             return
         item = self.items.get((e["name"], e.get("sha256")))

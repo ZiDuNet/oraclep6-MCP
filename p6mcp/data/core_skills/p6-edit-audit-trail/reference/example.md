@@ -1,6 +1,6 @@
 # Edit audit trail of DEMO-SS225
 
-Data date 2026-10-26, last schedule run (F9) 2026-10-26 17:30. Read only: nothing was written to the database. The edit log lists the confirmed writes of MCP for Primavera P6 only: changes made in P6 itself are not in it.
+Data date 2026-10-26, last schedule run (F9) 2026-10-26 17:30. Read only: nothing was written to the database. The edit log lists the confirmed writes of PrimaPilot only: changes made in P6 itself are not in it.
 
 Warning: DEMO-SS225 was changed by this server after its last F9: 2 confirmed writes (2 log entries), the last one at 2026-10-27T09:20: Add relationship CON-BLD-1040 -> CON-SEC-1040 FS lag 0 d. Its dates, float and paths are out of date until it is rescheduled in P6 (F9).
 

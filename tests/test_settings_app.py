@@ -79,7 +79,7 @@ def win(qtbot, env):
 
 
 def test_starts_with_no_database_and_says_so(win):
-    assert win.windowTitle() == "MCP for Primavera P6 Settings"
+    assert win.windowTitle() == "PrimaPilot Settings"
     assert win.banner.isVisibleTo(win)
     assert "No database" in win.banner.text()
     assert win.page(DatabasePage).table.rowCount() == 0 and not win.page(DatabasePage).detail.isEnabled()
@@ -222,7 +222,7 @@ def test_language_switch_and_rtl(win, monkeypatch):
     win.lang.setCurrentIndex(win.lang.findData("fr"))
     database = [k for k, _c in window.PAGES].index("nav.database")
     assert win.nav.page_item(database).text() == "Base de données" and win.data["language"] == "fr"
-    assert win.windowTitle() == "Paramètres de MCP for Primavera P6"
+    assert win.windowTitle() == "Paramètres de PrimaPilot"
     assert win.layoutDirection() == Qt.LayoutDirection.LeftToRight
     monkeypatch.setattr(i18n, "RTL", {"fr"})  # stands for Arabic until its catalog exists
     win.build(0)
@@ -860,7 +860,7 @@ def test_skill_sharing_files_and_shop_page(qtbot, win, env, monkeypatch, tmp_pat
     card = sp.view.item("delay-whatif")
     dlg = sp.details()
     assert card.ident.text() == "p6-delay-whatif" and sp.job is None  # never read from the catalog
-    assert card.badge.text() == "Needs a newer MCP for Primavera P6" == dlg.md.toPlainText()
+    assert card.badge.text() == "Needs a newer PrimaPilot" == dlg.md.toPlainText()
     assert not card.install_btn.isEnabled() and not hasattr(card, "remove_btn") and not sp.install()
     assert not dlg.buttons["install"].isEnabled() and "remove" not in dlg.buttons
     dlg.done(0)
@@ -875,17 +875,19 @@ def test_restore_core_skills_and_edited_shop_skills(qtbot, win, env, monkeypatch
     from p6mcp.settings_app.guidance_pages import SkillsPage
     from p6mcp.settings_app.shop_page import ShopPage
     monkeypatch.setattr(guidance_pages, "ask", lambda *a, **k: True)
+    monkeypatch.setattr(shop, "fetch_index",
+                        lambda *a, **k: {"skills": [], "error": "offline in this test", "url": ""})
     from p6mcp import local_skills
     page, sp, names = win.page(SkillsPage), win.page(ShopPage), core_skills.names()
     local_names = local_skills.names()
     assert not hasattr(sp, "restore_btn")
     assert page.restore_btn.text().replace("&", "") == "Restore core skills..."
-    assert page.restore_core() and not page.restore_btn.isEnabled()  # the shop is offline in these tests (env)
+    assert page.restore_core() and not page.restore_btn.isEnabled()
     qtbot.waitUntil(lambda: page.job is None, timeout=15000)
     assert [r["name"] for r in page.rows] == local_names + names and page.restore_btn.isEnabled() and win.dirty()
     assert [page.view.item(n).source.text() for n in names] == ["Shop"] * len(names)
     assert [page.view.item(n).source.text() for n in local_names] == ["Local extensions"] * len(local_names)
-    assert "copy shipped with MCP for Primavera P6" in win.statusBar().currentMessage()
+    assert "copy shipped with PrimaPilot" in win.statusBar().currentMessage()
     stored = {c["name"]: c for c in win.data["custom_skills"]}
     assert [stored[r["name"]]["source"]["sha256"] for r in core_skills.bundle()["skills"]] == \
         [r["sha256"] for r in core_skills.bundle()["skills"]]  # the Shop page sees later updates

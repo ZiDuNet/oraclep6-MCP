@@ -1,9 +1,9 @@
 {% extends "base.html" %}
-{% block title %}登录 · P6 MCP{% endblock %}
+{% block title %}登录 · PrimaPilot{% endblock %}
 {% block content %}
 {% set desktop = next.startswith('/activate?') %}
 <div class="narrow-page">
-  <h1>{{ '登录 P6 MCP 桌面端' if desktop else '登录服务中心' }}</h1>
+  <h1>{{ '登录 PrimaPilot 桌面端' if desktop else '登录服务中心' }}</h1>
   {% if desktop %}<p>登录后核对授权码，确认本机即可。</p>{% endif %}
   <section class="auth-card">
     {% if error %}<div class="alert error" role="alert">{{ error }}</div>{% endif %}

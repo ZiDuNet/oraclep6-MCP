@@ -4,7 +4,7 @@
     p6mcp-settings --minimized  tray icon only (Windows startup); the window opens from the icon
     --after-setup               started by setup itself once its files are copied: wait for setup to end
 
-A second start of the app only asks the running one to show its window. While MCP for Primavera P6 setup runs the app
+A second start of the app only asks the running one to show its window. While PrimaPilot setup runs the app
 exits at once (see runtime.setup_running), except when setup started it (--after-setup): setup's [Run] entries run
 while it still holds its mutex, so that start waits for setup to end (an automatic update used to leave no tray app,
 hence no remote access, until the next sign-in).
@@ -36,7 +36,7 @@ def main(argv=None) -> int:
     # per-monitor DPI aware, so moving the window between monitors rescales it.
     QGuiApplication.setHighDpiScaleFactorRoundingPolicy(Qt.HighDpiScaleFactorRoundingPolicy.PassThrough)
     app = QApplication([a for a in args if a not in ("--minimized", "--after-setup")])
-    app.setApplicationName("MCP for Primavera P6 Settings")
+    app.setApplicationName("PrimaPilot")
     app.setOrganizationName("P6MCP")
     from p6mcp.settings_app import a11y, theme
     a11y.apply_contrast_mode(app)  # Windows high contrast: the classic style and the system colours
@@ -78,7 +78,7 @@ def _heal_startup() -> None:
 
 
 def _install_core_skills() -> None:
-    """P6 MCP 1.9 has no built-in skills: once, install the core set from the skill shop (else from the copy
+    """PrimaPilot 1.9 has no built-in skills: once, install the core set from the skill shop (else from the copy
     bundled with the app), carry the skills turned off, save the settings and rewrite the clients' P6 skills."""
     import logging
     from p6mcp import core_skills

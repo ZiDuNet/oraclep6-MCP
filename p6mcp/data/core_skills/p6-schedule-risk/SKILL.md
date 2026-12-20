@@ -2,7 +2,7 @@
 name: p6-schedule-risk
 description: "Monte Carlo schedule risk of a P6 project on this server's CPM engine: finish dates at p10, p50, p80 and p90, the chance to finish on time, the p80 buffer, milestones, the activities that drive the finish most often, optional risk events and correlated durations, and the assumptions (read only). Use when the user asks how likely the finish date is, for a risk analysis, a confidence level, a schedule contingency or the effect of risk events."
 ---
-<!-- p6mcp skill: written by P6 MCP Settings, overwritten on the next install -->
+<!-- p6mcp skill: written by PrimaPilot Settings, overwritten on the next install -->
 <!-- p6mcp files: ["reference/report.md", "reference/checks.md", "reference/spec.json", "reference/fields.md", "reference/example.md"] -->
 
 # Schedule risk (Monte Carlo)

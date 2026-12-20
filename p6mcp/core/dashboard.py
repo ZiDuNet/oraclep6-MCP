@@ -65,8 +65,8 @@ def _openpyxl():
         import openpyxl
     except ImportError:
         if getattr(sys, "frozen", False):
-            raise ValueError(_t("p6_export_dashboard needs the openpyxl package, missing from this MCP for Primavera "
-                                "P6 build: reinstall MCP for Primavera P6")) from None
+            raise ValueError(_t("p6_export_dashboard needs the openpyxl package, missing from this PrimaPilot "
+                                "build: reinstall PrimaPilot")) from None
         raise ValueError(_t("p6_export_dashboard needs the openpyxl package: run '\"{python}\" -m pip install "
                             "openpyxl', then restart the server", python=sys.executable)) from None
     return openpyxl
@@ -562,7 +562,7 @@ def _dash_book(d: dict) -> tuple[Any, dict, list]:
     counts: dict[str, int] = {}
     fills: dict[str, Any] = {}
     wb = Workbook()
-    wb.properties.creator = "MCP for Primavera P6 server"
+    wb.properties.creator = "PrimaPilot server"
     wb.properties.title = f"{d['project']} project controls dashboard"
     trend = d.get("trend")
     names = [n for n in DASH_SHEETS if n != "Trend" or trend]
@@ -1073,7 +1073,7 @@ def _dash_book(d: dict) -> tuple[Any, dict, list]:
     put(ws, 58, col(0), f"Showing {min(len(flagged), DASH_TABLE_ROWS)} of {len(flagged):,} critical or delayed activities.",
         size=8, color=DASH_MUTED, indent=1)
     put(ws, LAST, col(0), f"Source: {d['db']}, project {d['project']}. Values of the last F9"
-        + (f" ({lsd:%d-%b-%Y %H:%M})" if lsd else "") + f". MCP for Primavera P6 server {SERVER_VERSION}.", size=8, color=DASH_MUTED)
+        + (f" ({lsd:%d-%b-%Y %H:%M})" if lsd else "") + f". PrimaPilot server {SERVER_VERSION}.", size=8, color=DASH_MUTED)
     rule = Side(style="thin", color=DASH_RULE)
     for r0, r1, c0_, c1 in frames:  # panel and card frames, after the merges (a merge rewrites its edge borders)
         for rr in range(r0, r1 + 1):
@@ -1271,7 +1271,7 @@ def _la_book(d: dict) -> tuple[Any, dict]:
 
     x, frm, to, cal = _XlCells(), d["frm"], d["to"], d["cal"]
     wb = Workbook()
-    wb.properties.creator = "MCP for Primavera P6 server"
+    wb.properties.creator = "PrimaPilot server"
     wb.properties.title = f"{d['project']} look-ahead"
     ws = wb.active
     ws.title = "Look-ahead"

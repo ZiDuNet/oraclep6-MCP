@@ -2,7 +2,7 @@
 name: p6-lookahead-export
 description: "Look-ahead of a P6 project as a printable Excel workbook (activities grouped by WBS with a day or week bar grid; the database is never written), then a short summary of the window, the rows written, the counts per category, the critical activities and the warnings. Use when the user asks for a look-ahead to print or share, a look-ahead in Excel or a short-term plan as a file."
 ---
-<!-- p6mcp skill: written by P6 MCP Settings, overwritten on the next install -->
+<!-- p6mcp skill: written by PrimaPilot Settings, overwritten on the next install -->
 <!-- p6mcp files: ["reference/report.md", "reference/checks.md", "reference/spec.json", "reference/fields.md", "reference/example.md"] -->
 
 # Look-ahead workbook

@@ -2,7 +2,7 @@
 name: p6-baseline-variance
 description: "Variance of a P6 project against its baseline or another project: finish variance, slip causes, the activities that moved most, logic changes and earned value at the data date. Use when the user asks to compare a project with its baseline or with another version."
 ---
-<!-- p6mcp skill: written by P6 MCP Settings, overwritten on the next install -->
+<!-- p6mcp skill: written by PrimaPilot Settings, overwritten on the next install -->
 <!-- p6mcp files: ["reference/report.md", "reference/checks.md", "reference/spec.json", "reference/fields.md", "reference/example.md"] -->
 
 # Baseline variance

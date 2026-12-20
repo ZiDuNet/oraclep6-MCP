@@ -2,7 +2,7 @@
 name: p6-monthly-progress-report
 description: "Monthly progress report of a P6 project in one call list: progress % and earned value at the data date, cost indexes, the finish against the must finish date and the baseline, the monthly S-curve, the milestones against the baseline, the critical path, and the trend across the updates when they are given (read only). Use when the user asks for a monthly report, a monthly progress report or a month-end status of a project."
 ---
-<!-- p6mcp skill: written by P6 MCP Settings, overwritten on the next install -->
+<!-- p6mcp skill: written by PrimaPilot Settings, overwritten on the next install -->
 <!-- p6mcp files: ["reference/report.md", "reference/checks.md", "reference/spec.json", "reference/fields.md", "reference/example.md"] -->
 
 # Monthly progress report

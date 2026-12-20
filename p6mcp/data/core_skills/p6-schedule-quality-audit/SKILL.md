@@ -2,7 +2,7 @@
 name: p6-schedule-quality-audit
 description: "DCMA 14 quality audit of a P6 project: score and weighted grade, checks against their thresholds, engine check, trend since the previous audit, dangling ends, redundant links, float profile and calendar check (holiday gaps, work weeks, hours per day), with fixes proposed only. Use when the user asks to audit, check or score the quality of a schedule."
 ---
-<!-- p6mcp skill: written by P6 MCP Settings, overwritten on the next install -->
+<!-- p6mcp skill: written by PrimaPilot Settings, overwritten on the next install -->
 <!-- p6mcp files: ["reference/report.md", "reference/checks.md", "reference/spec.json", "reference/fields.md", "reference/example.md"] -->
 
 # Schedule quality audit

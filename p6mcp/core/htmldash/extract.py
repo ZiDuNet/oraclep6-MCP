@@ -287,7 +287,7 @@ def build_dataset(con, project: str, baseline: Optional[str] = None, weight: str
     P6, none when there is none), read on con (one snapshot: the caller holds the transaction). source: the
     source line of the page (file names); source_kind 'xer' takes the other project of the files as the baseline
     when none is linked; renames: Project IDs an XER store renamed ({XER name: stored name}); generator: what
-    built the page (default MCP for Primavera P6 and its version)."""
+    built the page (default PrimaPilot and its version)."""
     renames = renames or {}
     project = renames.get(project, project)
     try:
@@ -526,7 +526,7 @@ def build_dataset(con, project: str, baseline: Optional[str] = None, weight: str
     links = _links(con, pid, {t["task_id"]: k for k, t in enumerate(tasks)})
     return {
         "schema": SCHEMA,
-        "meta": {"generator": generator or f"MCP for Primavera P6 {P6MCP_VERSION}", "p6mcp": P6MCP_VERSION,
+        "meta": {"generator": generator or f"PrimaPilot {P6MCP_VERSION}", "p6mcp": P6MCP_VERSION,
                  "built": datetime.now().strftime("%Y-%m-%d %H:%M"), "source": source, "source_kind": source_kind,
                  "weight": {"measure": measure, "resource": resource, "label": wlabel},
                  "near_days": near_days, "notes": notes},

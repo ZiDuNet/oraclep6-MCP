@@ -1,7 +1,7 @@
 [project]
-name = "p6mcp-commerce"
+name = "PrimaPilot-commerce"
 version = "0.1.0"
-description = "P6 MCP account, skill catalog, subscription and update service"
+description = "PrimaPilot account, skill catalog, subscription and update service"
 requires-python = ">=3.11"
 dependencies = [
   "fastapi>=0.135,<1",
@@ -18,7 +18,7 @@ dependencies = [
 dev = ["pytest>=9,<10", "ruff>=0.14,<1", "pillow>=12,<14"]
 
 [project.scripts]
-p6mcp-commerce = "app.cli:main"
+PrimaPilot-commerce = "app.cli:main"
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]

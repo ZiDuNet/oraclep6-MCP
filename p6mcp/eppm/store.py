@@ -367,7 +367,7 @@ def pull_sql(profile: dict, project_ids: Iterable[str], password: str, sql_passw
     (the user's rights) and the schedule options. Returns the manifest written to pull.json."""
     if not profile.get("sql"):
         raise PullError(_t("This server has no SQL account: pull by REST (route 'rest'), or add the read-only SQL "
-                           "account in MCP for Primavera P6 Settings (Database)."))
+                           "account in PrimaPilot Settings (Database)."))
     sqlcfg = profile["sql"]
     wanted = _wanted(profile, project_ids)
     started = datetime.now()

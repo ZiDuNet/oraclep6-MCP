@@ -274,7 +274,7 @@ def test_import_needs_remote_writes_and_the_write_scope(live, tmp_path):
     up = call(live, files.UPLOAD_TOOL, token="tok-read")  # a read-only connection may upload and inspect
     post(live, up["upload_url"], files={"file": ("a.xer", data)})
     assert call(live, "p6_inspect_xer", token="tok-read", upload_id=up["upload_id"])["preflight"]
-    with pytest.raises(Exception, match="approved read only"):
+    with pytest.raises(Exception, match="does not carry P6 write access"):
         call(live, "p6_import_xer", token="tok-read", upload_id=up["upload_id"], mode="new", new_short_name="X1")
     live["p6"].set(remote_allow_writes=False)
     up = call(live, files.UPLOAD_TOOL)

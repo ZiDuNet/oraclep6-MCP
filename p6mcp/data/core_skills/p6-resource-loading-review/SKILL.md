@@ -2,7 +2,7 @@
 name: p6-resource-loading-review
 description: "Time-phased resource loading of a P6 project per month or week: per resource the totals, the peak period and the over-allocated periods against what its calendar and max units allow, the periods over the limit and the resources without a limit (read only). Use when the user asks about resource loading, histograms, peaks or over-allocated resources."
 ---
-<!-- p6mcp skill: written by P6 MCP Settings, overwritten on the next install -->
+<!-- p6mcp skill: written by PrimaPilot Settings, overwritten on the next install -->
 <!-- p6mcp files: ["reference/report.md", "reference/checks.md", "reference/spec.json", "reference/fields.md", "reference/example.md"] -->
 
 # Resource loading review

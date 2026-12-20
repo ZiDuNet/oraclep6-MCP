@@ -2,7 +2,7 @@
 name: p6-schedule-fix-apply
 description: "Fix the logic findings of a P6 schedule audit: the dangling ends with their suggested links and the redundant links (transitive, duplicate, marked deleted) that can go safely, both as dry runs with their plans, applied only on the user's explicit yes, then F9 in P6. Use when the user asks to fix the dangling ends or redundant links an audit found, or to clean up the logic of a schedule."
 ---
-<!-- p6mcp skill: written by P6 MCP Settings, overwritten on the next install -->
+<!-- p6mcp skill: written by PrimaPilot Settings, overwritten on the next install -->
 <!-- p6mcp files: ["reference/report.md", "reference/checks.md", "reference/spec.json", "reference/fields.md", "reference/example.md"] -->
 
 # Schedule fix apply

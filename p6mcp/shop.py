@@ -1,4 +1,4 @@
-"""Skill shop: P6 skills shared through GitHub, with updates.py the only network calls MCP for Primavera P6 makes.
+"""Skill shop: P6 skills shared through GitHub, with updates.py the only network calls PrimaPilot makes.
 
 - The catalog is the public repository nizarhamza/p6-mcp-shop. 4.0 reads its own catalog there (plan D12): v4/index.json
   and one folder per skill (v4/skills/<name>/p6mcp.json = the whole skill, plus SKILL.md and its reference files to
@@ -11,8 +11,8 @@
   imported by the workflow) and publishes it.
 - Without a GitHub account: export_zip / import_file (the zip is also Claude Desktop's skill upload file).
 - The core set (index entries flagged core, p6mcp.core_skills) is installed like any other skill.
-- Catalogs written for P6 MCP 1.8.2 also list its built-in skills (flag builtin): since 1.9 there is none, so
-  such an entry reads as needing a newer MCP for Primavera P6 and is never fetched or installed.
+- Catalogs written for PrimaPilot 1.8.2 also list its built-in skills (flag builtin): since 1.9 there is none, so
+  such an entry reads as needing a newer PrimaPilot and is never fetched or installed.
 No Qt here: the Shop and Skills pages and the p6_shop_* tools drive it; the tests fake the network (opener).
 """
 
@@ -46,7 +46,7 @@ MAX_ZIP_ENTRIES = 20
 MAX_ZIP_BYTES = 1024 * 1024
 # shop status of a catalog skill on this PC
 AVAILABLE, INSTALLED, UPDATE, CONFLICT, NEWER_APP = "available", "installed", "update", "conflict", "newer_app"
-BUILTIN = "builtin"  # status of a built-in skill of this MCP for Primavera P6 listed by the catalog (none since 1.9)
+BUILTIN = "builtin"  # status of a built-in skill of this PrimaPilot listed by the catalog (none since 1.9)
 
 
 def _version(v: str) -> tuple:
@@ -88,12 +88,12 @@ def check_shared(item) -> list[str]:
         return [_t("a skill must be a JSON object")]
     errs = []
     if item.get("kind", KIND) != KIND or item.get("schema", SCHEMA) != SCHEMA:
-        errs.append(_t("not a MCP for Primavera P6 skill (kind {kind!r}, schema {schema})", kind=KIND, schema=SCHEMA))
+        errs.append(_t("not a PrimaPilot skill (kind {kind!r}, schema {schema})", kind=KIND, schema=SCHEMA))
     if needs_newer_app(item):
-        errs.append(_t("this skill needs MCP for Primavera P6 {needed} or later (this is {version})",
+        errs.append(_t("this skill needs PrimaPilot {needed} or later (this is {version})",
                        needed=item["min_app_version"], version=__version__))
     if made_for_older_app(item):
-        errs.append(_t("this skill is made for MCP for Primavera P6 up to {top} (this is {version})",
+        errs.append(_t("this skill is made for PrimaPilot up to {top} (this is {version})",
                        top=item["max_app_version"], version=__version__))
     return errs + skills.check_skill(skills.shared_item(item), strict=True)
 
@@ -171,7 +171,7 @@ def fetch_skill(entry: dict, opener=urllib.request.urlopen) -> dict:
     if not skills.NAME_RE.match(name):
         raise ValueError(_t("bad skill name {name!r} in the catalog", name=name))
     if entry.get("builtin"):
-        raise ValueError(_t("{name} is a built-in skill of MCP for Primavera P6: it is never installed from the shop",
+        raise ValueError(_t("{name} is a built-in skill of PrimaPilot: it is never installed from the shop",
                             name=name))
     path = f"{SKILLS}/{name}/{META}"
     data = _get(path, opener)
@@ -219,7 +219,7 @@ def matches_bundle(source: dict, entry: dict) -> bool:
 def status(data: dict, entry: dict) -> str:
     """available, installed (same version), update (a newer version; also for a skill edited here, which the
     automatic update leaves alone: skills.edited), conflict (the name is one of the user's own skills) or
-    newer_app (needs a newer MCP for Primavera P6; also the built-in entries of a 1.8.2 catalog)."""
+    newer_app (needs a newer PrimaPilot; also the built-in entries of a 1.8.2 catalog)."""
     if entry.get("builtin"):
         return BUILTIN if entry["name"] in skills.BY_NAME else NEWER_APP
     mine = installed_as(data, entry["name"])
@@ -255,7 +255,7 @@ def install(data: dict, item: dict, as_name: Optional[str] = None) -> dict:
     content as stored) so an edit made here is seen (skills.edited)."""
     from p6mcp import settings_logic
     if item.get("builtin"):
-        raise ValueError(_t("{name} is a built-in skill of P6 MCP 1.8: it is not installed from the shop",
+        raise ValueError(_t("{name} is a built-in skill of PrimaPilot 1.8: it is not installed from the shop",
                             name=item["name"]))
     old = installed_as(data, item["name"]) if as_name is None else None
     name = as_name or (old["name"] if old else item["name"])
@@ -284,7 +284,7 @@ def export_bytes(item: dict) -> bytes:
     with zipfile.ZipFile(buf, "w", zipfile.ZIP_DEFLATED) as z:
         for rel, text in skills.skill_files(skill).items():
             z.writestr(f"{folder}/{rel}", text)
-        by = f"MCP for Primavera P6 {__version__}"
+        by = f"PrimaPilot {__version__}"
         z.writestr(f"{folder}/{META}", json.dumps(meta(item, exported_by=by), indent=2, ensure_ascii=False) + "\n")
     return buf.getvalue()
 
@@ -323,13 +323,13 @@ def _from_plain(md: str, refs: dict[str, str]) -> dict:
     name = str(head.get("name") or "").strip()
     if name.startswith(skills.PREFIX):
         name = name[len(skills.PREFIX):]
-    body = re.sub(r"\A(<!--.*?-->\s*)+", "", body.strip(), flags=re.S)  # MCP for Primavera P6's own markers
+    body = re.sub(r"\A(<!--.*?-->\s*)+", "", body.strip(), flags=re.S)  # PrimaPilot's own markers
     return {"name": name, "title": name.replace("-", " ").capitalize(), "description": head.get("description") or "",
             "args": [], "template": body.strip(), "files": [{"path": p, "text": t} for p, t in sorted(refs.items())]}
 
 
 def import_bytes(raw: bytes, file_name: str = "skill.zip") -> dict:
-    """The skill (custom_skills shape, no source) in a skill file: a zip with p6mcp.json (MCP for Primavera P6 export),
+    """The skill (custom_skills shape, no source) in a skill file: a zip with p6mcp.json (PrimaPilot export),
     else a zip of any skill folder with SKILL.md and text reference files, or a p6mcp.json alone. Scripts
     and other files are refused. Raises ValueError with every problem."""
     if file_name.lower().endswith(".json"):

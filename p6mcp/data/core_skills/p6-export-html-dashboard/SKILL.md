@@ -2,7 +2,7 @@
 name: p6-export-html-dashboard
 description: "Interactive HTML performance dashboard of a P6 project (one self-contained page that opens offline in any browser and can be shared as a file; the database is never written), then a short summary of its headline figures, contents, notes and warnings. Use when the user asks for an interactive dashboard, an HTML or web dashboard, or a dashboard to share as a file."
 ---
-<!-- p6mcp skill: written by P6 MCP Settings, overwritten on the next install -->
+<!-- p6mcp skill: written by PrimaPilot Settings, overwritten on the next install -->
 <!-- p6mcp files: ["reference/report.md", "reference/checks.md", "reference/spec.json", "reference/fields.md", "reference/example.md"] -->
 
 # HTML dashboard

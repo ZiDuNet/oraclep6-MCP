@@ -721,7 +721,7 @@ if (P.slip_wd == null) flag.hidden = true;
 else { flag.textContent = P.slip_wd > 0 ? `Finish +${fmt(P.slip_wd, 0)} working days` : P.slip_wd < 0 ? `Finish ${fmt(P.slip_wd, 0)} working days` : 'Finish on baseline'; flag.className = 'flag ' + (P.slip_wd > 5 ? 'bad' : P.slip_wd > 0 ? 'warn' : 'good'); }
 $('foot').innerHTML = `<div>Weights: ${esc(D.meta.weight.label)}, ${qty(D.totals.budget)} in all. Earned = weight x performance % complete under each WBS earned value technique; planned = the baseline's weight at the data date, as p6_project_summary. Variances and float in working days.</div>`
   + D.meta.notes.map(n => `<div>${esc(n)}</div>`).join('')
-  + `<div>Source: ${esc(D.meta.source)} · built ${esc(D.meta.built)} with ${esc(D.meta.generator)}${D.meta.generator.startsWith('MCP for Primavera P6') ? '' : ' on MCP for Primavera P6 ' + esc(D.meta.p6mcp)}.</div>`;
+  + `<div>Source: ${esc(D.meta.source)} · built ${esc(D.meta.built)} with ${esc(D.meta.generator)}${D.meta.generator.startsWith('PrimaPilot') ? '' : ' on PrimaPilot ' + esc(D.meta.p6mcp)}.</div>`;
 if (D.cost) $('foot').insertAdjacentHTML('beforeend', `<div>Cost${CUR ? ' in ' + esc(CUR.trim()) : ''}: assignments of every resource type plus expenses; EAC = ${esc(D.cost.formula)}, the project's estimate to complete technique.</div>`);
 document.title = `${P.id} · performance dashboard`;
 $('tab-cost').hidden = !D.cost;

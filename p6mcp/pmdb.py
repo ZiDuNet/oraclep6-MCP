@@ -94,7 +94,7 @@ TABLES: tuple[tuple[str, str, bool], ...] = (
 )
 READ_ONLY = _t("P6 Professional on SQL Server or Oracle is read only here: the tools read a local copy and the "
                "database server is never written. Make the change in P6, then refresh the copy (p6_pmdb_refresh, or "
-               "Copy now in MCP for Primavera P6 Settings, Database).")
+               "Copy now in PrimaPilot Settings, Database).")
 
 
 class CopyError(ValueError):
@@ -183,14 +183,14 @@ def _alive(row: dict) -> bool:
 def _module(profile: dict, module_factory: Optional[Callable[[str], Any]]) -> Any:
     mod = module_factory(profile["driver"]) if module_factory else _sql.driver_module(profile["driver"])
     if mod is None:
-        raise CopyError(_t("The {driver} driver is not installed: install it from MCP for Primavera P6 Settings "
+        raise CopyError(_t("The {driver} driver is not installed: install it from PrimaPilot Settings "
                            "(Database, Install the driver).", driver=_sql.DRIVERS[profile["driver"]]))
     return mod
 
 
 def _connect(profile: dict, password: str, mod: Any):
     if not password:
-        raise CopyError(_t("No password for the database login: enter it in MCP for Primavera P6 Settings (Database) "
+        raise CopyError(_t("No password for the database login: enter it in PrimaPilot Settings (Database) "
                            "and click Test connection."))
     try:
         con = _sql.connect(profile, password, mod)
@@ -368,7 +368,7 @@ def copy(profile: dict, password: str, module_factory: Optional[Callable[[str], 
     """Copy the profile's projects, their baselines and the global tables into the local copy. Returns the manifest
     written to copy.json. Raises CopyError (the previous copy is kept)."""
     if not _names(profile.get("projects")) and not _names(profile.get("eps")):
-        raise CopyError(_t("Nothing to copy: name the projects (Project IDs) or an EPS in MCP for Primavera P6 "
+        raise CopyError(_t("Nothing to copy: name the projects (Project IDs) or an EPS in PrimaPilot "
                            "Settings (Database)."))
     if (profile.get("baselines") or "current") not in BASELINES:
         raise CopyError(_t("baselines must be one of {allowed}", allowed=list(BASELINES)))
@@ -395,7 +395,7 @@ def copy(profile: dict, password: str, module_factory: Optional[Callable[[str], 
                 raise CopyError(_t("The project list cannot be read: {error}", error=_clean(e, pw))) from None
             why = _selection_text(sel)
             if why:
-                raise CopyError(_t("{why}. Fix the list in MCP for Primavera P6 Settings (Database).", why=why))
+                raise CopyError(_t("{why}. Fix the list in PrimaPilot Settings (Database).", why=why))
             if not sel["projects"]:
                 raise CopyError(_t("The EPS selection holds no project."))
             ids = sorted({int(r["proj_id"]) for r in sel["projects"] + sel["baselines"]})

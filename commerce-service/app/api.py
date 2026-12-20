@@ -32,7 +32,7 @@ from .services import (
 
 class DeviceStart(BaseModel):
     device_id: str = Field(min_length=8, max_length=128)
-    device_name: str = Field(default="P6 MCP Workstation", max_length=100)
+    device_name: str = Field(default="PrimaPilot Workstation", max_length=100)
 
 
 class DevicePoll(BaseModel):
@@ -70,7 +70,7 @@ def subscriber(session=Depends(bearer)):
 def health():
     with db.read() as con:
         con.execute("SELECT 1").fetchone()
-    return {"ok": True, "service": "p6mcp-commerce", "time": iso()}
+    return {"ok": True, "service": "PrimaPilot-commerce", "time": iso()}
 
 
 @app.get("/api/v1/config")

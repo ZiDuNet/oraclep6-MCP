@@ -1,11 +1,11 @@
 """Remote access for MCP clients through NPS/NPC and an HTTPS reverse proxy.
 
-Local and remote MCP share a loopback listener. The remote app accepts OAuth and explicitly issued MCP Bearer
-tokens. Only NPC uses the NPS vkey.
+Local and remote MCP share one global MCP Bearer token. There are no remote-only tokens or OAuth grants.
+Only NPC uses the NPS vkey.
 
     p6mcp.remote.server   the ASGI app, the guard in front of it and the remote tool set
     p6mcp.remote.shaping  what a remote result may carry: local paths redacted, size budget
-    p6mcp.remote.auth     token verification (the authorization server comes with it)
+    p6mcp.remote.auth     verification of the shared MCP token
 """
 
 PATH = "/mcp"

@@ -7,7 +7,7 @@ import pytest
 from p6mcp import tomledit
 
 P = ["mcp_servers", "p6mcp"]
-ENTRY = {"command": r"C:\Program Files\P6 MCP\p6mcp-server.exe", "args": ["-m", "p6mcp"], "startup_timeout_sec": 30}
+ENTRY = {"command": r"C:\Program Files\PrimaPilot\p6mcp-server.exe", "args": ["-m", "p6mcp"], "startup_timeout_sec": 30}
 
 TRICKY = '''# lines that look like tables but are not
 title = """
@@ -74,7 +74,7 @@ def test_strings_and_keys_round_trip(value):
 
 
 def test_windows_paths_stay_readable():
-    assert "command = 'C:\\Program Files\\P6 MCP\\p6mcp-server.exe'" in tomledit.render(P, ENTRY)
+    assert "command = 'C:\\Program Files\\PrimaPilot\\p6mcp-server.exe'" in tomledit.render(P, ENTRY)
 
 
 @pytest.mark.parametrize("text", [

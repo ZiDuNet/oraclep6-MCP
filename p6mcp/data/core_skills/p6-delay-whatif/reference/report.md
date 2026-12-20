@@ -1,6 +1,6 @@
 # Delay what-if: {task_code} - {act_name} delayed by {delay_days} d
 
-Project {project}. Data date {data_date}, last schedule run (F9) {last_f9}. The delay is added to the remaining duration and the schedule is computed again in memory by P6 MCP's CPM engine: nothing is written to the database. Before = the last F9 as stored.
+Project {project}. Data date {data_date}, last schedule run (F9) {last_f9}. The delay is added to the remaining duration and the schedule is computed again in memory by PrimaPilot's CPM engine: nothing is written to the database. Before = the last F9 as stored.
 
 [if: stale]
 Warning: this project was changed after its last F9. The stored dates and float are out of date, so the before values and the what-if are too, until it is rescheduled in P6 (F9).

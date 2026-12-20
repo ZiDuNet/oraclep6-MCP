@@ -2,7 +2,7 @@
 name: p6-lookahead-brief
 description: "Short look-ahead of a P6 project: activities in progress, starting and finishing in the next weeks, critical ones first, by week of the window, with fixed follow-up actions. Use when the user asks what is coming up, for a look-ahead or for a short-term plan."
 ---
-<!-- p6mcp skill: written by P6 MCP Settings, overwritten on the next install -->
+<!-- p6mcp skill: written by PrimaPilot Settings, overwritten on the next install -->
 <!-- p6mcp files: ["reference/report.md", "reference/checks.md", "reference/spec.json", "reference/fields.md", "reference/example.md"] -->
 
 # Look-ahead brief

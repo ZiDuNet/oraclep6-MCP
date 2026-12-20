@@ -1,4 +1,4 @@
-"""MCP for Primavera P6 Settings: main window (navigation, Save / Revert, language, banners)."""
+"""PrimaPilot Settings: main window (navigation, Save / Revert, language, banners)."""
 
 from __future__ import annotations
 
@@ -90,7 +90,7 @@ class SettingsWindow(QMainWindow):
         self.disk = settings_logic.file_stamp()  # the config file as loaded or last saved here
         self.restart_keys: list[str] = []
         # 4.0 (plan B8): a one-time notice of the changes, shown on the first start of 4.0 and marked seen at once
-        self.v4_notice = not settings_logic.load_ui_state().get(V4_NOTICE_KEY)
+        self.v4_notice = not commercial.url() and not settings_logic.load_ui_state().get(V4_NOTICE_KEY)
         if self.v4_notice:
             settings_logic.save_ui_state(**{V4_NOTICE_KEY: True})
         self.pages: list[QWidget] = []
@@ -440,6 +440,10 @@ class SettingsWindow(QMainWindow):
 
     def open_v4_notes(self) -> None:
         """The 4.0.0 release notes (what changed, with the old and new names); the notice is not shown again."""
+        if commercial.url():
+            self.v4_notice = False
+            self._banner()
+            return
         QDesktopServices.openUrl(QUrl(V4_NOTES_URL))
         self.v4_notice = False
         self._banner()

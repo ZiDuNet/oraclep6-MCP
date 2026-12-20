@@ -1,8 +1,8 @@
 """Audit log of remote access: %LOCALAPPDATA%\\P6MCP\\remote\\audit_YYYYMMDD.jsonl, one JSON line per event.
 
 Events: http (every request: method, path without its query, status, bytes, ms, ip), tool (tool, connection,
-app, arguments digest, result ok / refused / error / too_large, ms, characters), oauth (request, approved, denied,
-expired, registered, token, refresh, reuse, revoked, error). Never a token, a code, a query string or an
+app, arguments digest, result ok / refused / error / too_large, ms, characters). Legacy oauth records may remain
+in older logs. Never a token, a code, a query string or an
 argument value: a digest of the arguments links a call to its edit log entry without copying schedule data.
 Files older than KEEP_DAYS are removed once a day.
 """

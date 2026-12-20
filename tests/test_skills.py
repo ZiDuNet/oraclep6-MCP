@@ -13,7 +13,7 @@ from p6mcp import clients, core_skills, shop, skills
 from p6mcp.clients.__main__ import main as cli
 from p6mcp.clients.base import Launch
 
-LN = Launch(r"C:\Program Files\P6 MCP\p6mcp-server.exe", [])
+LN = Launch(r"C:\Program Files\PrimaPilot\p6mcp-server.exe", [])
 SHARED = ("User", ".claude", "skills")  # Claude Code, Cursor and VS Code read ~/.claude/skills
 AGENTS = ("User", ".agents", "skills")  # Codex, Zed, Gemini CLI and Devin read ~/.agents/skills
 
@@ -270,7 +270,7 @@ def test_cli_skills(home, capsys):
     assert cli(["skills", "install", "--detected"]) == 0
     assert f"cursor: {len(NAMES)} written" in capsys.readouterr().out
     assert cli(["skills", "install", "claude_desktop"]) == 1
-    with pytest.raises(SystemExit):  # 4.0: the "commands" alias of P6 MCP 1.4 to 1.7 is gone
+    with pytest.raises(SystemExit):  # 4.0: the "commands" alias of PrimaPilot 1.4 to 1.7 is gone
         cli(["commands", "remove", "cursor"])
     capsys.readouterr()
     assert cli(["skills", "remove", "cursor"]) == 0

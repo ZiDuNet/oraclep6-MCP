@@ -155,8 +155,8 @@ def _migrate_3_to_4(d: dict) -> dict:
 
 MIGRATIONS = {3: _migrate_3_to_4}  # from version -> version + 1 (4.0: none before 1.9, see OLDEST)
 OLDEST = 3  # schema_version of 1.9.0: an older file is refused (Settings offers a reset)
-OLD_CONFIG = ("config.json was written by MCP for Primavera P6 before 1.9 (schema_version {version}): 4.0 no "
-              "longer converts it. Open MCP for Primavera P6 Settings and reset it (the old file is kept beside "
+OLD_CONFIG = ("config.json was written by PrimaPilot before 1.9 (schema_version {version}): 4.0 no "
+              "longer converts it. Open PrimaPilot Settings and reset it (the old file is kept beside "
               "it), then select the database again.")
 
 
@@ -168,8 +168,8 @@ def migrate(d: dict) -> tuple[dict, list[str]]:
     if v < OLDEST:
         raise ConfigError(_t(OLD_CONFIG, version=v))
     if v > CONFIG_VERSION:
-        raise ConfigError(_t("config.json was written by a newer MCP for Primavera P6 (schema_version {version}, "
-                             "this version reads {reads}). Update MCP for Primavera P6.", version=v,
+        raise ConfigError(_t("config.json was written by a newer PrimaPilot (schema_version {version}, "
+                             "this version reads {reads}). Update PrimaPilot.", version=v,
                              reads=CONFIG_VERSION))
     steps = []
     while v < CONFIG_VERSION:
@@ -572,7 +572,7 @@ def save(data: dict, path: Optional[str] = None) -> str:
 
 # ----------------------------------------------------------------- effective settings
 
-NO_DB_MESSAGE = _t("No database configured. Open MCP for Primavera P6 Settings to select one.")
+NO_DB_MESSAGE = _t("No database configured. Open PrimaPilot Settings to select one.")
 
 
 @dataclass(frozen=True)
@@ -649,7 +649,7 @@ def load(override: Optional[dict] = None) -> Settings:
 
     db_path, db_name, problem = "", None, None
     if err:
-        problem = _t("{error} Open MCP for Primavera P6 Settings to fix it.", error=err)
+        problem = _t("{error} Open PrimaPilot Settings to fix it.", error=err)
     xer_files: tuple[str, ...] = ()
     eppm: Optional[str] = None
     pmdb: Optional[str] = None
@@ -658,24 +658,24 @@ def load(override: Optional[dict] = None) -> Settings:
     elif not err and cfg.get("data_source") == "xer":
         files = [os.path.abspath(f) for f in cfg.get("xer_files", [])]
         if not files:
-            problem = _t("XER-only mode: no XER file selected. Open MCP for Primavera P6 Settings (Database) to add "
+            problem = _t("XER-only mode: no XER file selected. Open PrimaPilot Settings (Database) to add "
                          "one.")
         elif not cfg.get("xer_confirmed"):
-            problem = _t("XER-only mode: the XER files were selected but not loaded and checked. Open MCP for "
-                         "Primavera P6 Settings (Database) and click Load.")
+            problem = _t("XER-only mode: the XER files were selected but not loaded and checked. Open PrimaPilot "
+                         "Settings (Database) and click Load.")
         elif any(not os.path.isfile(f) for f in files):
-            problem = _t("XER file not found: {file}. Open MCP for Primavera P6 Settings to fix the list.",
+            problem = _t("XER file not found: {file}. Open PrimaPilot Settings to fix the list.",
                          file=next(f for f in files if not os.path.isfile(f)))
         else:
             xer_files, db_name = tuple(files), "XER files"
     elif not err and cfg.get("data_source") == "eppm":
         prof = eppm_profile(cfg)
         if prof is None:
-            problem = _t("P6 EPPM mode: no server selected. Open MCP for Primavera P6 Settings (Database) to add "
+            problem = _t("P6 EPPM mode: no server selected. Open PrimaPilot Settings (Database) to add "
                          "one.")
         elif not prof.get("confirmed"):
             problem = _t("P6 EPPM server {name!r} was added but its connection was not tested and confirmed. Open "
-                         "MCP for Primavera P6 Settings (Database) and click Test connection.", name=prof["name"])
+                         "PrimaPilot Settings (Database) and click Test connection.", name=prof["name"])
         else:  # the working copy of a pulled project becomes db_path (p6mcp.eppm, milestone 2)
             eppm, db_name = prof["name"], prof["name"]
             problem = _t("P6 EPPM server {name!r}: no project pulled yet. Pull one with p6_eppm_pull "
@@ -683,27 +683,27 @@ def load(override: Optional[dict] = None) -> Settings:
     elif not err and cfg.get("data_source") == "pmdb":
         prof = pmdb_profile(cfg)
         if prof is None:
-            problem = _t("P6 Professional on SQL Server or Oracle: no database selected. Open MCP for Primavera P6 "
+            problem = _t("P6 Professional on SQL Server or Oracle: no database selected. Open PrimaPilot "
                          "Settings (Database) to add one.")
         elif not prof.get("confirmed"):
             problem = _t("Database server {name!r} was added but its connection was not tested and confirmed. Open "
-                         "MCP for Primavera P6 Settings (Database) and click Test connection.", name=prof["name"])
+                         "PrimaPilot Settings (Database) and click Test connection.", name=prof["name"])
         else:  # the local copy becomes db_path once it exists (core/state.py _refresh)
             pmdb, db_name = prof["name"], prof["name"]
             problem = _t("Database server {name!r}: no local copy yet. Copy the projects with p6_pmdb_refresh, or "
-                         "with Copy now in MCP for Primavera P6 Settings (Database).", name=prof["name"])
+                         "with Copy now in PrimaPilot Settings (Database).", name=prof["name"])
     elif not err:
         active = cfg.get("active_database")
         entry = next((d for d in cfg["databases"] if d.get("name") == active), None)
         if entry is None:
             problem = NO_DB_MESSAGE
         elif not entry.get("confirmed"):
-            problem = _t("Database {name!r} was selected but not tested and confirmed. Open MCP for Primavera P6 "
+            problem = _t("Database {name!r} was selected but not tested and confirmed. Open PrimaPilot "
                          "Settings, click Test connection, then confirm it.", name=active)
         else:
             db_path, db_name = os.path.abspath(entry["path"]), active
     if db_path and not os.path.isfile(db_path):
-        problem = _t("The configured database was not found: {path}. Open MCP for Primavera P6 Settings to select "
+        problem = _t("The configured database was not found: {path}. Open PrimaPilot Settings to select "
                      "another one.", path=db_path)
         db_path = ""
     if switched and problem:

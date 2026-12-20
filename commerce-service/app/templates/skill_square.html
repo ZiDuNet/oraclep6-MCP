@@ -1,8 +1,8 @@
 {% extends "base.html" %}
-{% block title %}技能广场 · P6 MCP{% endblock %}
+{% block title %}技能广场 · PrimaPilot{% endblock %}
 {% block content %}
 <section class="plaza-heading">
-  <div><span class="eyebrow">P6 MCP 专业技能</span><h1>技能广场</h1><p>面向计划编制、进度检查与项目交付的工作方法。登录桌面客户端后，按账号所属分组获取已授权技能。</p></div>
+  <div><span class="eyebrow">PrimaPilot 专业技能</span><h1>技能广场</h1><p>面向计划编制、进度检查与项目交付的工作方法。登录桌面客户端后，按账号所属分组获取已授权技能。</p></div>
   <span class="plaza-count">{{ skills|length }} 项技能</span>
 </section>
 <form class="plaza-filter" method="get" action="/skills">
@@ -18,7 +18,7 @@
     <div class="plaza-card-top"><span class="tag">{{ skill.category }}</span>{% if skill.featured and skill.category!='精选' %}<span class="featured-label">精选</span>{% endif %}<span class="plaza-access">{{ '公开技能' if skill.visibility=='public' else '分组授权' }}</span></div>
     <h2>{{ skill.title }}</h2>
     <p>{{ skill.description }}</p>
-    <footer><span>{{ skill.author or 'P6 MCP' }}</span><span>v{{ skill.version }}</span></footer>
+    <footer><span>{{ skill.author or 'PrimaPilot' }}</span><span>v{{ skill.version }}</span></footer>
   </article>
 {% else %}
   <div class="panel empty">没有找到符合条件的技能。</div>

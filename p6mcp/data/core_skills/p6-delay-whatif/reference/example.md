@@ -1,6 +1,6 @@
 # Delay what-if: PRC-TR-1040 - Power transformers 225/63 kV - manufacturing delayed by 10 d
 
-Project DEMO-SS225. Data date 2026-10-26, last schedule run (F9) 2026-10-26 17:30. The delay is added to the remaining duration and the schedule is computed again in memory by P6 MCP's CPM engine: nothing is written to the database. Before = the last F9 as stored.
+Project DEMO-SS225. Data date 2026-10-26, last schedule run (F9) 2026-10-26 17:30. The delay is added to the remaining duration and the schedule is computed again in memory by PrimaPilot's CPM engine: nothing is written to the database. Before = the last F9 as stored.
 
 ## The activity today
 

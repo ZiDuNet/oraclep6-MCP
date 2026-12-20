@@ -256,6 +256,7 @@ def test_skill_prompt_uses_the_same_entitlement_gate(server, monkeypatch):
 
     calls = []
     monkeypatch.setattr(commercial, "require_tool", lambda tool, source: calls.append((tool, source)))
+    registry._register_prompts()
     prompt = registry.PROMPTS[next(iter(registry.PROMPTS))]
     prompt()
     assert ("p6_skill_prompt", "skill") in calls
@@ -290,6 +291,146 @@ def test_account_does_not_show_verified_without_complete_claims(qtbot, monkeypat
     assert page.login_btn.isVisibleTo(page)
     assert not page.logout_btn.isVisibleTo(page)
     assert "登录后自动同步" in page.user.text()
+
+
+def test_commercial_start_uses_authorization_gate_before_the_workspace(qtbot, monkeypatch):
+    from p6mcp import commercial
+    from p6mcp.settings_app.auth_gate import AuthorizationWindow
+    from p6mcp.settings_app.tray import TrayApp
+
+    required = [True]
+    monkeypatch.setattr(commercial, "required", lambda *_args: required[0])
+    monkeypatch.setattr(commercial, "status", lambda: {"enabled": True, "required": True, "valid": False,
+                                                       "mode": "login", "claims": {}})
+    from p6mcp import config
+    config.save({"language": "zh"})
+    app = type("App", (), {"setQuitOnLastWindowClosed": lambda *a: None})()
+    tray = TrayApp.__new__(TrayApp)
+    tray.window = None
+    tray._auth_gate = None
+    tray._auth_approved = False
+    tray.tray = None
+    tray.app = app
+    tray.supervisor = type("Sup", (), {"state": None})()
+    tray.remote = type("Remote", (), {"state": None})()
+    tray.updater = None
+    tray._window_closed = lambda: True
+    from p6mcp.settings_app import window as settings_window
+    monkeypatch.setattr(settings_window, "SettingsWindow", lambda **kwargs: _StubSettingsWindow())
+    tray.show_window()
+    assert isinstance(tray._auth_gate, AuthorizationWindow)
+    assert tray.window is None
+    gate = tray._auth_gate
+    gate.authorized.emit()
+    assert tray.window is not None
+    assert tray._auth_gate is None
+    tray.window.hide()
+    # An uninitialized Qt wrapper cannot receive signals. The window stub keeps
+    # the slot this test installed; calling it models the account page's signal.
+    tray._session_ended()
+    assert isinstance(tray._auth_gate, AuthorizationWindow)
+    assert tray._auth_gate is not gate
+    assert tray.window.isHidden()
+    tray._auth_gate.close()
+
+
+class _StubAccountPage:
+    def __init__(self):
+        class Signal:
+            def __init__(self):
+                self.slots = []
+
+            def connect(self, slot):
+                self.slots.append(slot)
+
+            def emit(self):
+                for slot in list(self.slots):
+                    slot()
+
+        self.session_ended = Signal()
+        self.refreshed = 0
+
+    def refresh(self):
+        self.refreshed += 1
+
+
+class _StubSettingsWindow:
+    def __init__(self):
+        self.account = _StubAccountPage()
+        self.visible = False
+
+    def page(self, cls):
+        from p6mcp.settings_app.account_page import AccountPage
+        assert cls is AccountPage
+        return self.account
+
+    def server_state(self, _state):
+        pass
+
+    def remote_state(self, _state):
+        pass
+
+    def show(self):
+        self.visible = True
+
+    def hide(self):
+        self.visible = False
+
+    def isHidden(self):
+        return not self.visible
+
+    def windowState(self):
+        from PySide6.QtCore import Qt
+        return Qt.WindowState.WindowNoState
+
+    def setWindowState(self, _state):
+        pass
+
+    def raise_(self):
+        pass
+
+    def activateWindow(self):
+        pass
+
+
+def test_managed_about_and_update_copy_use_the_configured_service(qtbot, cloud_env, monkeypatch):
+    from p6mcp.settings_app.about_pages import AboutPage, LogsPage
+    from PySide6.QtWidgets import QLabel
+    from test_settings_app import make
+
+    monkeypatch.setenv("P6MCP_COMMERCIAL_BUILD", "1")
+    window = make(qtbot, {"language": "zh"})
+    about = window.page(AboutPage)
+    text = " ".join(label.text() for label in about.findChildren(QLabel))
+    assert "github.com" not in text.lower()
+    logs = window.page(LogsPage)
+    assert "GitHub" not in " ".join(label.text() for label in logs.findChildren(QLabel))
+
+
+def test_managed_skills_page_has_no_github_share_or_links(qtbot, cloud_env, monkeypatch):
+    from p6mcp import settings_logic
+    from p6mcp.settings_app.guidance_pages import SkillsPage
+    from p6mcp.settings_app.skill_details import SkillDetails
+    from test_settings_app import make
+
+    monkeypatch.setenv("P6MCP_COMMERCIAL_BUILD", "1")
+    mine = {"name": "float-watch", "title": "Float watch", "description": "Low float. Use when asked.",
+            "args": [], "template": "Run p6_float_analysis.", "author": "planner"}
+    window = make(qtbot, settings_logic.put_skill({"language": "zh"}, mine))
+    page = window.page(SkillsPage)
+    page.refresh("float-watch")
+    assert not page.allowed(page.current())["share"][0]
+    actions = [action.objectName() for action in page.menu_for("float-watch", page).actions()]
+    assert "share" not in actions
+    assert not page.share()
+    info = page.info(page.current())
+    info["author"] = "planner"
+    details = SkillDetails(page, info, [])
+    qtbot.addWidget(details)
+    assert details.author.text() == "planner"
+    assert "href=" not in details.author.text()
+    assert not window.v4_notice
+    details.close()
 
 
 def test_cloud_shop_login_gate_keeps_login_action_available(qtbot, monkeypatch):

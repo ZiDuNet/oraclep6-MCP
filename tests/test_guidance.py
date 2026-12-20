@@ -10,7 +10,7 @@ import pytest
 from p6mcp import clients, config, core_skills, instructions, settings_logic, skills
 from p6mcp.clients.base import Launch
 
-LN = Launch(r"C:\Program Files\P6 MCP\p6mcp-server.exe", [])
+LN = Launch(r"C:\Program Files\PrimaPilot\p6mcp-server.exe", [])
 ACT = "When you show an activity, write it as Activity ID - Activity name (A1230 - Excavation)."
 MINE = {"name": "float-report", "title": "Float report", "description": "Activities with low float. Use when asked.",
         "args": [{"name": "project", "description": "Project ID", "default": None},

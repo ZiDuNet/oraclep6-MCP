@@ -10,8 +10,8 @@ Tokens live in the server process (a stdio server keeps the same process for bot
 after TTL_SECONDS and are single use: consumed once the change is applied or the plan is refused.
 A refusal that writes nothing (P6 still open, for example) keeps the token for a retry.
 
-Owner: the remote access server sets OWNER around each call to the id of the OAuth connection (grant) that made
-it, so a token issued to one connection (claude.ai, say) cannot be applied by another (ChatGPT). Local calls have
+Owner: the remote access server sets OWNER around each call to the shared remote session id, so a token issued to
+one session cannot be applied by another client. Local calls have
 no owner (None), as before.
 """
 
@@ -59,7 +59,7 @@ class Grant:
     db: str
     plan: Optional[str]
     expires: float
-    owner: Optional[str] = None  # OAuth connection of a remote client, None for local clients
+    owner: Optional[str] = None  # shared remote session id, None for local clients
 
 
 class TokenError(ValueError):

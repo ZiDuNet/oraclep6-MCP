@@ -1,8 +1,8 @@
 # Security
 
-## What MCP for Primavera P6 can change
+## What PrimaPilot can change
 
-MCP for Primavera P6 reads a Primavera P6 Professional standalone (SQLite) database, or XER files, on your PC. When
+PrimaPilot reads a Primavera P6 Professional standalone (SQLite) database, or XER files, on your PC. When
 you allow it, its write tools change that database **directly, without P6's own application logic**:
 
 | Tool | Changes |
@@ -33,7 +33,7 @@ Planned, early and late dates and float are never written: P6 recalculates them 
 
 - Nothing is read until you select a database and confirm it after a read-only connection test.
 - Writes need all of: the Full tool profile, "Allow write operations" (off by default), a P6 schema
-  version MCP for Primavera P6 was tested with (or one you explicitly trust), a dry run, and a second call carrying
+  version PrimaPilot was tested with (or one you explicitly trust), a dry run, and a second call carrying
   the single-use confirmation token of that dry run (15 minutes; refused if the database changed in
   between). Deleting a project or an activity and restoring a backup also need a confirmation text.
 - A backup is taken before every write (unless you turn it off after a warning), writes are refused
@@ -44,20 +44,14 @@ Planned, early and late dates and float are never written: P6 recalculates them 
   Credential Manager) on every request; Host and Origin headers are checked against DNS rebinding.
 - Remote access (claude.ai and ChatGPT in the browser, off by default) goes through the user's NPS server: the
   bundled NPC opens an outbound tunnel to the local remote access server, which requires the public Host on every
-  request. The HTTPS reverse proxy must preserve that Host and overwrite the forwarding headers. Clients sign in
-  with OAuth 2.1 (PKCE S256, client metadata documents fetched only from claude.ai,
-  claude.com, chatgpt.com and openai.com, redirect addresses on an allowlist, tokens bound to the connector
-  address, stored as SHA-256 hashes, refresh tokens rotated and a reused one ending the connection). Each
-  connection is approved on the PC: the user types the code the browser shows, or clicks Connect with this PC on
-  the connection page (3.3), which posts the code to a listener of the notification area app on `127.0.0.1` only
-  (setting `remote_pair_port`, default 39219, running while remote access is on) that accepts it only from a page
-  of the user's own connector address (Origin and Host checked) and from the browser that started the request (a
-  key kept in a cookie); the user still clicks Approve. Remote clients never get delete,
-  restore or shop tools; they edit only with the remote edit switch and a connection
-  approved with edits, and the confirmation token of a dry run works only for the connection that asked for it.
-  File exports and XER import are offered to them only with the file handoff switch (setting
-  `remote_allow_files`, off by default, Settings "Allow file downloads and uploads"): an export is written in a
-  private folder of the connection (`%LOCALAPPDATA%\P6MCP\remote\files`, never a path the client names) and
+  request. The HTTPS reverse proxy must preserve that Host and overwrite the forwarding headers. Local and remote
+  MCP share one global 256-bit Bearer token stored in Windows Credential Manager. There are no remote-only
+  tokens, OAuth grants or per-client approvals. The NPS vkey authenticates only NPC to NPS.
+  Remote clients never get delete, restore or shop tools. They edit only when both "Allow write operations" and
+  "Allow edits from remote clients" are enabled, and the confirmation token of a dry run is bound to the remote
+  session that asked for it. File exports and XER import are offered to them only with the file handoff switch
+  (setting `remote_allow_files`, off by default, Remote access "Allow file downloads and uploads"): an export is
+  written in a private folder (`%LOCALAPPDATA%\P6MCP\remote\files`, never a path the client names) and
   handed over through a one-time link `https://<connector host>/files/<token>`; an XER comes in through a one-time
   upload page `https://<connector host>/upload/<token>` (one `.xer`, at most 50 MB, streamed to that folder and
   checked as an XER), then the XER tools take its `upload_id`, which only the same connection can use. A link
@@ -83,7 +77,7 @@ Planned, early and late dates and float are never written: P6 recalculates them 
   nizarhamza/p6-mcp-shop under raw.githubusercontent.com, when the Shop page or a `p6_shop_*` tool asks, at
   the first start of the Settings app and on Restore core skills for the core set, and with automatic updates
   on for newer versions of the shop skills not edited locally; each skill file is checked against the
-  catalog index's SHA256; with the shop off, the core set comes from the copy shipped with MCP for Primavera P6). MCP for Primavera P6
+  catalog index's SHA256; with the shop off, the core set comes from the copy shipped with PrimaPilot). PrimaPilot
   never sends anything to the
   catalog: sharing a skill is a GitHub issue the user creates in the browser.
 - P6 EPPM mode connects only to the EPPM server the user configures (REST over HTTPS, or the SQL route), and

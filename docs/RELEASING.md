@@ -112,9 +112,9 @@ On a clean Windows 10 or 11 user account, with no Python installed:
       managed by the NPS panel with the public Host preserved. The public origin may differ from the Bridge
       host; enter it in Public MCP address. Turn on remote access, Save: the tray runs the bundled NPC under
       `P6MCP\_internal\npc` and `%LOCALAPPDATA%\P6MCP\logs\npc.conf` holds the Bridge configuration; add
-      the connector address in an MCP client, approve by typing the browser's code in the PC window, list the
-      projects; a write dry run and its apply (with Allow edits); End connection in Connected apps: the client
-      asks to reconnect; Stop remote access now: the client cannot reach the PC; Clear connection removes only
+      the connector address and global Bearer token in an MCP client, list the projects; a write dry run and
+      its apply with both write switches on; rotate the token and confirm the old credential is refused;
+      Stop remote access now: the client cannot reach the PC; Clear connection removes only
       the local address and vkey, leaving the NPS server configuration intact.
 - [ ] Run at startup: sign out and in, the tray icon is there (minimized).
 - [ ] Upgrade over the previous version while the tray app runs: setup asks to close it; settings kept.
