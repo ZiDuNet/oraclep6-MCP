@@ -151,6 +151,73 @@ def test_commercial_build_pins_cloud_and_requires_login(cloud_env, monkeypatch):
     assert commercial.public_key() == os.environ["P6MCP_CLOUD_PUBLIC_KEY"]
 
 
+def test_explicit_service_rejection_does_not_fall_back_to_offline_entitlement(cloud_env, monkeypatch):
+    claims = entitlement_claims(days=30)
+    commercial.save_session({"refresh_token": "refresh", "entitlement": envelope(cloud_env, claims)})
+    monkeypatch.setattr(commercial, "_refresh_session", lambda: (_ for _ in ()).throw(
+        PermissionError("设备已解绑，请重新登录")))
+    commercial._STATUS_CACHE.clear()
+    state = commercial.status()
+    assert state["valid"] is False
+    assert state["mode"] == "login"
+    assert "解绑" in state["error"]
+
+
+def test_real_network_failure_keeps_a_verified_offline_window(cloud_env, monkeypatch):
+    claims = entitlement_claims(days=30)
+    commercial.save_session({"refresh_token": "refresh", "entitlement": envelope(cloud_env, claims)})
+    monkeypatch.setattr(commercial, "_refresh_session", lambda: (_ for _ in ()).throw(
+        ConnectionError("network unavailable")))
+    commercial._STATUS_CACHE.clear()
+    state = commercial.status()
+    assert state["valid"] is True
+    assert state["mode"] == "offline"
+
+
+@pytest.mark.parametrize("status_code", [429, 500, 503])
+def test_transient_service_failure_keeps_a_verified_offline_window(cloud_env, monkeypatch, status_code):
+    claims = entitlement_claims(days=30)
+    commercial.save_session({"refresh_token": "refresh", "entitlement": envelope(cloud_env, claims)})
+    error = commercial.ServiceResponseError(status_code, "service unavailable")
+    monkeypatch.setattr(commercial, "_refresh_session", lambda: (_ for _ in ()).throw(error))
+    commercial._STATUS_CACHE.clear()
+    state = commercial.status()
+    assert state["valid"] is True
+    assert state["mode"] == "offline"
+
+
+@pytest.mark.parametrize("status_code", [401, 403])
+def test_authoritative_http_rejection_does_not_fall_back_to_offline_entitlement(
+        cloud_env, monkeypatch, status_code):
+    claims = entitlement_claims(days=30)
+    commercial.save_session({"refresh_token": "refresh", "entitlement": envelope(cloud_env, claims)})
+    error = commercial.ServiceResponseError(status_code, "access denied")
+    monkeypatch.setattr(commercial, "_refresh_session", lambda: (_ for _ in ()).throw(error))
+    commercial._STATUS_CACHE.clear()
+    state = commercial.status()
+    assert state["valid"] is False
+    assert state["mode"] == "login"
+
+
+def test_logout_revokes_the_remote_session_before_deleting_credentials(cloud_env, monkeypatch):
+    calls = []
+    monkeypatch.setattr(commercial, "_refresh_session", lambda: ("access-token", {}))
+    def fake_request(path, payload, token, method):
+        calls.append((path, payload, token, method))
+        return {"ok": True}
+
+    monkeypatch.setattr(commercial, "request", fake_request)
+    commercial.logout()
+    assert calls == [("/api/v1/auth/logout", {}, "access-token", "POST")]
+
+
+def test_logout_still_clears_local_credentials_when_the_service_is_unavailable(cloud_env, monkeypatch):
+    monkeypatch.setattr(commercial, "_refresh_session",
+                        lambda: (_ for _ in ()).throw(ConnectionError("offline")))
+    commercial.logout()
+    assert commercial.credentials.get(commercial.REFRESH_KEY) is None
+
+
 def test_managed_login_opens_browser_without_saving_service_settings(qtbot, cloud_env, monkeypatch):
     from p6mcp import config
     from p6mcp.settings_app import account_page
@@ -182,6 +249,32 @@ def test_entitlement_gate_is_applied_by_registry(server, cloud_env, monkeypatch)
         "claims": entitlement_claims(writes=False)})
     with pytest.raises(PermissionError, match="写入权限"):
         registry._before_call("p6_update_activities")
+
+
+def test_skill_prompt_uses_the_same_entitlement_gate(server, monkeypatch):
+    from p6mcp import registry
+
+    calls = []
+    monkeypatch.setattr(commercial, "require_tool", lambda tool, source: calls.append((tool, source)))
+    prompt = registry.PROMPTS[next(iter(registry.PROMPTS))]
+    prompt()
+    assert ("p6_skill_prompt", "skill") in calls
+
+
+@pytest.mark.parametrize("argv", [[], ["--http"], ["--remote"]])
+def test_commercial_entry_points_refuse_to_start_without_a_valid_entitlement(
+        argv, cloud_env, monkeypatch, capsys):
+    import importlib
+    import sys
+
+    monkeypatch.setattr(commercial, "require_runtime",
+                        lambda: (_ for _ in ()).throw(PermissionError("设备已解绑")))
+    monkeypatch.setattr(sys, "argv", ["p6mcp-server", *argv])
+    main_module = importlib.import_module("p6mcp.__main__")
+    with pytest.raises(SystemExit) as raised:
+        main_module.main()
+    assert raised.value.code == 3
+    assert "设备已解绑" in capsys.readouterr().err
 
 
 def test_account_does_not_show_verified_without_complete_claims(qtbot, monkeypatch):

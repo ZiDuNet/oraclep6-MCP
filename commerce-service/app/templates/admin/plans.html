@@ -1,0 +1,15 @@
+<section class="panel top-space">
+  <div class="panel-heading"><h2>订阅套餐与功能上限</h2><span>刷新授权后生效</span></div>
+  <div class="table-wrap"><table><thead><tr><th>套餐</th><th>设备席位</th><th>写入</th><th>技能商店</th><th>数据源</th></tr></thead><tbody>
+  {% for p in plans %}<tr><td><strong>{{p.name}}</strong><small class="mono">{{p.code}}</small></td><td>{{p.seats}}</td><td>{{'允许' if p.features.writes else '只读'}}</td><td>{{'允许' if p.features.shop else '关闭'}}</td><td>{{p.features.data_sources|join('、')}}</td></tr>{% endfor %}
+  </tbody></table></div>
+  <div class="admin-actions"><button class="btn secondary" type="button" data-open="create-plan">新建套餐</button></div>
+</section>
+<dialog id="create-plan" class="wide-dialog"><form method="post" action="/admin/plans/create" class="plan-editor">
+    <div class="panel-heading"><h2>新建订阅套餐</h2><button type="button" class="close" data-close aria-label="关闭">×</button></div>
+    <div class="form-grid"><label>套餐代码<input name="code" placeholder="personal" required pattern="[a-z][a-z0-9-]{1,39}"></label><label>显示名称<input name="name" placeholder="个人版" required></label></div>
+    <label>设备席位<input name="seats" type="number" min="1" max="100" value="1" required></label>
+    <label>允许的数据源</label><div class="check-grid"><label class="check"><input type="checkbox" name="data_sources" value="database" checked>本地 SQLite</label><label class="check"><input type="checkbox" name="data_sources" value="xer" checked>XER 文件</label><label class="check"><input type="checkbox" name="data_sources" value="eppm">EPPM</label><label class="check"><input type="checkbox" name="data_sources" value="pmdb">SQL Server / Oracle</label></div>
+    <div class="inline"><label class="check"><input type="checkbox" name="writes" value="1">允许 P6 写操作</label><label class="check"><input type="checkbox" name="shop" value="1" checked>允许技能商店</label></div>
+    <button class="btn primary full">创建套餐</button>
+  </form></dialog>

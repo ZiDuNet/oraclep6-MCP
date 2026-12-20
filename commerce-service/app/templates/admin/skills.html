@@ -1,0 +1,25 @@
+{% extends "base.html" %}
+{% block admin_heading %}技能内容{% endblock %}
+{% block admin_content %}
+<p class="page-intro">上传 P6 MCP 的 p6mcp.json 或技能 ZIP。技能广场只展示这里的对外简介，技能正文仍按下载权限提供。</p>
+<div class="admin-actions"><button class="btn primary" data-open="upload-skill">上传技能</button></div>
+<section class="panel admin-table-panel"><div class="table-wrap"><table>
+<thead><tr><th>技能</th><th>对外介绍与发布设置</th></tr></thead><tbody>
+{% for s in skills %}<tr>
+  <td><strong>{{ s.title }}</strong><small>{{ s.name }} · {{ s.author or '平台' }}</small><span class="version-pill">v{{ s.version }}</span></td>
+  <td><form class="skill-form" id="skill-{{s.id}}" method="post" action="/admin/skills/{{s.id}}/visibility">
+    <label class="table-description">对外简介<textarea name="description" required maxlength="1000">{{s.description}}</textarea></label>
+    <div class="inline"><input name="category" value="{{s.category}}" aria-label="技能分类" placeholder="技能分类"><select name="visibility" aria-label="授权范围"><option value="public" {% if s.visibility=='public' %}selected{% endif %}>所有用户</option><option value="groups" {% if s.visibility=='groups' %}selected{% endif %}>指定分组</option><option value="hidden" {% if s.visibility=='hidden' %}selected{% endif %}>仅后台可见</option></select></div>
+    <div class="check-grid">{% for g in groups %}<label class="check"><input type="checkbox" name="groups" value="{{g.id}}" {% if assigned|selectattr('skill_id','equalto',s.id)|selectattr('group_id','equalto',g.id)|list %}checked{% endif %}> {{g.name}}</label>{% endfor %}</div>
+    <div class="inline"><label class="check"><input type="checkbox" name="featured" value="1" {% if s.featured %}checked{% endif %}>精选</label><label class="check"><input type="checkbox" name="published" value="1" {% if s.published_at %}checked{% endif %}>发布</label><span class="muted">{{ s.min_app_version }}+</span><button class="btn small primary">保存设置</button></div>
+  </form></td>
+</tr>{% endfor %}
+</tbody></table></div></section>
+<dialog id="upload-skill" class="wide-dialog"><form method="post" action="/admin/skills/upload" enctype="multipart/form-data">
+<div class="panel-heading"><h2>上传技能新版本</h2><button type="button" class="close" data-close>×</button></div>
+<label>技能包<input name="file" type="file" accept=".json,.zip" required><small>仅接受 p6mcp.json、包含该文件的 ZIP，或带 SKILL.md 的文本技能包。</small></label>
+<div class="form-grid"><label>显示标题（可选）<input name="title"></label><label>作者<input name="author" value="P6 MCP"></label><label>分类<input name="category" value="精选"></label><label>最低客户端版本<input name="min_app_version" value="4.4.1" required></label><label>最高客户端版本（可选）<input name="max_app_version"></label><label>可见范围<select name="visibility"><option value="public">所有用户</option><option value="groups">指定分组</option><option value="hidden">仅后台可见</option></select></label></div>
+<label>定向用户组</label><div class="check-grid">{% for g in groups %}<label class="check"><input type="checkbox" name="groups" value="{{g.id}}"> {{g.name}}</label>{% endfor %}</div>
+<div class="inline"><label class="check"><input type="checkbox" name="featured" value="1">精选技能</label><label class="check"><input type="checkbox" name="publish" value="1" checked>立即发布</label></div>
+<button class="btn primary full">校验并保存</button></form></dialog>
+{% endblock %}

@@ -1,0 +1,49 @@
+{% extends "base.html" %}
+{% block title %}个人中心 · P6 MCP{% endblock %}
+{% block content %}
+<div class="page-heading">
+  <div><span class="eyebrow">个人工作空间</span><h1>{{ user.name or user.email }}，你好</h1><p>查看软件权益，管理登录设备和专属技能。</p></div>
+  <a class="btn secondary" href="/activate">授权新设备</a>
+</div>
+<div class="stat-grid three">
+  <div class="stat"><span>当前订阅</span><strong>{{ sub.plan_name if sub else '未开通' }}</strong><small>{{ '订阅有效' if sub else '请联系管理员或选择订阅' }}</small></div>
+  <div class="stat"><span>有效期至</span><strong class="date-value">{{ sub.expires_at[:10] if sub else '—' }}</strong><small>{{ '权益正常' if sub else '需要订阅后登录桌面软件' }}</small></div>
+  <div class="stat"><span>设备席位</span><strong>{{ devices|selectattr('revoked_at','none')|list|length }} / {{ sub.seats if sub else 0 }}</strong><small>用户组：{{ groups|join('、') if groups else '默认用户' }}</small></div>
+</div>
+<div class="content-grid">
+  <section class="panel span-two">
+    <div class="panel-heading"><h2>订阅方案</h2><span>续费在现有有效期后顺延</span></div>
+    <div class="plan-grid">
+      {% for p in products %}
+      <article class="plan-card">
+        <span class="tag">{{ p.duration_days }} 天服务</span><h3>{{ p.name }}</h3><p>{{ p.description }}</p>
+        <div class="price">¥{{ '%.2f'|format(p.price_fen/100) }}<small> / {{ p.duration_days }} 天</small></div>
+        <form method="post" action="/account/orders"><input type="hidden" name="product_id" value="{{ p.id }}"><div class="inline"><select name="channel" aria-label="支付方式"><option value="alipay">支付宝</option><option value="wxpay">微信支付</option></select><button class="btn primary" type="submit">确认方案并创建订单</button></div></form>
+        <p class="plan-order-note">提交后进入订单页核对金额，再前往支付。</p>
+      </article>
+      {% else %}<p class="muted">暂无可购买商品，请联系管理员。</p>{% endfor %}
+    </div>
+  </section>
+  <section class="panel">
+    <div class="panel-heading"><h2>我的技能 <span class="count-hint">{{ skills|length }} 项</span></h2><a href="/skills">浏览技能广场 →</a></div>
+    <div class="skill-list">{% for s in skills %}<div><span class="skill-icon">S</span><div><strong>{{ s.title }}</strong><small>{{ s.category }} · v{{ s.version }} · {{ s.name }}</small></div></div>{% else %}<p class="muted">暂无可用技能。</p>{% endfor %}</div>
+    <p class="account-skill-note">在桌面客户端的“技能商店”中安装，再同步到 AI 客户端。</p>
+  </section>
+  <section class="panel span-two">
+    <div class="panel-heading"><h2>订单记录</h2><span>最近 20 笔</span></div>
+    <div class="table-wrap"><table><thead><tr><th>订单号</th><th>商品</th><th>金额</th><th>状态</th><th>创建时间</th><th></th></tr></thead><tbody>{% for o in orders %}<tr><td class="mono">{{ o.order_no }}</td><td>{{ o.product_name }}</td><td>¥{{ '%.2f'|format(o.amount_fen/100) }}</td><td><span class="status {{ o.status }}">{{ {'pending':'待支付','paid':'已支付','cancelled':'已取消','refunded':'已退款'}[o.status] }}</span></td><td>{{ o.created_at[:16].replace('T',' ') }}</td><td><a href="/account/orders/{{ o.id }}">查看</a></td></tr>{% else %}<tr><td colspan="6" class="empty">还没有订单</td></tr>{% endfor %}</tbody></table></div>
+  </section>
+  <section class="panel">
+    <div class="panel-heading"><h2>设备管理</h2><span>{{ devices|selectattr('revoked_at','none')|list|length }} 台使用中</span></div>
+    {% for d in devices %}
+    <div class="device-row">
+      <strong>{{ d.name }}</strong>
+      <small>{{ '最近活动 ' + d.last_seen_at[:16].replace('T',' ') if not d.revoked_at else '已解绑 · ' + d.last_seen_at[:16].replace('T',' ') }}</small>
+      {% if not d.revoked_at %}
+      <form method="post" action="/account/devices/{{ d.id }}/revoke" data-confirm="解绑后，这台设备需要重新登录才能使用云端服务。确认解绑？"><button class="btn small secondary" type="submit">解绑设备</button></form>
+      {% endif %}
+    </div>
+    {% else %}<p class="muted">还没有授权桌面设备。</p>{% endfor %}
+  </section>
+</div>
+{% endblock %}

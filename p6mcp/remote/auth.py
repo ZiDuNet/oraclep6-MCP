@@ -1,21 +1,8 @@
-"""OAuth 2.1 authorization server of remote access, and the token verifier of the remote MCP endpoint.
+"""Verification of the single MCP token shared by local and remote endpoints.
 
-This PC is the authorization server of its own remote access: no outside identity provider is involved. A
-client (claude.ai, ChatGPT) discovers it through the protected resource metadata, identifies itself with a client
-metadata document (CIMD, both measured in M0) or registers with DCR (fallback), and sends the user's browser to
-/authorize. The browser page shows a pairing code and waits; the user approves the request showing that code on
-the PC (tray app, or `p6mcp-server remote approve CODE`), with or without edits. The browser then goes back to the
-client with an authorization code, which the client exchanges at /token (PKCE S256) for an access token (1 hour)
-and a refresh token (30 days, rotated; a refresh token used twice revokes the connection).
-
-Endpoints (all public, behind RemoteGuard): /.well-known/oauth-authorization-server (and the same document at
-/.well-known/openid-configuration, which ChatGPT asks for), /.well-known/oauth-protected-resource (root; the SDK
-serves the /mcp one), /register, /authorize, /authorize/wait, /token, /revoke.
-
-Measured client behaviour (M0, 2026-11-26): claude.ai client_id https://claude.ai/oauth/mcp-oauth-client-metadata,
-callback https://claude.ai/api/mcp/auth_callback; ChatGPT client_id https://chatgpt.com/oauth/client.json, callback
-https://chatgpt.com/connector_platform_oauth_redirect (the RFC 9207 iss variant); both ask for scope p6:read and
-send resource = the connector URL.
+The token is the same Windows Credential Manager entry used by the local Streamable HTTP endpoint. There are no
+remote-only tokens, OAuth clients or approval grants. NPS/NPC only carries the connection. Write and file access
+remain independently disabled unless the user enables them in Remote access.
 """
 
 from __future__ import annotations
@@ -36,10 +23,11 @@ import anyio
 from mcp.server.auth.provider import AccessToken
 
 from p6mcp import i18n
+from p6mcp import credentials
 from p6mcp.remote import READ_SCOPE, WRITE_SCOPE, audit
 from p6mcp.remote import pages as _pages
 from p6mcp.remote.pairing import PATH as PAIR_PATH
-from p6mcp.remote.store import APPROVAL_SECONDS, Store, TooManyRequests
+from p6mcp.remote.store import APPROVAL_SECONDS, GLOBAL_GRANT, Store, TooManyRequests
 
 log = logging.getLogger("p6mcp.remote.auth")
 SCOPES = [READ_SCOPE, WRITE_SCOPE]
@@ -81,6 +69,21 @@ class StoreVerifier:
         return AccessToken(token=token, client_id=g["client_id"], subject=g["grant"], scopes=g["scopes"],
                            expires_at=g["exp"],
                            resource=g["resource"], claims={"grant": g["grant"], "client_name": g["client_name"]})
+
+
+class GlobalTokenVerifier:
+    """Verify the one bearer token shared by the local and remote MCP endpoints.
+
+    The SDK still applies its normal bearer middleware. We deliberately return no resource so the token is not
+    tied to a public hostname: the same credential must work on localhost, a LAN address and through NPS.
+    """
+
+    async def verify_token(self, token: str) -> Optional[AccessToken]:
+        current = await anyio.to_thread.run_sync(lambda: credentials.http_token(create=False))
+        if not current or not hmac.compare_digest(token.encode("utf-8"), current.encode("utf-8")):
+            return None
+        return AccessToken(token=token, client_id="p6mcp", subject="local-user", scopes=[READ_SCOPE, WRITE_SCOPE],
+                           resource=None, claims={"client_name": "P6MCP", "grant": GLOBAL_GRANT})
 
 
 # ----------------------------------------------------------------- client metadata documents (CIMD)

@@ -250,14 +250,13 @@ def test_relay_secret_is_required(live):
     assert post(u, {"authorization": "Bearer tok-read", RELAY_HEADER: SECRET}).status_code == 200
 
 
-def test_401_points_to_the_resource_metadata(live):
+def test_401_has_no_oauth_metadata_in_global_token_mode(live):
     r = post(live["url"], {RELAY_HEADER: SECRET})
     assert r.status_code == 401
-    meta_url = f"https://{HOST}/.well-known/oauth-protected-resource/mcp"
-    assert f'resource_metadata="{meta_url}"' in r.headers["www-authenticate"]
+    assert "resource_metadata" not in r.headers["www-authenticate"]
     meta = httpx.get(f"http://127.0.0.1:{live['port']}/.well-known/oauth-protected-resource/mcp",
-                     headers={RELAY_HEADER: SECRET}, timeout=5, trust_env=False).json()
-    assert meta["resource"] == f"https://{HOST}/mcp" and meta["authorization_servers"] == [f"https://{HOST}"]
+                     headers={RELAY_HEADER: SECRET}, timeout=5, trust_env=False)
+    assert meta.status_code == 404
     assert post(live["url"], {RELAY_HEADER: SECRET, "authorization": "Bearer unknown"}).status_code == 401
 
 

@@ -63,6 +63,8 @@ CREATE TABLE IF NOT EXISTS files (id TEXT PRIMARY KEY, grant_id TEXT NOT NULL, k
 CREATE INDEX IF NOT EXISTS files_grant ON files (grant_id);
 """
 
+GLOBAL_GRANT = "global-mcp"
+
 
 def default_path() -> str:
     return os.path.join(config.localdata_dir(), "remote", "auth.db")
@@ -396,7 +398,8 @@ class Store:
             con.execute("BEGIN IMMEDIATE")
             if con.execute("SELECT 1 FROM grants WHERE via='bearer' AND revoked IS NULL").fetchone():
                 self._forget_bearer()
-            n = con.execute("UPDATE grants SET revoked = ? WHERE revoked IS NULL", (_now(),)).rowcount
+            n = con.execute("UPDATE grants SET revoked = ? WHERE revoked IS NULL AND id != ?",
+                            (_now(), GLOBAL_GRANT)).rowcount
             con.execute("DELETE FROM tokens")
             con.execute("DELETE FROM codes")
             con.execute("DELETE FROM pending")
@@ -412,6 +415,15 @@ class Store:
         for gid in ids:
             self.revoke(gid)
         return len(ids)
+
+    def ensure_global_grant(self) -> str:
+        """The stable file-handoff owner for the single global MCP token."""
+        with closing(self._con()) as con:
+            con.execute("INSERT INTO grants (id, client_id, client_name, via, scopes, resource, created, revoked) "
+                        "VALUES (?, 'p6mcp', 'P6MCP', 'global', ?, 'local', ?, NULL) "
+                        "ON CONFLICT(id) DO UPDATE SET revoked = NULL, scopes = excluded.scopes",
+                        (GLOBAL_GRANT, json.dumps([READ_SCOPE, WRITE_SCOPE]), _now()))
+        return GLOBAL_GRANT
 
 
 def _pending_view(r: sqlite3.Row) -> dict:

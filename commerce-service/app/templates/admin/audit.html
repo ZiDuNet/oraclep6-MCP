@@ -1,0 +1,14 @@
+{% extends "base.html" %}
+{% block admin_heading %}操作审计{% endblock %}
+{% block admin_content %}
+<p class="page-intro">管理员对用户、分组、技能、订单和版本的操作记录。</p>
+<section class="panel admin-table-panel">
+  <div class="table-wrap"><table>
+    <thead><tr><th>时间</th><th>操作人</th><th>动作</th><th>对象</th><th>详情</th></tr></thead>
+    <tbody>{% for r in rows %}<tr>
+      <td>{{r.created_at[:19].replace('T',' ')}}</td><td>{{r.actor}}</td>
+      <td>{{r.action_label}}<small class="mono">{{r.action}}</small></td><td>{{r.subject}}</td><td class="mono detail">{{r.detail_json}}</td>
+    </tr>{% else %}<tr><td colspan="5" class="empty">暂无审计记录</td></tr>{% endfor %}</tbody>
+  </table></div>
+</section>
+{% endblock %}

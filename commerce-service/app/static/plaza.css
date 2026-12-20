@@ -1,0 +1,26 @@
+.plaza-heading { display: flex; justify-content: space-between; align-items: flex-end; gap: 24px; padding: 8px 0 26px; border-bottom: 1px solid var(--line); }
+.plaza-heading h1 { font-size: 36px; margin-top: 10px; }
+.plaza-heading p { max-width: 680px; color: var(--muted); font-size: 14px; margin: 0; }
+.plaza-count { font-size: 13px; color: var(--muted); white-space: nowrap; padding-bottom: 5px; }
+.plaza-filter { display: grid; grid-template-columns: minmax(200px, 1fr) 220px auto; gap: 12px; margin: 23px 0; }
+.plaza-filter input, .plaza-filter select { margin: 0; }
+.plaza-grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 18px; }
+.plaza-grid > .empty { grid-column: 1/-1; }
+.plaza-card { display: flex; flex-direction: column; min-height: 255px; padding: 23px; background: var(--white); border: 1px solid var(--line); border-radius: 9px; transition: border-color .15s, box-shadow .15s; }
+.plaza-card:hover { border-color: #a9c2d3; box-shadow: 0 8px 25px #18324b08; }
+.plaza-card-top { display: flex; align-items: center; gap: 8px; }
+.featured-label { font-size: 11px; color: var(--orange); font-weight: 600; }
+.plaza-access { margin-left: auto; color: var(--muted); font-size: 11px; }
+.plaza-card h2 { font-size: 19px; margin: 20px 0 11px; }
+.plaza-card p { color: var(--muted); font-size: 13px; line-height: 1.85; flex: 1; margin-bottom: 22px; }
+.plaza-card footer { display: flex; justify-content: space-between; border-top: 1px solid var(--line); padding-top: 14px; color: var(--muted); font-size: 11px; }
+.plaza-note { color: var(--muted); font-size: 12px; margin-top: 24px; }
+@media (max-width: 1000px) { .plaza-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+@media (max-width: 800px) {
+  .plaza-heading { align-items: flex-start; flex-direction: column; gap: 13px; }
+  .plaza-heading h1 { font-size: 32px; }
+  .plaza-filter { grid-template-columns: 1fr auto; }
+  .plaza-filter input { grid-column: 1/-1; }
+  .plaza-grid { grid-template-columns: 1fr; }
+  .plaza-card { min-height: 225px; }
+}

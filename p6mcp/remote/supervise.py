@@ -12,6 +12,7 @@ from typing import Callable, Optional
 
 from p6mcp import config, credentials, runtime
 from p6mcp.remote import public_origin, remote_wanted, resource_url
+from p6mcp.remote import quickcommand
 from p6mcp.supervisor import DISABLED, ERROR, RUNNING, State, Supervisor
 
 WAITING = State("starting", error=None)
@@ -50,7 +51,11 @@ def tunnel_command(key: tuple[str, str]) -> list[str]:
     server, _digest = key
     path = npc_config_path()
     address, kind, bridge_path = _bridge(server)
-    transport = [f"-type={kind}", f"-bridge_path={bridge_path}"] if kind in ('ws', 'wss') else []
+    transport = [f"-type={kind}"]
+    if kind == "tls":
+        transport.append("-tls_enable=true")
+    if kind in ('ws', 'wss'):
+        transport.append(f"-bridge_path={bridge_path}")
     return [exe, f"-server={address}", *transport, f"-config={path}", "-log=stdout", "-log_level=4",
             "-disable_remote_update"]
 
@@ -85,6 +90,54 @@ def write_npc_config(server: str, vkey: str) -> str:
     return path
 
 
+def write_npc_quickcommand(encoded: str) -> str:
+    """Write the exact non-secret settings from an NPS quick command, with the VKey kept in npc.conf."""
+    conn, vkey = quickcommand.decode(encoded)
+    path = npc_config_path()
+    os.makedirs(os.path.dirname(path), exist_ok=True)
+    address, kind, bridge_path = conn.server, conn.transport, conn.bridge_path
+    bridge = f"bridge_path={bridge_path}\n" if kind in ("ws", "wss") else ""
+    extra = ""
+    for key, value in (("tls_enable", "true" if conn.tls else ""),
+                       ("tls_fingerprint", conn.tls_fingerprint), ("tls_server_name", conn.tls_server_name),
+                       ("tls_ca_file", conn.tls_ca_file),
+                       ("tls_insecure_skip_verify", "true" if conn.tls_insecure_skip_verify else ""),
+                       ("quic_alpn", conn.quic_alpn)):
+        if value:
+            extra += f"{key}={value}\n"
+    text = (f"[common]\nserver_addr={address}\nconn_type={kind}\n{bridge}{extra}vkey={vkey}\n"
+            "auto_reconnection=true\ndisable_remote_update=true\n")
+    tmp = f"{path}.{os.getpid()}.tmp"
+    with open(tmp, "w", encoding="utf-8", newline="\n") as fh:
+        fh.write(text)
+    os.replace(tmp, path)
+    return path
+
+
+def write_npc_connection(public_connection: str, vkey: str) -> str:
+    conn = quickcommand.load_public(public_connection)
+    if conn is None:
+        raise OSError("NPS 快捷指令的连接配置无效，请重新粘贴面板生成的快捷指令。")
+    path = npc_config_path()
+    os.makedirs(os.path.dirname(path), exist_ok=True)
+    bridge = f"bridge_path={conn.bridge_path}\n" if conn.transport in ("ws", "wss") else ""
+    extra = ""
+    for key, value in (("tls_enable", "true" if conn.tls else ""),
+                       ("tls_fingerprint", conn.tls_fingerprint), ("tls_server_name", conn.tls_server_name),
+                       ("tls_ca_file", conn.tls_ca_file),
+                       ("tls_insecure_skip_verify", "true" if conn.tls_insecure_skip_verify else ""),
+                       ("quic_alpn", conn.quic_alpn)):
+        if value:
+            extra += f"{key}={value}\n"
+    text = (f"[common]\nserver_addr={conn.server}\nconn_type={conn.transport}\n{bridge}{extra}vkey={vkey}\n"
+            "auto_reconnection=true\ndisable_remote_update=true\n")
+    tmp = f"{path}.{os.getpid()}.tmp"
+    with open(tmp, "w", encoding="utf-8", newline="\n") as fh:
+        fh.write(text)
+    os.replace(tmp, path)
+    return path
+
+
 class _NPCSupervisor(Supervisor):
     def __init__(self, *args, vkey: Callable[[], Optional[str]], **kwargs):
         self._vkey = vkey
@@ -92,7 +145,10 @@ class _NPCSupervisor(Supervisor):
 
     def _start(self, key, st: config.Settings) -> None:
         server, _digest = key
-        write_npc_config(server, self._vkey() or "")
+        if st.remote_nps_connection:
+            write_npc_connection(st.remote_nps_connection, self._vkey() or "")
+        else:
+            write_npc_config(server, self._vkey() or "")
         super()._start(key, st)
 
 
@@ -152,19 +208,14 @@ class RemoteHost:
         if not remote_wanted(st) or not self._vkey or not self._server_up:
             return None
         # The digest restarts NPC after a vkey change without retaining the secret in the process supervisor key.
-        digest = hashlib.sha256(self._vkey.encode()).hexdigest()[:12]
-        if os.environ.get('P6MCP_COMMERCIAL_BUILD') == '1' and st.remote_nps_server != config.NPS_BRIDGE:
-            return None
+        digest = hashlib.sha256((self._vkey + "|" + (st.remote_nps_connection or "")).encode()).hexdigest()[:12]
         return st.remote_nps_server, digest
 
     def tick(self) -> RemoteState:
         st = self.settings()
         self._vkey = self.vkey() if remote_wanted(st) else None
-        problem = "The NPC vkey is missing. Save the vkey in MCP service." \
+        problem = "未填写 NPC VKey。请在“远程访问”中填写并保存。" \
             if remote_wanted(st) and not self._vkey else None
-        if (remote_wanted(st) and os.environ.get('P6MCP_COMMERCIAL_BUILD') == '1'
-                and st.remote_nps_server != config.NPS_BRIDGE):
-            problem = '服务地址已更新，请重新填写 NPC vkey 并保存。'
         server = self._remote_state(st)
         self._server_up = server.state == RUNNING
         tunnel = self.tunnel.tick()

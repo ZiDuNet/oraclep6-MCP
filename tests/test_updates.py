@@ -46,3 +46,12 @@ def test_failures_are_reported_not_raised():
     r = updates.check("1.0.0", offline)
     assert not r["newer"] and "no network" in r["error"]
     assert updates.check("1.0.0", opener_for({"message": "Not Found"}))["newer"] is False
+
+
+def test_cloud_download_refuses_non_exe_assets_before_fetching(tmp_path):
+    info = {"latest": "9.0.0", "newer": True, "cloud": True,
+            "assets": {"payload.zip": "https://cloud.test/update"}, "sha256": "0" * 64}
+    called = []
+    with pytest.raises(ValueError, match="EXE"):
+        updates.download(info, str(tmp_path), opener=lambda *args: called.append(args))
+    assert called == []

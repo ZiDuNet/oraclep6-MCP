@@ -1,0 +1,39 @@
+{% extends "base.html" %}
+{% block admin_heading %}版本与更新{% endblock %}
+{% block admin_content %}
+<p class="page-intro">更新清单由服务端 Ed25519 签名，客户端下载后校验清单与 SHA-256。正式上线前应为安装包完成 Windows Authenticode 签名。</p>
+<div class="admin-actions">
+  <button class="btn primary" data-open="upload-release">发布新版本</button>
+  <button class="btn secondary" data-open="public-key">签名公钥</button>
+</div>
+<section class="panel admin-table-panel">
+  <div class="table-wrap"><table>
+    <thead><tr><th>版本</th><th>渠道</th><th>安装包</th><th>大小</th><th>灰度</th><th>发布日期</th><th>状态</th><th></th></tr></thead>
+    <tbody>{% for r in releases %}<tr>
+      <td><strong>{{r.version}}</strong>{% if r.mandatory %}<span class="tag">安全更新</span>{% endif %}</td>
+      <td>{{r.channel}}</td>
+      <td>{{r.file_name}}<small class="mono">{{r.sha256[:20]}}…</small></td>
+      <td>{{'%.1f'|format(r.size/1048576)}} MB</td><td>{{r.percent}}%</td>
+      <td>{{r.published_at[:10] if r.published_at else '未发布'}}</td>
+      <td><span class="status">{{'已撤回' if r.revoked else '已发布'}}</span></td>
+      <td>{% if not r.revoked %}<form method="post" action="/admin/releases/{{r.id}}/revoke" data-confirm="撤回后客户端不能再下载此版本。确认撤回？"><button class="btn small danger">撤回</button></form>{% endif %}</td>
+    </tr>{% else %}<tr><td colspan="8" class="empty">尚未发布版本</td></tr>{% endfor %}</tbody>
+  </table></div>
+</section>
+<dialog id="upload-release" class="wide-dialog"><form method="post" action="/admin/updates/upload" enctype="multipart/form-data">
+  <div class="panel-heading"><h2>发布软件版本</h2><button type="button" class="close" data-close aria-label="关闭">×</button></div>
+  <label>安装包<input type="file" name="file" accept=".exe" required><small data-file-name>仅支持 exe，最大 512 MB。建议先完成安装包代码签名。</small></label>
+  <div class="form-grid">
+    <label>版本号<input name="version" placeholder="4.5.0" required></label>
+    <label>发布渠道<select name="channel"><option value="stable">正式版</option><option value="beta">测试版</option><option value="lts">长期支持版</option><option value="pilot">试点版</option></select></label>
+    <label>最低可升级版本<input name="min_app_version" placeholder="可选，例如 4.0.0"></label>
+    <label>灰度比例（%）<input name="percent" type="number" min="1" max="100" value="100"></label>
+  </div>
+  <label>发行说明<textarea name="notes" placeholder="本次版本的变化、兼容范围和升级注意事项"></textarea></label>
+  <label class="check"><input type="checkbox" name="mandatory" value="1">安全修复，要求客户端优先升级</label>
+  <button class="btn primary full">上传并发布</button>
+</form></dialog>
+<dialog id="public-key"><div class="panel-heading"><h2>客户端验签公钥</h2><button type="button" class="close" data-close aria-label="关闭">×</button></div>
+  <p class="muted">用于制作客户端发行包的服务配置。私钥仅保存在服务端数据目录，普通用户无需填写。</p><pre class="key-block">{{public_key}}</pre>
+</dialog>
+{% endblock %}

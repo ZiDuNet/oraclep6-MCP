@@ -12,17 +12,17 @@
 
 [Setup]
 AppId={{6F3A2D5E-9B1C-4C8E-A7D2-2E5B8F0C4A91}
-AppName=MCP for Primavera P6
+AppName=P6MCP 中文版
 AppVersion={#AppVersion}
-AppVerName=MCP for Primavera P6 {#AppVersion}
-AppPublisher=Nizar Hamza
+AppVerName=P6MCP 中文版 {#AppVersion}
+AppPublisher=ZiDuNet
 AppPublisherURL={#RepoUrl}
 AppSupportURL={#RepoUrl}/issues
 AppUpdatesURL={#RepoUrl}/releases
-AppComments=Local MCP server for Primavera P6 Professional databases and XER files. Not affiliated with Oracle.
+AppComments=P6MCP 中文版：Primavera P6 本地 MCP 与 AI 计划工作台。保留上游 Apache-2.0 版权，不隶属于 Oracle。
 ; the folder keeps the name of versions 1.x (P6 MCP): client entries and automatic updates point at it
 DefaultDirName={localappdata}\Programs\P6 MCP
-DefaultGroupName=MCP for Primavera P6
+DefaultGroupName=P6MCP 中文版
 DisableProgramGroupPage=yes
 PrivilegesRequired=lowest
 ArchitecturesAllowed=x64compatible
@@ -33,7 +33,7 @@ OutputBaseFilename=P6MCP-Setup-{#AppVersion}
 SetupIconFile=..\assets\brand\ico\p6mcp.ico
 UninstallDisplayIcon={app}\p6mcp.ico
 ; no image at the top right of the inner pages (removed in 3.0.0 at the user's request): hidden in InitializeWizard
-UninstallDisplayName=MCP for Primavera P6
+UninstallDisplayName=P6MCP 中文版
 Compression=lzma2/max
 SolidCompression=yes
 WizardStyle=modern
@@ -56,20 +56,20 @@ SignedUninstaller=yes
 #endif
 
 [Languages]
+Name: "zh"; MessagesFile: "ChineseSimplified.isl"
 Name: "en"; MessagesFile: "compiler:Default.isl"
-Name: "fr"; MessagesFile: "compiler:Languages\French.isl"
 
 [CustomMessages]
+zh.RegisterWith=将 P6MCP 注册到 %1（之后请重启该客户端）
+zh.RunAtStartup=登录 Windows 时启动 P6MCP（通知区域）
+zh.OpenSettings=打开 P6MCP 设置并选择 P6 数据源
+zh.SettingsShortcut=P6MCP 设置
+zh.Privacy=商业版 P6MCP 会向配置的服务发送账号、设备、订阅、更新和技能元数据。除非你主动启用远程访问，计划数据保留在本机；工具结果会发送给 MCP 客户端使用的 AI 模型。
 en.RegisterWith=Register MCP for Primavera P6 with %1 (restart it afterwards)
-fr.RegisterWith=Enregistrer MCP for Primavera P6 dans %1 (relancez-le ensuite)
 en.RunAtStartup=Start MCP for Primavera P6 when I sign in to Windows (notification area)
-fr.RunAtStartup=Lancer MCP for Primavera P6 à l'ouverture de ma session Windows (zone de notification)
 en.OpenSettings=Open MCP for Primavera P6 Settings to choose a database
-fr.OpenSettings=Ouvrir les paramètres de MCP for Primavera P6 pour choisir une base
 en.SettingsShortcut=MCP for Primavera P6 Settings
-fr.SettingsShortcut=Paramètres de MCP for Primavera P6
-en.Privacy=MCP for Primavera P6 runs only on this PC. The data its tools return goes to the AI model your MCP client uses: for confidential schedules, use a local model.
-fr.Privacy=MCP for Primavera P6 fonctionne uniquement sur ce PC. Les données renvoyées par ses outils partent vers le modèle d'IA de votre client MCP : pour des plannings confidentiels, utilisez un modèle local.
+en.Privacy=Commercial P6MCP sends account, device, subscription, update and skill metadata to its configured service. Schedule data stays local unless you explicitly use remote access. Tool results go to the AI model used by your MCP client.
 
 [Tasks]
 Name: "startup"; Description: "{cm:RunAtStartup}"; Flags: unchecked
@@ -78,6 +78,7 @@ Name: "startup"; Description: "{cm:RunAtStartup}"; Flags: unchecked
 Source: "dist\P6MCP\*"; DestDir: "{app}"; Flags: ignoreversion recursesubdirs createallsubdirs
 Source: "..\LICENSE"; DestDir: "{app}"; DestName: "LICENSE.txt"; Flags: ignoreversion
 Source: "..\NOTICE"; DestDir: "{app}"; DestName: "NOTICE.txt"; Flags: ignoreversion
+Source: "ChineseSimplified.isl"; DestDir: "{app}"; DestName: "ChineseSimplified.isl"; Flags: ignoreversion
 Source: "..\assets\brand\ico\p6mcp.ico"; DestDir: "{app}"; Flags: ignoreversion
 
 [InstallDelete]

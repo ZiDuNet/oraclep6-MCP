@@ -16,7 +16,6 @@ from mcp.server.auth.middleware.auth_context import auth_context_var  # noqa: E4
 from mcp.server.auth.middleware.bearer_auth import AuthenticatedUser  # noqa: E402
 from mcp.server.auth.provider import AccessToken  # noqa: E402
 
-from p6mcp import i18n  # noqa: E402
 from p6mcp.remote import RELAY_HEADER, audit, resource_url  # noqa: E402
 from p6mcp.remote import server as remote  # noqa: E402
 from p6mcp.remote.limits import Allowlist, RateLimiter  # noqa: E402
@@ -113,30 +112,24 @@ def req(live, method, path, ip="160.79.106.5", **kw):
 
 
 def test_requests_are_audited_without_query_strings(live):
-    r = req(live, "GET", "/authorize", params={"client_id": "https://evil.example/c", "state": "s3cret-state",
-                                               "code_challenge": "x" * 43})
-    assert r.status_code == 400
-    req(live, "POST", "/token", data={"grant_type": "authorization_code", "code": "c0de-value"})
+    r = req(live, "GET", "/not-found", params={"state": "s3cret-state", "code": "c0de-value"})
+    assert r.status_code == 404
     rows = [r for r in audit.read() if r["event"] == "http"]
-    assert {"/authorize", "/token"} <= {r["path"] for r in rows}
+    assert "/not-found" in {r["path"] for r in rows}
     assert all(r["ip"] == "160.79.106.5" and isinstance(r["ms"], int) for r in rows)
     text = audit_text()
     assert "s3cret-state" not in text and "c0de-value" not in text and "evil.example" not in text
-    errors = [r for r in audit.read() if r["event"] == "oauth" and r.get("what") == "error"]
-    assert errors and errors[-1]["error"] == "invalid_grant"
 
 
 def test_rate_limit(live):
     # a frozen clock: with the real one, a slow runner refilled a token between requests (one a second)
-    live["guard"].limiter = RateLimiter({"/token": (60, 2)}, clock=lambda: 0.0)
-    codes = [req(live, "POST", "/token", data={"grant_type": "x"}).status_code for _ in range(3)]
-    assert codes[:2] == [400, 400] and codes[2] == 429
-    r = req(live, "POST", "/token", data={"grant_type": "x"})
+    live["guard"].limiter = RateLimiter({"/not-found": (60, 2)}, clock=lambda: 0.0)
+    codes = [req(live, "POST", "/not-found", data={"x": "1"}).status_code for _ in range(3)]
+    assert codes[:2] == [404, 404] and codes[2] == 429
+    r = req(live, "POST", "/not-found", data={"x": "1"})
     assert r.status_code == 429 and int(r.headers["retry-after"]) >= 1
-    assert req(live, "POST", "/token", ip="160.79.106.99", data={"grant_type": "x"}).status_code == 400  # per IP
+    assert req(live, "POST", "/not-found", ip="160.79.106.99", data={"x": "1"}).status_code == 404  # per IP
     assert any(r.get("reason") == "rate limit" for r in audit.read())
-    for _ in range(5):  # the browser page polls this one
-        assert req(live, "GET", "/authorize/wait", params={"id": "x" * 20}).status_code == 404
 
 
 def test_ip_allowlist(live, tmp_path):
@@ -147,9 +140,7 @@ def test_ip_allowlist(live, tmp_path):
     assert req(live, "POST", "/mcp", ip="1.2.3.4", json=init).status_code == 403
     assert req(live, "POST", "/mcp", ip="160.79.106.5", json=init).status_code == 401  # Anthropic: on to OAuth
     assert req(live, "POST", "/mcp", ip="9.129.22.7", json=init).status_code == 401  # OpenAI's list
-    assert req(live, "POST", "/token", ip="1.2.3.4", data={}).status_code == 403
-    assert req(live, "GET", "/authorize", ip="1.2.3.4").status_code == 400  # the user's browser: not filtered
-    assert req(live, "GET", "/.well-known/oauth-protected-resource/mcp", ip="1.2.3.4").status_code == 200
+    assert req(live, "POST", "/mcp", ip="1.2.3.4", json=init).status_code == 403
 
 
 def test_allowlist_keeps_its_last_good_copy(tmp_path):
@@ -228,25 +219,6 @@ def test_approval_cap_and_decide_by_id(tmp_path):
     assert store.decide_request(reqs[1]["id"], "", False)["status"] == "denied"
 
 
-def test_authorize_refuses_past_the_cap(live, monkeypatch):
-    from p6mcp.remote import store as store_mod
-
-    def full(*a, **k):
-        raise store_mod.TooManyRequests("3 waiting")
-    monkeypatch.setattr(store_mod.Store, "add_pending", full)
-    monkeypatch.setattr("p6mcp.remote.auth.resolve_client", _fake_client)
-    r = req(live, "GET", "/authorize", params={
-        "client_id": "https://claude.ai/oauth/mcp-oauth-client-metadata", "response_type": "code",
-        "redirect_uri": "https://claude.ai/api/mcp/auth_callback", "code_challenge": "c" * 43,
-        "code_challenge_method": "S256"})
-    assert r.status_code == 429 and i18n.tr("remote.page.busy") in r.text
-
-
-async def _fake_client(client_id, store, fetch=None):
-    return {"client_id": client_id, "client_name": "Claude", "redirect_uris": ["https://claude.ai/api/mcp/auth_callback"],
-            "via": "cimd"}
-
-
 def test_bad_port_in_client_id_is_refused(tmp_path):
     import asyncio
     from p6mcp.remote import auth
@@ -254,9 +226,6 @@ def test_bad_port_in_client_id_is_refused(tmp_path):
     assert asyncio.run(auth.resolve_client("https://claude.ai:abc/x", store, lambda u: None)) is None
 
 
-def test_dcr_and_revoke_events(live):
-    r = req(live, "POST", "/register", json={"client_name": "Claude", "redirect_uris":
-                                                ["https://claude.ai/api/mcp/auth_callback"]})
-    assert r.status_code == 201
-    events = [e for e in audit.read() if e["event"] == "oauth"]
-    assert events[-1]["what"] == "registered" and events[-1]["hosts"] == ["claude.ai"]
+def test_oauth_routes_are_disabled(live):
+    for path in ("/register", "/authorize", "/token", "/revoke"):
+        assert req(live, "GET", path).status_code == 404

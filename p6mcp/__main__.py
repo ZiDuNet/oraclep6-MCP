@@ -31,12 +31,30 @@ def main() -> None:
               file=sys.stderr)
         sys.exit(1)
     if "--remote" in args:
+        from p6mcp import commercial
+        try:
+            commercial.require_runtime()
+        except PermissionError as exc:
+            print(f"P6 MCP 启动已阻止：{exc}", file=sys.stderr)
+            sys.exit(3)
         from p6mcp.remote.server import main as remote_main
         sys.exit(remote_main(args))
     if "--http" in args:
+        from p6mcp import commercial
+        try:
+            commercial.require_runtime()
+        except PermissionError as exc:
+            print(f"P6 MCP 启动已阻止：{exc}", file=sys.stderr)
+            sys.exit(3)
         from p6mcp.http_server import main as http_main
         sys.exit(http_main(args))
     runtime.setup_logging("stdio-server")  # never log to stdout: it carries the protocol
+    from p6mcp import commercial
+    try:
+        commercial.require_runtime()
+    except PermissionError as exc:
+        print(f"P6 MCP 启动已阻止：{exc}", file=sys.stderr)
+        sys.exit(3)
     from p6mcp.server import mcp
     mcp.run()
 

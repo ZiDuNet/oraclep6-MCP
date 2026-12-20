@@ -9,9 +9,11 @@ from urllib.parse import urlsplit, urlunsplit
 
 from p6mcp import config, credentials
 from p6mcp.remote import RELAY_SECRET_KEY
+from p6mcp.remote import quickcommand
 from p6mcp.remote.supervise import NPC_VKEY_KEY, npc_config_path
 
-NPC_CONFIG_KEYS = ("remote_mode", "remote_nps_server", "remote_public_host", "remote_public_url", "remote_cf")
+NPC_CONFIG_KEYS = ("remote_mode", "remote_nps_server", "remote_public_host", "remote_public_url", "remote_cf",
+                   "remote_nps_connection")
 
 
 def public_origin(value: Optional[str]) -> Optional[str]:
@@ -57,7 +59,7 @@ def apply_setup(data: dict, server: str, vkey: str, public_url: Optional[str] = 
     # Keep the effective host in the legacy field for existing authorization and file-link code.
     host = urlsplit(origin or nps_default_origin(server)).netloc
     out.update(remote_mode="domain", remote_nps_server=server, remote_public_host=host, remote_public_url=origin,
-               remote_cf=None)
+               remote_cf=None, remote_nps_connection=None)
     previous = credentials.get(NPC_VKEY_KEY) if save else None
     credentials.set(NPC_VKEY_KEY, vkey.strip())
     if save:
@@ -73,10 +75,31 @@ def apply_setup(data: dict, server: str, vkey: str, public_url: Optional[str] = 
     return out
 
 
+def apply_quickcommand(data: dict, encoded: str, *, save: Optional[Callable[[dict], None]] = None) -> dict:
+    """Parse an NPS quick command and save only its non-secret connection intent."""
+    conn, vkey = quickcommand.decode(encoded)
+    out = copy.deepcopy(data)
+    out.update(remote_mode="domain", remote_nps_server=conn.uri, remote_public_host=urlsplit(conn.uri).hostname,
+               remote_public_url=config.NPS_URL.rstrip("/"), remote_cf=None,
+               remote_nps_connection=quickcommand.dump_public(conn))
+    previous = credentials.get(NPC_VKEY_KEY) if save else None
+    credentials.set(NPC_VKEY_KEY, vkey)
+    if save:
+        try:
+            save(out)
+        except (OSError, config.ConfigError):
+            if previous:
+                credentials.set(NPC_VKEY_KEY, previous)
+            else:
+                credentials.delete(NPC_VKEY_KEY)
+            raise
+    return out
+
+
 def clear(data: dict, *, save: Optional[Callable[[dict], None]] = None) -> dict:
     out = copy.deepcopy(data)
     out.update(remote_enabled=False, remote_public_host=None, remote_public_url=None, remote_nps_server=None,
-               remote_cf=None)
+               remote_cf=None, remote_nps_connection=None)
     if save:
         save(out)
     for key in (NPC_VKEY_KEY, credentials.REMOTE_TOKEN, RELAY_SECRET_KEY, "remote:tunnel_token"):

@@ -39,16 +39,16 @@ def test_nps_config_validation():
         config.validate({"remote_nps_server": "nps.example.com"})
 
 
-def test_fixed_bridge_writes_wss_parameters(child_env, monkeypatch):
+def test_quickcommand_connection_writes_exact_tcp_parameters(child_env, monkeypatch):
     from pathlib import Path
 
     monkeypatch.setattr(supervise, 'npc_path', lambda: 'npc.exe')
-    path = supervise.write_npc_config(config.NPS_BRIDGE, 'test-vkey')
+    from p6mcp.remote import quickcommand
+    conn, vkey = quickcommand.decode("bnBzOuWNjuS4uuacrHxucHMuYmoucGFnZXAuY246ODAyNHw5aWxrbnkyMXc1cHUzM3M0fGZhbHNl")
+    path = supervise.write_npc_connection(quickcommand.dump_public(conn), vkey)
     text = Path(path).read_text(encoding='utf-8')
-    assert 'server_addr=nps.bj.pagep.cn:443\nconn_type=wss\nbridge_path=/ws\n' in text
-    command = supervise.tunnel_command((config.NPS_BRIDGE, 'digest'))
-    assert '-type=wss' in command and '-bridge_path=/ws' in command
-    assert '-server=nps.bj.pagep.cn:443' in command and 'test-vkey' not in ' '.join(command)
+    assert 'server_addr=nps.bj.pagep.cn:8024\nconn_type=tcp\n' in text
+    assert vkey in text
 
 
 def test_reverse_proxy_host_and_forwarded_ip():
@@ -88,7 +88,7 @@ def test_independent_public_origin_drives_oauth_and_host_checks(p6):
     assert st.remote_public_url == origin
     srv = remote.build_mcp(st, verifier)
     assert str(srv.settings.auth.issuer_url) == origin
-    assert str(srv.settings.auth.resource_server_url) == origin + "/mcp"
+    assert srv.settings.auth.resource_server_url is None
 
     app = remote.build_app(st, verifier)
     port = __import__("conftest").free_port()
@@ -104,10 +104,7 @@ def test_independent_public_origin_drives_oauth_and_host_checks(p6):
             time.sleep(0.05)
         response = httpx.get(f"http://127.0.0.1:{port}/.well-known/oauth-protected-resource/mcp",
                              headers={"Host": "p6.other.example:8443"}, timeout=5)
-        assert response.status_code == 200
-        metadata = response.json()
-        assert metadata["resource"] == origin + "/mcp"
-        assert metadata["authorization_servers"] == [origin]
+        assert response.status_code == 404
         denied = httpx.get(f"http://127.0.0.1:{port}/mcp", headers={"Host": "nps.example.com"}, timeout=5)
         assert denied.status_code == 421
     finally:
@@ -240,7 +237,7 @@ def test_remote_host_off_or_missing_vkey(child_env):
     host = supervise.RemoteHost(shared, settings=settings(child_env), vkey=lambda: None,
                                 tunnel_cmd=lambda k: ["x"], awake=lambda on: None)
     try:
-        assert host.tick().state == "error" and "NPC vkey is missing" in host.tick().error
+        assert host.tick().state == "error" and "NPC VKey" in host.tick().error
     finally:
         host.stop()
 

@@ -234,24 +234,23 @@ def instructions(st: Optional[config.Settings] = None) -> str:
 
 def build_mcp(st: config.Settings, verifier: Any, store: Optional[Store] = None, fetch: Any = None,
               handoff: Optional[_files.Handoff] = None):
-    """A FastMCP/MCPServer of its own for remote clients: OAuth resource server for https://<host>/mcp, the
-    remote tool set (no prompts in this version), with a store the authorization server's routes, and with a
-    handoff the file pages (/files/<token>, /upload/<token>; they answer only while remote_allow_files is on)."""
+    """A FastMCP/MCPServer of its own for remote clients, authenticated by the global MCP token.
+
+    It has the remote tool set and the file pages (/files/<token>, /upload/<token>; they answer only while
+    remote_allow_files is on). No OAuth routes are registered.
+    """
     from mcp.server.auth.settings import AuthSettings
     from p6mcp import server as S
     if not st.remote_public_host:
         raise SetupError("Remote access is not set up: no public address. Configure NPS remote access in MCP for "
                          "Primavera P6 Settings (Remote access).")
     origin = public_origin(st)
-    auth_kw = dict(issuer_url=origin, resource_server_url=resource_url(origin), required_scopes=[READ_SCOPE])
-    auth_kw["validate_token_resource"] = True  # refuse tokens issued for another resource
+    # issuer_url is required by the SDK's AuthSettings but is not advertised as an OAuth server: no
+    # auth_server_provider or OAuth routes are registered. The global token is intentionally host-independent.
+    auth_kw = dict(issuer_url=origin, resource_server_url=None, required_scopes=[READ_SCOPE])
     srv = S.FastMCP("primavera-p6", instructions=instructions(st), token_verifier=verifier,
                     auth=AuthSettings(**auth_kw), **S._version_kw)
     S.refuse_removed(srv)
-    if store is not None:
-        extra = tuple(st.raw.get("remote_extra_redirect_uris") or ())
-        _auth.add_routes(srv, origin, resource_url(origin), store, extra, fetch, st.raw.get("language"),
-                         st.raw.get("remote_pair_port"))
     if handoff is not None:
         _files.add_routes(srv, handoff)
     listed = remote_tools(st)
@@ -388,15 +387,14 @@ async def _reply(send, status: int, text: str, extra: Optional[dict] = None) -> 
 
 def build_app(st: config.Settings, verifier: Any = None, relay_secret: Optional[str] = None,
               port: Optional[int] = None, store: Optional[Store] = None, fetch: Any = None):
-    """The guarded ASGI app. Without a verifier: the authorization server on store (default: auth.db) and its
-    tokens. With a verifier and no store (tests): that verifier, no authorization server."""
+    """The guarded ASGI app. Without a verifier it checks the global local HTTP token."""
     from mcp.server.transport_security import TransportSecuritySettings
     if verifier is None:
-        store = store or Store()
-        verifier = _auth.StoreVerifier(store)
-    if store is not None and st.remote_public_host:  # a new public address: the old connections are void
-        store.revoke_other_resources(resource_url(public_origin(st)))
-    handoff = _files.Handoff(store or Store())
+        verifier = _auth.GlobalTokenVerifier()
+    # auth.db is still the durable file-handoff store. Its legacy OAuth tables are unused.
+    store = store or Store()
+    store.ensure_global_grant()
+    handoff = _files.Handoff(store)
     handoff.sweep(everything=not st.remote_allow_files)  # at start: expired files, and every file while it is off
     srv = build_mcp(st, verifier, store, fetch, handoff)
     port = port or st.http_port

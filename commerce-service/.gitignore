@@ -1,0 +1,15 @@
+.env
+.venv/
+__pycache__/
+.pytest_cache/
+.ruff_cache/
+*.py[cod]
+data/*.db
+data/*.db-*
+data/*.json
+data/keys/
+data/files/
+data/*.png
+data/*.log
+dist/
+

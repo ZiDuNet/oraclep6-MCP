@@ -31,13 +31,13 @@ VERSION_TEMPLATE = """VSVersionInfo(
                     date=(0, 0)),
   kids=[
     StringFileInfo([StringTable('040904B0', [
-      StringStruct('CompanyName', 'Nizar Hamza'),
+      StringStruct('CompanyName', 'ZiDuNet'),
       StringStruct('FileDescription', '{desc}'),
       StringStruct('FileVersion', '{v}'),
       StringStruct('InternalName', '{name}'),
-      StringStruct('LegalCopyright', 'Copyright 2026 Nizar Hamza. Apache License 2.0. Not affiliated with Oracle.'),
+      StringStruct('LegalCopyright', 'Copyright 2026 ZiDuNet. Contains work copyright Nizar Hamza. Apache License 2.0. Not affiliated with Oracle.'),
       StringStruct('OriginalFilename', '{name}.exe'),
-      StringStruct('ProductName', 'MCP for Primavera P6'),
+      StringStruct('ProductName', 'P6MCP 中文版'),
       StringStruct('ProductVersion', '{v}')])]),
     VarFileInfo([VarStruct('Translation', [1033, 1200])])
   ]
@@ -50,8 +50,8 @@ def main() -> None:
     shutil.copyfile(brand("ico", "p6mcp.ico"), os.path.join(OUT, "p6mcp.ico"))
     shutil.copyfile(brand("png", "p6mcp-icon-256.png"), os.path.join(OUT, "icon.png"))
     v, t = version()
-    for name, desc in (("p6mcp-server", "MCP for Primavera P6 server"),
-                       ("p6mcp-settings", "MCP for Primavera P6 Settings")):
+    for name, desc in (("p6mcp-server", "P6MCP server"),
+                       ("p6mcp-settings", "P6MCP Settings")):
         with open(os.path.join(OUT, f"version_{name}.txt"), "w", encoding="utf-8") as fh:
             fh.write(VERSION_TEMPLATE.format(t=t, v=v, name=name, desc=desc))
     with open(os.path.join(OUT, "version.txt"), "w", encoding="utf-8") as fh:

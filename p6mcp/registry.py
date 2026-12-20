@@ -567,6 +567,8 @@ def _register_prompts() -> None:
         if _state.STARTUP.eppm and not _eppm_skill_ok(cmd):
             continue
         def fn(_cmd=cmd, **values) -> str:
+            from p6mcp import commercial
+            commercial.require_tool("p6_skill_prompt", "skill")
             return _skills.prompt_text(_cmd, values)
         P = inspect.Parameter
         fn.__signature__ = inspect.Signature(

@@ -203,6 +203,8 @@ def download(info: dict, folder: Optional[str] = None, opener=urllib.request.url
         if len(assets) != 1:
             raise ValueError("云端更新清单必须包含一个安装包")
         name, source = next(iter(assets.items()))
+        if os.path.basename(name) != name or not name.lower().endswith(".exe"):
+            raise ValueError("云端更新仅支持 EXE 安装包")
         folder = folder or updates_dir()
         os.makedirs(folder, exist_ok=True)
         dest = os.path.join(folder, name)

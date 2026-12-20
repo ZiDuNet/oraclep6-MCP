@@ -35,7 +35,8 @@ TOOL_PROFILES = ("basic", "review", "full")  # review: 3.8.0 (an older version r
 TRANSPORTS = ("stdio", "http")
 REMOTE_MODES = ("relay", "domain")
 NPS_URL = "https://nps.bj.pagep.cn/"
-NPS_BRIDGE = "wss://nps.bj.pagep.cn:443/ws"
+# Legacy default for old configuration files; new setup uses the NPS quick command.
+NPS_BRIDGE = "tcp://nps.bj.pagep.cn:8024"
 LOG_LEVELS = ("DEBUG", "INFO", "WARNING", "ERROR")
 # databases entries are SQLite files. P6 Professional on SQL Server or Oracle is the data source pmdb (pmdb_profiles,
 # p6mcp.pmdb): a server connection and a selection of projects copied into a local read-only copy, not a file path.
@@ -100,6 +101,7 @@ DEFAULTS: dict[str, Any] = {
     "remote_public_host": None,   # effective public host (legacy field, also used by existing OAuth grants)
     "remote_public_url": None,    # optional public origin of the NPS domain proxy, independent of the Bridge address
     "remote_nps_server": None,    # NPS Bridge address, host:port (the NPC vkey is in Credential Manager)
+    "remote_nps_connection": None,  # non-secret NPS quick-command connection intent (protocol/path/TLS)
     "remote_pair_port": 39219,    # 3.3: loopback port of the tray app for the Connect button of the browser page
     "remote_allow_writes": False,  # edits from remote clients, independent from allow_writes
     "remote_allow_files": False,  # 3.7: file handoff (one-time download links of exports, XER upload page)
@@ -297,7 +299,7 @@ def nps_server_ok(server) -> bool:
         return False
     try:
         parsed = urlsplit(server if "://" in server else "tcp://" + server)
-        if (parsed.scheme not in ("tcp", "ws", "wss") or parsed.username is not None
+        if (parsed.scheme not in ("tcp", "tls", "ws", "wss", "kcp", "quic") or parsed.username is not None
                 or parsed.password is not None or parsed.query or parsed.fragment or not parsed.hostname
                 or (parsed.path not in ("", "/") and parsed.scheme == "tcp") or parsed.port is None):
             return False
@@ -602,6 +604,7 @@ class Settings:
     remote_public_host: Optional[str] = None
     remote_public_url: Optional[str] = None
     remote_nps_server: Optional[str] = None
+    remote_nps_connection: Optional[str] = None
     remote_allow_writes: bool = False
     remote_allow_files: bool = False
     log_level: str = "INFO"
@@ -736,6 +739,7 @@ def load(override: Optional[dict] = None) -> Settings:
         remote_enabled=cfg["remote_enabled"], remote_mode=cfg["remote_mode"],
         remote_public_host=cfg["remote_public_host"], remote_public_url=cfg["remote_public_url"],
         remote_nps_server=cfg["remote_nps_server"],
+        remote_nps_connection=cfg["remote_nps_connection"],
         remote_allow_writes=cfg["remote_allow_writes"], remote_allow_files=cfg["remote_allow_files"],
         config_path=path, config_error=err, migrated=tuple(steps), raw=cfg)
 

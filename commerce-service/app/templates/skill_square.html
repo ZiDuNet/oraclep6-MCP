@@ -1,0 +1,28 @@
+{% extends "base.html" %}
+{% block title %}技能广场 · P6 MCP{% endblock %}
+{% block content %}
+<section class="plaza-heading">
+  <div><span class="eyebrow">P6 MCP 专业技能</span><h1>技能广场</h1><p>面向计划编制、进度检查与项目交付的工作方法。登录桌面客户端后，按账号所属分组获取已授权技能。</p></div>
+  <span class="plaza-count">{{ skills|length }} 项技能</span>
+</section>
+<form class="plaza-filter" method="get" action="/skills">
+  <label class="sr-only" for="skill-search">搜索技能介绍</label>
+  <input id="skill-search" name="q" value="{{ q }}" placeholder="搜索名称、简介或作者">
+  <label class="sr-only" for="skill-category">技能分类</label>
+  <select id="skill-category" name="category"><option value="">全部分类</option>{% for item in categories %}<option value="{{ item }}" {% if item==selected_category %}selected{% endif %}>{{ item }}</option>{% endfor %}</select>
+  <button class="btn secondary" type="submit">筛选</button>
+</form>
+<section class="plaza-grid" aria-live="polite">
+{% for skill in skills %}
+  <article class="plaza-card">
+    <div class="plaza-card-top"><span class="tag">{{ skill.category }}</span>{% if skill.featured and skill.category!='精选' %}<span class="featured-label">精选</span>{% endif %}<span class="plaza-access">{{ '公开技能' if skill.visibility=='public' else '分组授权' }}</span></div>
+    <h2>{{ skill.title }}</h2>
+    <p>{{ skill.description }}</p>
+    <footer><span>{{ skill.author or 'P6 MCP' }}</span><span>v{{ skill.version }}</span></footer>
+  </article>
+{% else %}
+  <div class="panel empty">没有找到符合条件的技能。</div>
+{% endfor %}
+</section>
+<p class="plaza-note">此处仅展示技能介绍。技能内容通过桌面客户端按账号权限提供。</p>
+{% endblock %}

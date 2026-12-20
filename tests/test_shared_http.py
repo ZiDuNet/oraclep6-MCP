@@ -7,6 +7,7 @@ import sqlite3
 import threading
 import time
 from contextlib import asynccontextmanager
+from pathlib import Path
 
 import httpx2 as httpx
 import pytest
@@ -77,6 +78,35 @@ def test_bearer_rotation_and_failed_vault_write(vault, monkeypatch):
     assert credentials.REMOTE_TOKEN not in vault
 
 
+def test_remote_only_server_creates_the_global_token(p6, vault, monkeypatch):
+    vault.pop(credentials.HTTP_TOKEN, None)
+    p6.set(
+        transport="stdio",
+        remote_enabled=True,
+        remote_privacy_ack=True,
+        remote_nps_server=config.NPS_BRIDGE,
+        remote_public_host=HOST,
+    )
+
+    class Server:
+        started = True
+
+        def startup(self, *args, **kwargs):
+            pass
+
+        def run(self):
+            pass
+
+    monkeypatch.setattr(http_server, "make_server", lambda *args, **kwargs: Server())
+    from p6mcp import settings_logic
+
+    monkeypatch.setattr(settings_logic, "port_free", lambda port: True)
+    assert http_server.serve(managed=True) == 0
+    assert credentials.http_token(create=False)
+    saved = Path(config.config_path()).read_text(encoding="utf-8")
+    assert credentials.HTTP_TOKEN not in json.loads(saved)
+
+
 def wait_for(state):
     end = time.monotonic() + 20
     while runtime.read_status("remote")["state"] != state:
@@ -92,7 +122,7 @@ def live(p6, vault):
            remote_allow_writes=True)
     local = credentials.http_token()
     store = Store()
-    bearer = store.issue_bearer(RESOURCE)
+    bearer = local
     srv = http_server.make_server(port, managed=True)
     thread = threading.Thread(target=srv.run, daemon=True)
     thread.start()
@@ -130,30 +160,26 @@ def test_auth_routes_and_live_rotation(live, p6):
     url, local, bearer, store = live
     assert post(url, {}).status_code == 401
     denied = post(url, {"host": HOST})
-    assert denied.status_code == 401 and "resource_metadata" in denied.headers["www-authenticate"]
-    assert post(url, headers("test-npc-key")).status_code == 401
-    assert post(url, headers(local)).status_code == 401
-    assert post(url, headers(bearer, False)).status_code == 401
+    assert denied.status_code == 401 and "resource_metadata" not in denied.headers["www-authenticate"]
+    assert post(url, headers("wrong-token")).status_code == 401
+    assert post(url, headers(local)).status_code == 200
     assert post(url, {**headers(local, False), "x-forwarded-host": HOST}).status_code == 403
     assert post(url, headers(local, False)).status_code == 200
     assert post(url, headers(bearer)).status_code == 200
     assert post(url, {**headers(bearer), "host": "elsewhere.test"}).status_code == 421
     metadata = httpx.get(url.removesuffix("/mcp") + "/.well-known/oauth-protected-resource/mcp",
                          headers={"host": HOST}, trust_env=False)
-    assert metadata.json()["resource"] == RESOURCE
+    assert metadata.status_code == 404
     new_local = credentials.regenerate_http_token()
     assert post(url, headers(local, False)).status_code == 401
     assert post(url, headers(new_local, False)).status_code == 200
-    new_remote = store.issue_bearer(RESOURCE)
     assert post(url, headers(bearer)).status_code == 401
-    assert post(url, headers(new_remote)).status_code == 200
-    assert store.revoke(store.grants()[0]["id"])
-    assert post(url, headers(new_remote)).status_code == 401
+    assert post(url, headers(new_local)).status_code == 200
     assert post(url, headers(new_local, False)).status_code == 200
     for path in [config.config_path(), store.path, runtime.status_path("remote")]:
         with open(path, "rb") as f:
             contents = f.read()
-        assert all(value.encode() not in contents for value in (local, new_local, bearer, new_remote, "test-npc-key"))
+        assert all(value.encode() not in contents for value in (local, new_local, "test-npc-key"))
 
 
 def test_toggle_and_reconfigure_without_resetting_local_session(live, p6):
@@ -173,35 +199,36 @@ def test_toggle_and_reconfigure_without_resetting_local_session(live, p6):
             assert post(url, headers(local, False)).status_code == 403
             assert post(url, headers(bearer)).status_code == 200
             p6.set(transport="http", remote_public_host="new.example", remote_public_url="https://new.example")
-            assert post(url, headers(bearer)).status_code == 421
             end = time.monotonic() + 20
-            while runtime.read_status("remote").get("url") != "https://new.example/mcp":
+            while runtime.read_status("remote").get("state") == "running":
                 assert time.monotonic() < end
                 await asyncio.sleep(0.1)
-            assert not store.check_access(bearer)
+            while runtime.read_status("remote").get("state") != "running":
+                assert time.monotonic() < end
+                await asyncio.sleep(0.1)
+            assert post(url, {**headers(bearer, False), "host": "new.example"}).status_code == 200
             assert (await client.list_tools()).tools
     asyncio.run(run())
 
 
 def test_simultaneous_permissions_and_confirmation_ownership(live, p6):
-    url, local, bearer, store = live
+    url, local, bearer, _store = live
     args = {"project": "DEMO-A", "items": [{"task_code": "A1020", "remaining_days": 12}]}
+    p6.set(remote_allow_writes=True)
+    wait_for("running")
 
     async def run():
-        async with session(url, local, False) as pc:
-            async with session(url, bearer) as remote:
-                local_tools, remote_tools = await asyncio.gather(pc.list_tools(), remote.list_tools())
-                assert "p6_delete_project" in {t.name for t in local_tools.tools}
-                forbidden = {"p6_delete_project", "p6_use_database", "p6_shop_install", "p6_export_xer"}
-                assert not forbidden.intersection(t.name for t in remote_tools.tools)
-                assert (await remote.call_tool("p6_update_activities", args)).is_error
-                assert _body(await remote.call_tool("p6_list_projects", {}))["rows"]
-            editor = store.issue_bearer(RESOURCE, edits=True)
-            async with session(url, editor) as remote:
-                dry = _body(await remote.call_tool("p6_update_activities", args))
-                apply = dict(args, dry_run=False, confirmation_token=dry["confirmation_token"])
-                assert (await pc.call_tool("p6_update_activities", apply)).is_error
-                assert _body(await remote.call_tool("p6_update_activities", apply))["applied"]
+        async with session(url, local, False) as pc, session(url, bearer) as remote:
+            local_tools, remote_tools = await asyncio.gather(pc.list_tools(), remote.list_tools())
+            assert "p6_delete_project" in {t.name for t in local_tools.tools}
+            forbidden = {"p6_delete_project", "p6_use_database", "p6_shop_install", "p6_export_xer"}
+            assert not forbidden.intersection(t.name for t in remote_tools.tools)
+            assert _body(await remote.call_tool("p6_list_projects", {}))["rows"]
+            dry = _body(await remote.call_tool("p6_update_activities", args))
+            apply = dict(args, dry_run=False, confirmation_token=dry["confirmation_token"])
+            assert (await pc.call_tool("p6_update_activities", apply)).is_error
+            applied = _body(await remote.call_tool("p6_update_activities", apply))
+            assert applied["applied"]
     asyncio.run(run())
     assert p6.sql("SELECT remain_drtn_hr_cnt FROM TASK WHERE task_code='A1020'")[0][0] == 96
 

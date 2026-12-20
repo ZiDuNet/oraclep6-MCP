@@ -196,7 +196,7 @@ def serve(port: Optional[int] = None, *, managed: bool = False) -> int:
     st = config.load()
     port = int(port or st.http_port)
     try:
-        if not managed or config.local_http_enabled(st.transport):
+        if not managed or config.local_http_enabled(st.transport) or remote_wanted(st):
             credentials.http_token(create=True)
     except credentials.SecretStoreError as e:
         runtime.write_status("error", port, str(e))

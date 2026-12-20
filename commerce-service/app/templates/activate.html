@@ -1,0 +1,25 @@
+{% extends "base.html" %}
+{% block content %}
+<div class="narrow-page">
+{% if confirmed or (message and not message.error and '设备授权成功' in message.text) %}
+  <h1>已确认本机授权</h1><p>请返回 P6 MCP，几秒后即可查看 {{ user.email }} 的登录结果。</p>
+  <a href="/account" class="btn secondary">查看我的设备</a>
+{% else %}
+  <h1>确认登录 P6 MCP</h1><p>当前账号 <strong>{{ user.email }}</strong></p>
+  <section class="auth-card">
+    {% if subscribed is undefined or subscribed %}
+    <form method="post" action="/activate">
+      <label>核对客户端显示的授权码<input class="code-input" name="user_code" value="{{ code }}" placeholder="XXXX-XXXX" pattern="[A-Fa-f0-9]{4}-?[A-Fa-f0-9]{4}" required></label>
+      <button class="btn primary full" type="submit">确认授权</button>
+    </form>
+    <p class="form-foot">授权码 10 分钟内有效。请只确认本人发起且授权码一致的登录请求。</p>
+    {% else %}
+    <p>此账号暂无有效订阅。请切换至已开通订阅的账号或联系管理员。</p>
+    <a class="btn secondary" href="/account">管理订阅</a>
+    {% endif %}
+    <a class="btn secondary" href="/login?next={{ ('/activate?code=' ~ (code|urlencode))|urlencode }}">切换账号</a>
+  </section>
+{% endif %}
+</div>
+{% endblock %}
+

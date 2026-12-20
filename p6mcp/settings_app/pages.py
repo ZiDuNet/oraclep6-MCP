@@ -429,8 +429,7 @@ class ServerPage(QWidget):
         self.setObjectName("mcpService")
         lay = QVBoxLayout(self)
         lay.setContentsMargins(0, 0, 6, 0)
-        self.tabs = ChoiceTabs([("local", tr("srv.local")), ("remote", tr("nav.remote")),
-                                ("access", tr("srv.access"))], self.show_section)
+        self.tabs = ChoiceTabs([("local", tr("srv.local")), ("remote", tr("nav.remote"))], self.show_section)
         lay.addWidget(self.tabs)
         self.local_page = QWidget()
         local = QVBoxLayout(self.local_page)
@@ -529,8 +528,10 @@ class ServerPage(QWidget):
                  self.restart_btn, self.logs_btn], *self.remote_page.access_keys()]
 
     def show_section(self, key: str) -> None:
+        if key == "access":
+            key = "remote"
         self.tabs.set_current(key)
-        self.port_row.setVisible(key != "access")
+        self.port_row.setVisible(key != "remote")
         self.local_page.setVisible(key == "local")
         self.remote_page.setVisible(key != "local")
         if key != "local":

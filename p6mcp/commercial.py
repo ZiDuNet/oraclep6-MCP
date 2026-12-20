@@ -35,6 +35,14 @@ _SESSION_LOCK = threading.Lock()
 _ACCESS: dict[str, tuple[float, str, str]] = {}
 
 
+class ServiceResponseError(PermissionError):
+    """An HTTP response from the commercial service, with its status code."""
+
+    def __init__(self, status_code: int, message: str):
+        super().__init__(message)
+        self.status_code = status_code
+
+
 @contextmanager
 def _session_lock():
     """Serialize single-use refresh rotation across the tray and Windows stdio processes."""
@@ -111,7 +119,7 @@ def request(path: str, payload: Optional[dict] = None, token: Optional[str] = No
             detail = json.loads(e.read().decode("utf-8")).get("error")
         except (ValueError, UnicodeDecodeError):
             detail = None
-        raise PermissionError(detail or f"云服务请求被拒绝 ({e.code})") from None
+        raise ServiceResponseError(e.code, detail or f"云服务请求失败 ({e.code})") from None
     except (urllib.error.URLError, TimeoutError) as e:
         raise ConnectionError(f"无法连接云服务中心: {e}") from e
 
@@ -237,6 +245,15 @@ def require_tool(tool: str, source: str) -> None:
         raise PermissionError(f"当前套餐未开通 {source} 数据源权限")
 
 
+def require_runtime() -> None:
+    """Block a commercial server transport before it accepts requests without entitlement."""
+    if not required():
+        return
+    state = status()
+    if not state.get("valid"):
+        raise PermissionError(state.get("error") or "请先登录云服务中心并确认订阅有效")
+
+
 def begin_login() -> dict:
     result = request("/api/v1/auth/device", {"device_id": device_id(), "device_name": platform.node() or "P6 MCP"})
     # Older service versions redirect unauthenticated /activate requests without preserving the code.
@@ -310,6 +327,17 @@ def _status_online() -> dict:
             return {"enabled": True, "required": required(), "valid": True, "mode": "online", "claims": claims}
     except credentials.SecretStoreError as e:
         return {"enabled": True, "required": required(), "valid": False, "mode": "login", "error": str(e)}
+    except ServiceResponseError as e:
+        if e.status_code in (401, 403):
+            return _rejected_status(str(e))
+        # Rate limits and server-side failures are transient. They must not
+        # revoke a valid offline entitlement or turn a service outage into
+        # an account denial.
+    except PermissionError as e:
+        # An HTTP 401/403 is an authoritative service decision (for example,
+        # device revoked or account disabled), not evidence of a network outage.
+        # Never turn that rejection into a seven-day offline entitlement.
+        return _rejected_status(str(e))
     except (OSError, ValueError, KeyError):
         pass
     path = _entitlement_path()
@@ -330,7 +358,34 @@ def _status_online() -> dict:
                 "error": str(e)}
 
 
+def _rejected_status(error: str) -> dict:
+    """Keep read-only visibility for a genuinely expired signed entitlement,
+    while refusing an unexpired cached credential after an explicit denial."""
+    try:
+        with open(_entitlement_path(), encoding="utf-8") as source:
+            claims = verify_envelope(json.load(source))
+        if _claim_time(claims, "subscription_expires_at") <= datetime.now(UTC):
+            return {"enabled": True, "required": required(), "valid": False, "mode": "expired",
+                    "claims": claims, "error": "订阅已到期，当前仅允许只读查询，请续费"}
+    except (FileNotFoundError, OSError, ValueError, KeyError, PermissionError):
+        pass
+    return {"enabled": True, "required": required(), "valid": False, "mode": "login", "error": error}
+
+
 def logout() -> None:
+    # Best-effort revocation before deleting local credentials. A network
+    # failure must still let the user log out of this computer.
+    token = None
+    if url():
+        try:
+            token, _ = _refresh_session()
+        except (OSError, ValueError, KeyError, PermissionError, ConnectionError):
+            pass
+    if token:
+        try:
+            request("/api/v1/auth/logout", {}, token=token, method="POST")
+        except (OSError, ValueError, KeyError, PermissionError, ConnectionError):
+            pass
     with _STATUS_LOCK, _session_lock():
         _STATUS_CACHE.pop(url(), None)
         _ACCESS.pop(url(), None)
