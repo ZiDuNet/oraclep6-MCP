@@ -89,6 +89,7 @@ Type: files; Name: "{group}\Désinstaller P6 MCP.lnk"
 
 [Icons]
 Name: "{group}\{cm:SettingsShortcut}"; Filename: "{app}\p6mcp-settings.exe"; IconFilename: "{app}\p6mcp.ico"
+Name: "{autodesktop}\PrimaPilot"; Filename: "{app}\p6mcp-settings.exe"; IconFilename: "{app}\p6mcp.ico"
 Name: "{group}\{cm:UninstallProgram,PrimaPilot}"; Filename: "{uninstallexe}"
 
 [Run]
