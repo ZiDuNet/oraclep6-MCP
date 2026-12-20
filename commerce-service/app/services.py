@@ -110,8 +110,6 @@ def issue_device_session(con, user_id: int, device_uid: str, device_name: str) -
         "SELECT * FROM devices WHERE user_id=? AND device_uid=?",
         (user_id, device_uid),
     ).fetchone()
-    if existing and existing["revoked_at"]:
-        raise PermissionError("该设备已被解绑，请使用新的设备标识重新激活")
     if not existing:
         count = con.execute(
             "SELECT COUNT(*) FROM devices WHERE user_id=? AND revoked_at IS NULL",
@@ -123,6 +121,18 @@ def issue_device_session(con, user_id: int, device_uid: str, device_name: str) -
             "INSERT INTO devices(user_id,device_uid,name,last_seen_at) VALUES(?,?,?,?)",
             (user_id, device_uid, device_name[:100], iso()),
         ).lastrowid
+    elif existing["revoked_at"]:
+        count = con.execute(
+            "SELECT COUNT(*) FROM devices WHERE user_id=? AND revoked_at IS NULL",
+            (user_id,),
+        ).fetchone()[0]
+        if count >= sub["seats"]:
+            raise PermissionError(f"当前套餐最多允许 {sub['seats']} 台设备，请先解绑旧设备")
+        device_id = existing["id"]
+        con.execute(
+            "UPDATE devices SET revoked_at=NULL,last_seen_at=?,name=? WHERE id=?",
+            (iso(), device_name[:100], device_id),
+        )
     else:
         device_id = existing["id"]
         con.execute("UPDATE devices SET last_seen_at=?,name=? WHERE id=?", (iso(), device_name[:100], device_id))

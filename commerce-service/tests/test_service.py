@@ -278,6 +278,38 @@ def test_member_can_revoke_device_from_account_page(client):
     assert client.post("/api/v1/auth/refresh", json={"refresh_token": token["refresh_token"]}).status_code == 401
 
 
+def test_revoked_device_can_reactivate_with_a_new_browser_approval(client):
+    make_user(client)
+    login(client, "planner@test.local", "planner-password-2026")
+    old = authorize_device(client)
+    with client.db.read() as con:
+        device_id = con.execute("SELECT id FROM devices WHERE device_uid='test-device-0001'").fetchone()[0]
+    assert client.post(
+        f"/account/devices/{device_id}/revoke",
+        headers={"Origin": "http://testserver", "Referer": "http://testserver/account"},
+        follow_redirects=False,
+    ).status_code == 303
+    assert client.post("/api/v1/auth/refresh", json={"refresh_token": old["refresh_token"]}).status_code == 401
+    assert client.get(
+        "/api/v1/skills", headers={"Authorization": f"Bearer {old['access_token']}"}
+    ).status_code == 401
+
+    new = authorize_device(client)
+    assert new["access_token"] != old["access_token"]
+    assert client.get(
+        "/api/v1/skills", headers={"Authorization": f"Bearer {new['access_token']}"}
+    ).status_code == 200
+    assert client.get(
+        "/api/v1/skills", headers={"Authorization": f"Bearer {old['access_token']}"}
+    ).status_code == 401
+    with client.db.read() as con:
+        active = con.execute(
+            "SELECT COUNT(*) FROM devices WHERE user_id=(SELECT id FROM users WHERE email='planner@test.local') "
+            "AND revoked_at IS NULL"
+        ).fetchone()[0]
+    assert active == 1
+
+
 def test_group_catalog_cannot_be_accessed_by_name(client):
     make_user(client)
     make_user(client, "member@test.local", groups=("乙烯项目",))
