@@ -25,10 +25,12 @@
 环境要求 Python 3.11 或更高版本。项目已在现有 PrimaPilot 虚拟环境中验证。
 
 ```powershell
-cd 'C:\Users\wushuo\Desktop\P6开源\技能商店与程序更新-服务端'
+cd commerce-service
+python -m venv .venv
+.\.venv\Scripts\python -m pip install -r requirements.txt
 Copy-Item .env.example .env
 # 修改 .env 的管理员邮箱和密码
-..\P6-MCP-CN\.venv\Scripts\python -m app.main
+.\.venv\Scripts\python -m app.main
 ```
 
 管理后台：`http://127.0.0.1:8080/admin`
@@ -41,16 +43,27 @@ Copy-Item .env.example .env
 浏览器验收使用的演示账号已加入“精选用户”组，并已开通一年演示订阅。演示凭据只用于本机
 审核，不能用于生产。
 
+生产环境必须设置 `P6C_ENV=production`、HTTPS 公网地址和 `P6C_COOKIE_SECURE=true`。
+生产模式会拒绝弱默认密钥、短会话密钥和 HTTP Cookie。完整步骤见
+[部署与运营](docs/DEPLOYMENT.md)。
+
+依赖文件：
+
+- `requirements.in`：直接依赖范围。
+- `requirements.txt`：已解析的 30 个运行时包精确版本。
+
+使用 `python -m pip install -r requirements.txt` 安装运行时依赖，开发测试使用 `.[dev]`。
+
 ## 测试
 
 ```powershell
-..\P6-MCP-CN\.venv\Scripts\python -m pytest -q
-..\P6-MCP-CN\.venv\Scripts\python -m ruff check app tests run.py
+..\.venv\Scripts\python -m pytest -q
+..\.venv\Scripts\python -m ruff check app tests run.py
 ```
 
 自动化测试使用临时数据库，不会读写真实 P6 数据或发起真实扣款。
 
-当前服务端测试为 21 项通过，Ruff 检查通过。客户端原项目全量测试为 1077 项通过、1 项跳过。
+当前服务端测试为 34 项通过，Ruff 检查通过。客户端原项目全量测试为 1077 项通过、1 项跳过。
 加入更新鉴权后的商业功能、无障碍、自动更新和技能商店定向测试为 64 项通过。真实客户端源码
 连接本机 8080 服务后，已走通设备授权、Ed25519 验签、4 项精选技能下载、更新查询鉴权、
 更新清单验签、安装包 SHA-256 校验、设备解绑及解绑后令牌拒绝。

@@ -21,9 +21,10 @@ from . import __version__
 from .db import Database, iso
 from .security import Signer, verify_password
 from .services import catalog, create_user, create_web_session, group_names, subscription, web_user
-from .settings import get_settings
+from .settings import get_settings, validate_settings
 
 settings = get_settings()
+validate_settings(settings)
 db = Database(settings.data_dir / "commerce.db")
 signer = Signer(settings.data_dir / "keys")
 templates = Jinja2Templates(directory=str(Path(__file__).parent / "templates"))
@@ -385,7 +386,12 @@ def run() -> None:
     import uvicorn
 
     uvicorn.run(
-        "app.main:app", host=os.getenv("P6C_HOST", "127.0.0.1"), port=int(os.getenv("P6C_PORT", "8080")), reload=False
+        "app.main:app",
+        host=os.getenv("P6C_HOST", "127.0.0.1"),
+        port=int(os.getenv("P6C_PORT", "8080")),
+        reload=False,
+        proxy_headers=True,
+        forwarded_allow_ips=os.getenv("P6C_FORWARDED_ALLOW_IPS", "127.0.0.1"),
     )
 
 
