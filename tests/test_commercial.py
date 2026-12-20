@@ -33,9 +33,10 @@ def cloud_env(tmp_path, monkeypatch):
                                         serialization.PublicFormat.SubjectPublicKeyInfo).decode()
     monkeypatch.setenv("P6MCP_CLOUD_URL", "https://cloud.test")
     monkeypatch.setenv("P6MCP_CLOUD_PUBLIC_KEY", pem)
+    saved = {}
     monkeypatch.setattr(commercial.credentials, "get",
-                        lambda name: "device-test" if name == commercial.DEVICE_KEY else None)
-    monkeypatch.setattr(commercial.credentials, "set", lambda *args: None)
+                        lambda name: "device-test" if name == commercial.DEVICE_KEY else saved.get(name))
+    monkeypatch.setattr(commercial.credentials, "set", lambda name, value: saved.__setitem__(name, value))
     commercial._STATUS_CACHE.clear()
     config.save({})
     assert live_commercial is commercial
@@ -199,6 +200,51 @@ def test_authoritative_http_rejection_does_not_fall_back_to_offline_entitlement(
     assert state["mode"] == "login"
 
 
+def test_missing_refresh_token_discards_a_cached_successful_status(cloud_env, monkeypatch):
+    claims = entitlement_claims(days=30)
+    commercial.save_session({"refresh_token": "refresh", "entitlement": envelope(cloud_env, claims)})
+    commercial._STATUS_CACHE[commercial.url()] = (float("inf"), {
+        "enabled": True, "valid": True, "mode": "online", "claims": claims})
+    monkeypatch.setattr(commercial.credentials, "get",
+                        lambda name: "device-test" if name == commercial.DEVICE_KEY else None)
+    state = commercial.status()
+    assert state["valid"] is False
+    assert state["mode"] == "login"
+
+
+def test_authorized_request_refreshes_once_after_access_token_expires(cloud_env, monkeypatch):
+    calls = []
+    tokens = iter(["expired-access", "fresh-access"])
+    monkeypatch.setattr(commercial, "access_token", lambda: next(tokens))
+    monkeypatch.setattr(commercial, "invalidate_access", lambda: calls.append("invalidate"))
+
+    def fake_request(path, payload=None, token=None, method=None, timeout=12):
+        calls.append((path, token))
+        if token == "expired-access":
+            raise commercial.ServiceResponseError(401, "access token expired")
+        return {"ok": True}
+
+    monkeypatch.setattr(commercial, "request", fake_request)
+    assert commercial.request_authorized("/api/v1/updates/check", {}) == {"ok": True}
+    assert calls == [("/api/v1/updates/check", "expired-access"), "invalidate",
+                     ("/api/v1/updates/check", "fresh-access")]
+
+
+def test_authorized_request_does_not_loop_when_refresh_cannot_replace_the_token(cloud_env, monkeypatch):
+    calls = []
+    monkeypatch.setattr(commercial, "access_token", lambda: "same-token")
+    monkeypatch.setattr(commercial, "invalidate_access", lambda: calls.append("invalidate"))
+
+    def fake_request(*args, **kwargs):
+        calls.append("request")
+        raise commercial.ServiceResponseError(401, "access token expired")
+
+    monkeypatch.setattr(commercial, "request", fake_request)
+    with pytest.raises(commercial.ServiceResponseError, match="expired"):
+        commercial.request_authorized("/api/v1/updates/check", {})
+    assert calls == ["request", "invalidate", "request"]
+
+
 def test_logout_revokes_the_remote_session_before_deleting_credentials(cloud_env, monkeypatch):
     calls = []
     monkeypatch.setattr(commercial, "_refresh_session", lambda: ("access-token", {}))
@@ -293,6 +339,47 @@ def test_account_does_not_show_verified_without_complete_claims(qtbot, monkeypat
     assert "登录后自动同步" in page.user.text()
 
 
+def test_account_shows_signed_display_name_and_plan_name(qtbot, monkeypatch):
+    from types import SimpleNamespace
+
+    from p6mcp.settings_app.account_page import AccountPage
+
+    monkeypatch.setattr(commercial, "managed", lambda: True)
+    monkeypatch.setattr(commercial, "status", lambda: {"enabled": True, "valid": False, "mode": "login",
+                                                       "claims": {}})
+    page = AccountPage(SimpleNamespace(data={}, error=lambda *_args: None))
+    qtbot.addWidget(page)
+    claims = {**entitlement_claims(), "plan": "ceshi", "display_name": "郑永强", "plan_name": "测试版"}
+    page._status({"enabled": True, "valid": True, "mode": "online", "claims": claims})
+    assert "郑永强" in page.user.text()
+    assert page.plan_value.text() == "测试版"
+
+
+def test_account_maps_legacy_plan_code_to_chinese(qtbot, monkeypatch):
+    from types import SimpleNamespace
+
+    from p6mcp.settings_app.account_page import AccountPage
+
+    monkeypatch.setattr(commercial, "managed", lambda: True)
+    monkeypatch.setattr(commercial, "status", lambda: {"enabled": True, "valid": False, "mode": "login",
+                                                       "claims": {}})
+    page = AccountPage(SimpleNamespace(data={}, error=lambda *_args: None))
+    qtbot.addWidget(page)
+    page._status({"enabled": True, "valid": True, "mode": "online",
+                  "claims": {**entitlement_claims(), "plan": "ceshi"}})
+    assert page.plan_value.text() == "测试版"
+
+
+def test_navigation_shows_all_destinations_without_scrolling(qtbot, cloud_env, monkeypatch):
+    from test_settings_app import make
+
+    monkeypatch.setenv("P6MCP_COMMERCIAL_BUILD", "1")
+    window = make(qtbot, {"language": "zh"})
+    assert window.nav.verticalScrollBar().maximum() == 0
+    assert window.nav.verticalScrollBarPolicy() == window.nav.verticalScrollBarPolicy().ScrollBarAlwaysOff
+    assert window.nav.height() >= window.nav.sizeHintForRow(0) * window.nav.count()
+
+
 def test_commercial_start_uses_authorization_gate_before_the_workspace(qtbot, monkeypatch):
     from p6mcp import commercial
     from p6mcp.settings_app.auth_gate import AuthorizationWindow
@@ -311,7 +398,7 @@ def test_commercial_start_uses_authorization_gate_before_the_workspace(qtbot, mo
     tray._auth_approved = False
     tray.tray = None
     tray.app = app
-    tray.supervisor = type("Sup", (), {"state": None})()
+    tray.supervisor = type("Sup", (), {"state": None, "restart": lambda self: None})()
     tray.remote = type("Remote", (), {"state": None})()
     tray.updater = None
     tray._window_closed = lambda: True
@@ -332,6 +419,26 @@ def test_commercial_start_uses_authorization_gate_before_the_workspace(qtbot, mo
     assert tray._auth_gate is not gate
     assert tray.window.isHidden()
     tray._auth_gate.close()
+
+
+def test_authorization_restarts_a_failed_http_supervisor():
+    from p6mcp.settings_app.tray import TrayApp
+
+    calls = []
+    tray = TrayApp.__new__(TrayApp)
+    tray._auth_gate = object()
+    tray._auth_approved = False
+    tray._account_refresh_pending = False
+    tray.supervisor = type("Sup", (), {
+        "state": None,
+        "restart": lambda self: calls.append("restart"),
+    })()
+    tray.tick = lambda: calls.append("tick")
+    tray.show_window = lambda: calls.append("show")
+    tray._authorized()
+    assert calls == ["restart", "tick", "show"]
+    assert tray._auth_gate is None
+    assert tray._auth_approved is True
 
 
 class _StubAccountPage:
@@ -403,6 +510,7 @@ def test_managed_about_and_update_copy_use_the_configured_service(qtbot, cloud_e
     about = window.page(AboutPage)
     text = " ".join(label.text() for label in about.findChildren(QLabel))
     assert "github.com" not in text.lower()
+    assert "软件服务" not in text
     logs = window.page(LogsPage)
     assert "GitHub" not in " ".join(label.text() for label in logs.findChildren(QLabel))
 

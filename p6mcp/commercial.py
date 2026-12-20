@@ -303,10 +303,51 @@ def access_token() -> str:
     return token
 
 
+def invalidate_access() -> None:
+    """Forget only the short-lived access token after an authoritative HTTP 401."""
+    with _session_lock():
+        _ACCESS.pop(url(), None)
+        _STATUS_CACHE.pop(url(), None)
+
+
+def request_authorized(path: str, payload: Optional[dict] = None, method: Optional[str] = None,
+                       timeout: int = 12) -> dict:
+    """Call a protected API, refreshing and retrying once when the access token expired."""
+    extra = {"method": method, "timeout": timeout} if method is not None or timeout != 12 else {}
+    token = access_token()
+    try:
+        return request(path, payload, token=token, **extra)
+    except ServiceResponseError as error:
+        if error.status_code != 401:
+            raise
+        invalidate_access()
+        token = access_token()
+        return request(path, payload, token=token, **extra)
+
+
+def access_token_if_valid() -> Optional[str]:
+    """Read an unexpired token without making a request or invalidating a failed update check."""
+    try:
+        cached = _ACCESS.get(url())
+        if cached and cached[0] > time.monotonic() and cached[1] == credentials.get(REFRESH_KEY):
+            return cached[2]
+    except credentials.SecretStoreError:
+        pass
+    return None
+
+
 def status() -> dict:
     """Refresh when possible; use a verified, unexpired offline entitlement otherwise."""
     if not url():
         return {"enabled": False, "required": False, "valid": True, "mode": "open_source"}
+    try:
+        has_refresh = bool(credentials.get(REFRESH_KEY))
+    except credentials.SecretStoreError as error:
+        return {"enabled": True, "required": required(), "valid": False, "mode": "login", "error": str(error)}
+    if not has_refresh:
+        _STATUS_CACHE.pop(url(), None)
+        _ACCESS.pop(url(), None)
+        return {"enabled": True, "required": required(), "valid": False, "mode": "login"}
     cached = _STATUS_CACHE.get(url())
     if cached and cached[0] > time.monotonic():
         return cached[1]

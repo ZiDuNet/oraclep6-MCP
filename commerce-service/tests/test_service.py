@@ -168,6 +168,8 @@ def test_device_flow_signed_entitlement_and_refresh_reuse(client):
     claims = verify_signed_envelope(first["entitlement"], signer.public_pem())
     assert claims["device_id"] == "test-device-0001"
     assert claims["plan"] == "professional"
+    assert claims["display_name"] == "计划工程师"
+    assert claims["plan_name"] == "专业版"
     assert claims["features"]["writes"] is True
     assert (
         client.post("/api/v1/auth/token", json={"device_code": "wrong", "device_id": "test-device-0001"}).status_code

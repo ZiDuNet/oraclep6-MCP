@@ -211,6 +211,7 @@ class SettingsWindow(QMainWindow):
             scroll.setWidget(page_w)
             self.stack.addWidget(scroll)
         self._populate_nav()
+        self.nav.fit_to_contents()
         self.nav.currentRowChanged.connect(self._page_selected)
         self.stack.currentChanged.connect(self._sync_page)
         content.addWidget(self.stack, 1)

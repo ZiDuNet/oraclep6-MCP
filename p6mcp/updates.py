@@ -92,9 +92,8 @@ def _cloud_check(current: str, opener) -> dict:
     out = {"current": current, "latest": current, "newer": False, "mandatory": False,
            "url": commercial.url() + "/account", "assets": {}, "error": None}
     try:
-        token = commercial.access_token()
         payload = {"app_version": current, "channel": "stable", "device_id": commercial.device_id()}
-        data = commercial.request("/api/v1/updates/check", payload, token=token)
+        data = commercial.request_authorized("/api/v1/updates/check", payload)
         if not data.get("newer"):
             return out
         commercial.verify_envelope(data["manifest_signature"], expected_device=False)
@@ -113,7 +112,9 @@ def _cloud_check(current: str, opener) -> dict:
         name = data["file_name"]
         out.update(latest=data["version"], newer=True, mandatory=bool(data["mandatory"]),
                    url=data["url"], assets={name: data["url"]}, cloud=True, sha256=data["sha256"])
-        out["access_token"] = token
+        # Existing callers use this convenience field for the download. Read
+        # the token obtained by the request without forcing another refresh.
+        out["access_token"] = commercial.access_token_if_valid()
     except Exception as e:
         out["error"] = f"{type(e).__name__}: {e}"
     return out

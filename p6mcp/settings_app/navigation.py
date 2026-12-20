@@ -57,7 +57,7 @@ class NavigationDelegate(QStyledItemDelegate):
 
     def sizeHint(self, option, index) -> QSize:
         height = option.fontMetrics.height()
-        return QSize(220, height + (14 if index.data(SECTION_ROLE) else 20))
+        return QSize(220, height + (8 if index.data(SECTION_ROLE) else 15))
 
 
 class Navigation(QListWidget):
@@ -72,7 +72,7 @@ class Navigation(QListWidget):
             self.setItemDelegate(NavigationDelegate(self))
         self.setSpacing(0)
         self.setHorizontalScrollBarPolicy(Qt.ScrollBarPolicy.ScrollBarAlwaysOff)
-        self.setVerticalScrollMode(QListWidget.ScrollMode.ScrollPerPixel)
+        self.setVerticalScrollBarPolicy(Qt.ScrollBarPolicy.ScrollBarAlwaysOff)
         self.setMouseTracking(True)
         self.setUniformItemSizes(False)
 
@@ -89,6 +89,14 @@ class Navigation(QListWidget):
         item.setData(SECTION_ROLE, False)
         item.setToolTip(tr(key))
         self.addItem(item)
+
+    def fit_to_contents(self) -> None:
+        """Keep every destination visible at a stable sidebar height, including on short screens."""
+        height = 2 * self.frameWidth()
+        for row in range(self.count()):
+            section = bool(self.item(row).data(SECTION_ROLE))
+            height += self.fontMetrics().height() + (8 if section else 15)
+        self.setFixedHeight(height)
 
     def set_page(self, page: int) -> None:
         """Select a page by its index in PAGES, independently of section header rows."""

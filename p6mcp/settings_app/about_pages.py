@@ -209,20 +209,17 @@ class AboutPage(QWidget):
         priv.setWordWrap(True)
         bl.addWidget(priv)
         lay.addWidget(box)
-        box, ll = group(tr("about.project"))
-        if commercial.managed():
-            box.setTitle("软件服务")
-            ll.addWidget(note("账号、订阅、技能商店与软件更新由当前配置的软件服务中心提供。"))
-        else:
+        if not commercial.managed():
+            box, ll = group(tr("about.project"))
             link = QLabel(f'<a href="{updates.REPO_URL}">{updates.REPO_URL}</a>')
             link.setOpenExternalLinks(True)
             link.setTextInteractionFlags(Qt.TextInteractionFlag.TextBrowserInteraction)
             ll.addWidget(link)
-        lic = QLabel(tr("about.license"))
-        lic.setWordWrap(True)
-        ll.addWidget(lic)
-        ll.addWidget(note(tr("about.trademark")))
-        lay.addWidget(box)
+            lic = QLabel(tr("about.license"))
+            lic.setWordWrap(True)
+            ll.addWidget(lic)
+            ll.addWidget(note(tr("about.trademark")))
+            lay.addWidget(box)
         lay.addStretch(1)
 
     def refresh(self) -> None:

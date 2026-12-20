@@ -137,10 +137,23 @@ def _get(path: str, opener) -> bytes:
         state = commercial.status()
         if not state.get("valid") or not state.get("claims"):
             raise ValueError("请先登录云服务中心并验证订阅，再读取技能商店")
-        headers["Authorization"] = f"Bearer {commercial.access_token()}"
-    req = urllib.request.Request(url, headers=headers)
-    with opener(req, timeout=TIMEOUT) as resp:
-        data = resp.read(MAX_BYTES + 1)
+        try:
+            token = commercial.access_token()
+            req = urllib.request.Request(url, headers={**headers, "Authorization": f"Bearer {token}"})
+            with opener(req, timeout=TIMEOUT) as resp:
+                data = resp.read(MAX_BYTES + 1)
+        except urllib.error.HTTPError as error:
+            if error.code != 401:
+                raise
+            commercial.invalidate_access()
+            token = commercial.access_token()
+            req = urllib.request.Request(url, headers={**headers, "Authorization": f"Bearer {token}"})
+            with opener(req, timeout=TIMEOUT) as resp:
+                data = resp.read(MAX_BYTES + 1)
+    else:
+        req = urllib.request.Request(url, headers=headers)
+        with opener(req, timeout=TIMEOUT) as resp:
+            data = resp.read(MAX_BYTES + 1)
     if len(data) > MAX_BYTES:
         raise ValueError(_t("{path} of the catalog is larger than {kb} KB",
                             path=path, kb=MAX_BYTES // 1024))

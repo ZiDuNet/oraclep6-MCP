@@ -89,11 +89,14 @@ def verify_signed_envelope(envelope: dict, public_pem: str) -> dict:
 def entitlement_payload(user, device, plan, subscription, groups: list[str], offline_days: int = 7) -> dict:
     issued = now()
     expires = datetime.fromisoformat(subscription["expires_at"])
+    plan_name = plan["plan_name"] if "plan_name" in plan.keys() else plan["name"]
     return {
         "schema": 1,
         "sub": str(user["id"]),
         "email": user["email"],
+        "display_name": (user["name"] or "").strip() or user["email"],
         "plan": plan["code"],
+        "plan_name": (plan_name or "").strip() or plan["code"],
         "device_id": device["device_uid"],
         "features": json.loads(plan["features_json"]),
         "seats": plan["seats"],

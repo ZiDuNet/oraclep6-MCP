@@ -264,6 +264,9 @@ class TrayApp(QObject):
         self._auth_gate = None
         self._auth_approved = True
         self._account_refresh_pending = True
+        if self.supervisor is not None:
+            self.supervisor.restart()
+            self.tick()
         self.show_window()
 
     def _authorization_closed(self) -> None:

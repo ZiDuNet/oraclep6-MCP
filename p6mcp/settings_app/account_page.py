@@ -14,6 +14,16 @@ from p6mcp import commercial, credentials, i18n
 from p6mcp.settings_app import a11y
 from p6mcp.settings_app.common import Job, note, pill, start
 
+_LEGACY_PLAN_NAMES = {"professional": "专业版", "ceshi": "测试版"}
+
+
+def _identity(claims: dict) -> tuple[str, str]:
+    """Resolve presentation fields while keeping old signed entitlements readable."""
+    user = str(claims.get("display_name") or claims.get("email") or "").strip()
+    code = str(claims.get("plan") or "").strip()
+    plan = str(claims.get("plan_name") or _LEGACY_PLAN_NAMES.get(code, code) or "—").strip()
+    return user, plan
+
 
 def _metric(parent: QWidget, title: str) -> tuple[QFrame, QLabel, QLabel]:
     card = QFrame(parent)
@@ -265,18 +275,19 @@ class AccountPage(QWidget):
             self.data_value.setText("保留在本机")
             self.data_detail.setText("账号服务只处理身份、订阅与更新。")
         elif result.get("mode") == "expired":
+            user, plan = _identity(claims)
             pill(self.state, "warn", "订阅已到期 · 只读模式")
-            self.user.setText(f"{claims.get('email', '')}\n续费后可恢复套餐内的写入功能。")
+            self.user.setText(f"{user}\n续费后可恢复套餐内的写入功能。")
             self.auth_value.setText("已到期")
             self.auth_detail.setText("当前仅保留只读查询能力。")
-            self.plan_value.setText(str(claims.get("plan", "—")).replace("professional", "专业版"))
+            self.plan_value.setText(plan)
             self.plan_detail.setText(f"有效期至 {str(claims.get('subscription_expires_at', ''))[:10]}")
             self.data_value.setText("保留在本机")
             self.data_detail.setText("计划文件不会自动上传。")
         elif result.get("valid"):
+            user, plan = _identity(claims)
             pill(self.state, "ok", "连接正常" + (" · 离线授权" if result.get("mode") == "offline" else ""))
-            plan = str(claims.get("plan", "")).replace("professional", "专业版")
-            self.user.setText(f"{claims.get('email', '')}\n{plan}  ·  有效期至 "
+            self.user.setText(f"{user}\n{plan}  ·  有效期至 "
                               f"{str(claims.get('subscription_expires_at', ''))[:10]}")
             self.auth_value.setText("已授权")
             self.auth_detail.setText("设备与当前账号绑定，连接状态正常。")
