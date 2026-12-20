@@ -47,9 +47,28 @@ def backup(client_id: str, path: str) -> Optional[str]:
     folder = backup_dir(client_id)
     os.makedirs(folder, exist_ok=True)
     name = os.path.basename(path)
-    dest = os.path.join(folder, f"{name}.{datetime.now():%Y%m%d_%H%M%S_%f}.bak")
-    with open(path, "rb") as src, open(dest, "wb") as dst:
-        dst.write(src.read())
+    base = os.path.join(folder, f"{name}.{datetime.now():%Y%m%d_%H%M%S_%f}")
+    # The Windows wall clock can repeat a timestamp. Allocate the destination
+    # atomically so consecutive writes never overwrite an earlier backup.
+    for suffix in range(1000):
+        candidate = f"{base}.bak" if suffix == 0 else f"{base}_{suffix}.bak"
+        try:
+            fd = os.open(candidate, os.O_WRONLY | os.O_CREAT | os.O_EXCL | getattr(os, "O_BINARY", 0))
+        except FileExistsError:
+            continue
+        try:
+            with open(path, "rb") as src, os.fdopen(fd, "wb") as dst:
+                dst.write(src.read())
+        except BaseException:
+            try:
+                os.remove(candidate)
+            except OSError:
+                pass
+            raise
+        dest = candidate
+        break
+    else:
+        raise ClientFileError(f"Cannot allocate a unique backup name for {path}")
     old = sorted(f for f in os.listdir(folder) if f.startswith(name + ".") and f.endswith(".bak"))
     for f in old[:-KEEP_BACKUPS]:
         try:

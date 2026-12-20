@@ -5,10 +5,10 @@ from __future__ import annotations
 from PySide6.QtCore import Qt
 from PySide6.QtWidgets import QFrame, QGridLayout, QHBoxLayout, QLabel, QPushButton, QVBoxLayout, QWidget
 
-from p6mcp import clients, settings_logic, skills
+from p6mcp import clients, config, settings_logic, skills
 from p6mcp.i18n import tr
 from p6mcp.settings_app import a11y
-from p6mcp.settings_app.common import brand_pixmap, group, note, pill
+from p6mcp.settings_app.common import brand_pixmap, note, pill
 
 
 def connection_ready(data: dict) -> bool:
@@ -34,25 +34,25 @@ class DashboardPage(QWidget):
         self.details = {}
         self.buttons = {}
         layout = QVBoxLayout(self)
-        layout.setContentsMargins(4, 4, 12, 16)
-        layout.setSpacing(16)
+        layout.setContentsMargins(0, 0, 8, 12)
+        layout.setSpacing(12)
 
         hero = QFrame()
         hero.setObjectName("homeHero")
-        if not a11y.high_contrast():
-            hero.setStyleSheet("#homeHero { background: #e6f2f4; border: 1px solid #c6dfe3; border-radius: 10px; }")
         row = QHBoxLayout(hero)
-        row.setContentsMargins(28, 25, 28, 25)
-        row.setSpacing(24)
+        row.setContentsMargins(24, 20, 24, 20)
+        row.setSpacing(26)
         text = QVBoxLayout()
         eyebrow = QLabel(tr("home.eyebrow"))
         eyebrow.setObjectName("homeEyebrow")
+        eyebrow.setVisible(False)
         text.addWidget(eyebrow)
         title = QLabel(tr("home.title"))
         title.setObjectName("homeTitle")
         title.setWordWrap(True)
         text.addWidget(title)
         subtitle = note(tr("home.intro"))
+        subtitle.setObjectName("homeIntro")
         subtitle.setMaximumWidth(720)
         text.addWidget(subtitle)
         actions = QHBoxLayout()
@@ -69,7 +69,7 @@ class DashboardPage(QWidget):
         row.addLayout(text, 1)
         logo = QLabel()
         logo.setAlignment(Qt.AlignmentFlag.AlignCenter)
-        pm = brand_pixmap("p6mcp-lockup", 76, self.devicePixelRatioF())
+        pm = brand_pixmap("p6mcp-lockup-on-dark", 58, self.devicePixelRatioF())
         if pm is not None:
             logo.setPixmap(pm)
             logo.setMinimumWidth(min(310, pm.width()))
@@ -79,19 +79,26 @@ class DashboardPage(QWidget):
         self.hero = hero
         self.hero_logo = logo
 
+        section_title = QLabel(tr("home.next.title"))
+        section_title.setObjectName("homeSectionTitle")
+        layout.addWidget(section_title)
+
         grid = QGridLayout()
-        grid.setHorizontalSpacing(14)
-        grid.setVerticalSpacing(14)
+        grid.setHorizontalSpacing(10)
+        grid.setVerticalSpacing(10)
         for index, (key, target) in enumerate((("source", "nav.database"), ("clients", "nav.clients"),
                                                ("skills", "nav.skills"), ("service", "nav.server"))):
             card = QFrame()
-            card.setObjectName("statusCard")
-            if not a11y.high_contrast():
-                card.setStyleSheet("#statusCard { background: white; border: 1px solid #d8e1ea; border-radius: 8px; }")
+            card.setProperty("card", True)
             box = QVBoxLayout(card)
-            box.setContentsMargins(18, 16, 18, 16)
-            box.setSpacing(9)
+            box.setContentsMargins(16, 13, 16, 13)
+            box.setSpacing(7)
             heading = QHBoxLayout()
+            number = QLabel(f"{index + 1:02d}")
+            number.setObjectName("stepNumber")
+            number.setAlignment(Qt.AlignmentFlag.AlignCenter)
+            number.setFixedSize(28, 24)
+            heading.addWidget(number)
             label = QLabel(tr("home.card." + key))
             label.setObjectName("cardTitle")
             heading.addWidget(label)
@@ -101,9 +108,9 @@ class DashboardPage(QWidget):
             heading.addWidget(state)
             box.addLayout(heading)
             detail = note("")
-            detail.setMinimumHeight(self.fontMetrics().height() * 3)
+            detail.setMinimumHeight(self.fontMetrics().height() * 2)
             box.addWidget(detail, 1)
-            button = QPushButton(tr("home.open"))
+            button = QPushButton(tr("home.open." + key))
             button.setProperty("secondary", True)
             button.clicked.connect(lambda _checked=False, page=target: self.win.open_page(page))
             box.addWidget(button, 0, Qt.AlignmentFlag.AlignLeft)
@@ -116,8 +123,8 @@ class DashboardPage(QWidget):
         layout.addLayout(grid)
         self.status_grid = grid
 
-        capabilities, cap_layout = group(tr("home.capabilities"))
-        cap_layout.addWidget(note(tr("home.capabilities.text")))
+        capabilities = note(tr("home.capabilities.text"))
+        capabilities.setObjectName("homeCapability")
         layout.addWidget(capabilities)
         layout.addStretch(1)
         self._narrow = None
@@ -133,17 +140,16 @@ class DashboardPage(QWidget):
 
     def _sync_layout(self) -> None:
         narrow = self.width() < 680
-        show_logo = not narrow and self.width() >= 820
-        if self._narrow != narrow:
-            self.hero.setVisible(not narrow)
-            self._narrow = narrow
+        show_logo = not narrow and self.width() >= 1020
+        columns = 1 if narrow else 2
+        if self._narrow != columns:
+            self._narrow = columns
+            for index, key in enumerate(("source", "clients", "skills", "service")):
+                card = self.buttons[key].parentWidget()
+                self.status_grid.addWidget(card, index // columns, index % columns)
         if self._show_logo != show_logo:
             self.hero_logo.setVisible(show_logo)
             self._show_logo = show_logo
-        columns = 1 if narrow else 2
-        for index, key in enumerate(("source", "clients", "skills", "service")):
-            card = self.buttons[key].parentWidget()
-            self.status_grid.addWidget(card, index // columns, index % columns)
 
     def resizeEvent(self, event) -> None:
         super().resizeEvent(event)
@@ -169,6 +175,14 @@ class DashboardPage(QWidget):
              tr("home.skill.count", n=len(offered)))
         self.details["skills"].setText(tr("home.skills.detail", synced=len(synced), found=len(installed)))
 
-        transport = self.win.data.get("transport", "stdio")
-        pill(self.statuses["service"], "ok", tr("home.service.local"))
-        self.details["service"].setText(tr("home.service." + transport, port=self.win.data.get("http_port", 39217)))
+        data = self.win.data
+        local = config.local_http_enabled(data.get("transport", "stdio"))
+        remote = data.get("remote_enabled") and data.get("remote_privacy_ack") and data.get("remote_public_host")
+        if remote:
+            label = tr("home.service.shared") if local else tr("nav.remote")
+            detail = "both" if local else "remote"
+        else:
+            label = tr("home.service.local")
+            detail = "http" if local else "stdio"
+        pill(self.statuses["service"], "ok", label)
+        self.details["service"].setText(tr("home.service." + detail, port=data.get("http_port", 39217)))

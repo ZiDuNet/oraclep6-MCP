@@ -117,7 +117,7 @@ stay outside this repository.
   deny|connections|revoke|revoke-all|forget` (`forget` runs at uninstall). `manage.py` stores the NPS Bridge
   address and NPC vkey (Credential Manager `remote:npc_vkey`); `supervise.py` `RemoteHost` runs the remote server
   and bundled NPC, writing `%LOCALAPPDATA%\P6MCP\logs\npc.conf` with the Bridge address and vkey. NPS manages
-  the tunnel whose target is the local remote MCP service, `127.0.0.1:39218` by default, and its own public port.
+  the tunnel whose target is the shared local MCP listener, `127.0.0.1:39217` by default, and its own public port.
   The vkey remains in this persistent user configuration and is not a command-line argument.
   The user's HTTPS reverse proxy targets the NPS tunnel port and preserves the public Host. Its public origin
   (`remote_public_url`) is independent of the Bridge address. Server-side TLS and Basic authentication stay in
@@ -313,7 +313,9 @@ stay outside this repository.
   own Host/Origin protection on) behind `Guard`, an ASGI middleware that checks on every HTTP request the Host
   (127.0.0.1 or localhost on this port, 421), a browser Origin (same local origin only, 403) and
   `Authorization: Bearer <token>` (`hmac.compare_digest`, 401); uvicorn bound to 127.0.0.1 only. The token is
-  the Credential Manager one. `serve()` refuses a busy port (exit 3) and reports through the status file.
+  the Credential Manager one for local requests. The same listener routes a public Host to the remote app, whose
+  managed Bearer token or OAuth grant is checked by `remote/store.py`. NPC carries only the NPS vkey and never the
+  MCP Bearer token. `serve()` refuses a busy port (exit 3) and reports through the status file.
 - `p6mcp/runtime.py`: rotating logs in `%LOCALAPPDATA%\P6MCP\logs` (`setup_logging(name)`, level from config;
   the stdio server never logs to stdout), the HTTP status file `http_status.json` (`write_status` retries the
   rename: a reader blocks it on Windows; `read_status` turns a dead pid into stopped), `pid_alive` (no

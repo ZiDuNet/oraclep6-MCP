@@ -1,12 +1,7 @@
-"""The Shop page of the Settings window: P6 skills shared by users on GitHub (p6mcp.shop).
+"""Browse the current catalog and stage installs or updates in the settings window.
 
-The catalog is read only when the page is first shown or on Refresh (nothing when the shop is turned off on
-the Tools and safety page), and each skill only when it is needed (its details, or Install before the skill was
-read); reads run on the thread pool, one at a time. The skills show as cards or list rows (settings_app.cards; the
-view is window state, not a setting). Install, Update and Remove edit win.data like the Skills page: they take
-effect after Save (and Install skills on the Clients page for the clients' skills folders). Restore core skills is
-the Skills page's action. Built-in entries of a 1.8.2 catalog show as needing a newer MCP for Primavera P6 and are
-never read.
+Only SkillsPage manages the local library. Fetch the index on first display or refresh,
+and fetch individual skills on demand for details or installation.
 """
 
 from __future__ import annotations
@@ -15,22 +10,21 @@ from typing import Callable, Optional
 
 from PySide6.QtCore import Qt
 from PySide6.QtGui import QIcon
-from PySide6.QtWidgets import (QComboBox, QDialog, QGridLayout, QHBoxLayout, QInputDialog, QLabel, QLineEdit, QMenu,
-                               QProgressBar, QPushButton, QSizePolicy, QSpacerItem, QVBoxLayout, QWidget)
+from PySide6.QtWidgets import (QDialog, QFrame, QGridLayout, QHBoxLayout, QInputDialog, QLabel, QLineEdit,
+                               QMenu, QProgressBar, QPushButton, QSizePolicy, QSpacerItem, QVBoxLayout, QWidget)
 
-from p6mcp import settings_logic, shop, skills
+from p6mcp import commercial, settings_logic, shop, skills
 from p6mcp.i18n import tr
 from p6mcp.settings_app import a11y
-from p6mcp.settings_app.cards import (GRID, LIST, Badge, Card, CardView, Elided, Flow, ViewToggle, bold,
+from p6mcp.settings_app.cards import (GRID, LIST, Badge, Card, CardView, ChoiceTabs, Elided, Flow, ViewToggle, bold,
                                       card_button, icon_button, later, mono_font, primary, retain_hidden)
 from p6mcp.settings_app.common import Job, ask, muted, note, pill, start
 from p6mcp.settings_app.guidance_pages import SkillsPage
 from p6mcp.settings_app.skill_details import Action, SkillDetails
 
-FILTERS = ("all", "read", "writes", "installed", "updates")
+FILTERS = ("all", "available", "installed", "updates")
 STATUS_LEVEL = {shop.INSTALLED: "ok", shop.UPDATE: "warn", shop.CONFLICT: "warn", shop.NEWER_APP: "warn"}
 INSTALLABLE = (shop.AVAILABLE, shop.UPDATE, shop.CONFLICT)  # Install (Update for UPDATE) is offered
-REMOVABLE = (shop.INSTALLED, shop.UPDATE)
 LIST_COLUMNS = (("id", 10), ("state", 8), ("author", 6), ("version", 4))  # list cells, hidden last first
 
 
@@ -55,7 +49,7 @@ class ShopCard(Card):
             for w in (self.ident, self.title, self.author, self.version, self.badge):
                 muted(bold(w))
             self.badge.setContentsMargins(u, 0, u, 0)  # in line with the text of the badges below
-            self.install_btn, self.remove_btn = QPushButton(), QPushButton()
+            self.install_btn = QPushButton()
             self.details_btn = icon_button(QIcon.ThemeIcon.DialogInformation, tr("skill.details"), lambda: None)
             self._row(page.actions_width)
             retain_hidden(self.actions, self.details_btn)
@@ -83,11 +77,6 @@ class ShopCard(Card):
             primary(self.install_btn)  # the main action of the card (accent colour)
         self.install_btn.setToolTip(tr("shop.status." + st) if st in (shop.NEWER_APP, shop.CONFLICT) else "")
         self.install_btn.setAccessibleName(tr("cards.action", action=self.install_btn.text(), name=ident))
-        self.remove_btn = card_button(tr("shop.remove"), lambda: page.run(key, page.remove))
-        self.remove_btn.setAccessibleName(tr("cards.action", action=tr("shop.remove"), name=ident))
-        # a list row has room for one action: Update or Install, else Remove (the menu and the details have both)
-        if not (st in REMOVABLE if grid else st == shop.INSTALLED):
-            self.remove_btn.hide()
 
         def details():
             page.run(key, page.details)
@@ -95,8 +84,6 @@ class ShopCard(Card):
             icon_button(QIcon.ThemeIcon.DialogInformation, tr("skill.details"), details)
         self.details_btn.setAccessibleName(tr("cards.action", action=tr("skill.details"), name=ident))
         self.open_fn = lambda: page.run(key, page.details)
-        self.delete_fn = lambda: page.run(key, page.remove) if (page.row(key) or {}).get("status") in REMOVABLE \
-            else None
         self.setAccessibleName(tr("cards.name", id=ident, title=e["title"]) if e.get("title") else ident)
         self.setAccessibleDescription(" ".join(x for x in (
             e.get("description") or "",
@@ -107,24 +94,23 @@ class ShopCard(Card):
             self._row(page.actions_width)
             return
         g = QGridLayout(self)
-        g.setContentsMargins(u * 2, u * 2, u * 2, u * 2)
+        g.setContentsMargins(u + 4, u + 3, u + 4, u + 3)
         g.setHorizontalSpacing(u)
         g.setVerticalSpacing(u // 2)
         g.addWidget(self.ident, 0, 0)
         g.addWidget(self.badge, 0, 1, Qt.AlignmentFlag.AlignRight)
         g.addWidget(self.title, 1, 0, 1, 2)
         by = QHBoxLayout()
-        by.setSpacing(u * 2)
+        by.setSpacing(u + 4)
         by.addWidget(self.author)
         by.addWidget(self.version)
         by.addStretch(1)
         g.addLayout(by, 2, 0, 1, 2)
         g.addWidget(self.desc, 3, 0, 1, 2)
-        g.addItem(QSpacerItem(0, u, QSizePolicy.Policy.Minimum, QSizePolicy.Policy.Expanding), 4, 0)
+        g.addItem(QSpacerItem(0, u // 2, QSizePolicy.Policy.Minimum, QSizePolicy.Policy.Expanding), 4, 0)
         buttons = QHBoxLayout()
         buttons.setSpacing(u)
         buttons.addWidget(self.install_btn)
-        buttons.addWidget(self.remove_btn)
         buttons.addStretch(1)
         buttons.addWidget(self.details_btn)
         g.addLayout(buttons, 5, 0, 1, 2)
@@ -137,7 +123,6 @@ class ShopCard(Card):
         al.setContentsMargins(0, 0, 0, 0)
         al.setSpacing(u)
         al.addWidget(self.install_btn)
-        al.addWidget(self.remove_btn)
         al.addStretch(1)
         self.actions.setFixedWidth(actions_width)
         lay = QHBoxLayout(self)
@@ -170,12 +155,16 @@ class ShopPage(QWidget):
         self.dialog: Optional[SkillDetails] = None
         self.stale = False  # a skill read was newer than the index: read the index again when idle
         lay = QVBoxLayout(self)
-        lay.addWidget(note(tr("shop.intro", repo=shop.REPO)))
+        lay.setContentsMargins(0, 0, 0, 0)
+        lay.setSpacing(9)
+        self.intro = note()
+        lay.addWidget(self.intro)
 
         bar = QHBoxLayout()
         flow = Flow()
         flow.setSpacing(self.fontMetrics().averageCharWidth())
         self.search = QLineEdit()
+        self.search.setObjectName("shopSearch")
         self.search.setPlaceholderText(tr("shop.search"))
         self.search.setAccessibleName(tr("shop.search"))
         self.search.setClearButtonEnabled(True)
@@ -183,24 +172,35 @@ class ShopPage(QWidget):
         self.search.setMaximumWidth(self.fontMetrics().averageCharWidth() * 60)
         self.search.setSizePolicy(QSizePolicy.Policy.Expanding, QSizePolicy.Policy.Fixed)
         self.search.textChanged.connect(lambda *_a: self.refresh())
-        self.filter = QComboBox()
-        for f in FILTERS:
-            self.filter.addItem(tr("shop.filter." + f), f)
-        self.filter.setAccessibleName(tr("shop.filter"))
-        self.filter.setToolTip(tr("shop.filter"))
-        self.filter.currentIndexChanged.connect(lambda *_a: self.refresh())
+        self.filter_value = "all"
+        self.filter = ChoiceTabs([("all", tr("shop.filter.all")), ("available", tr("shop.status.available")),
+                                  ("installed", tr("shop.filter.installed")), ("updates", tr("shop.filter.updates")),
+                                  ("more", tr("shop.filter.more"))], self._set_filter)
+        self.filter.set_current("all")
+        self.filter_menu = QMenu(self)
+        for value in ("read", "writes"):
+            action = self.filter_menu.addAction(tr("shop.filter." + value))
+            action.triggered.connect(lambda _checked=False, item=value: self._set_filter(item))
         self.reload_btn = QPushButton(tr("shop.reload"))
         self.reload_btn.clicked.connect(self.load)
-        self.restore_btn = QPushButton(tr("skill.restore"))
-        self.restore_btn.clicked.connect(lambda: self.win.page(SkillsPage).restore_core())
-        for w in (self.search, self.filter, self.reload_btn, self.restore_btn):
+        for w in (self.search, self.reload_btn):
             flow.addWidget(w)
         bar.addLayout(flow, 1)
         view = settings_logic.ui_view(settings_logic.load_ui_state(), "shop")
         self.toggle = ViewToggle(view, {GRID: tr("view.grid"), LIST: tr("view.list")})
         self.toggle.changed.connect(self.set_view)
         bar.addWidget(self.toggle, 0, Qt.AlignmentFlag.AlignTop)
-        lay.addLayout(bar)
+        self.toolbar = QWidget()
+        self.toolbar.setLayout(bar)
+        lay.addWidget(self.toolbar)
+        filters = QHBoxLayout()
+        filters.setSpacing(8)
+        filters.addWidget(self.filter)
+        filters.addStretch(1)
+        self.filters = QWidget()
+        filters.setContentsMargins(0, 0, 0, 0)
+        self.filters.setLayout(filters)
+        lay.addWidget(self.filters)
         self.state = a11y.live(QLabel())
         self.state.setWordWrap(True)
         lay.addWidget(self.state)
@@ -211,20 +211,56 @@ class ShopPage(QWidget):
         self.busy.setAccessibleName(tr("shop.loading"))
         self.busy.setVisible(False)
         lay.addWidget(self.busy)
+        self.gate = QFrame()
+        self.gate.setObjectName("shopGate")
+        gate = QVBoxLayout(self.gate)
+        gate.setContentsMargins(28, 34, 28, 34)
+        gate.setSpacing(13)
+        self.gate_title = QLabel("登录后使用云端技能商店")
+        self.gate_title.setObjectName("shopGateTitle")
+        self.gate_title.setAlignment(Qt.AlignmentFlag.AlignCenter)
+        gate.addWidget(self.gate_title)
+        self.gate_text = note("登录后可查看当前账号可安装的技能。")
+        self.gate_text.setObjectName("shopGateText")
+        self.gate_text.setAlignment(Qt.AlignmentFlag.AlignCenter)
+        gate.addWidget(self.gate_text)
+        self.gate_login_btn = QPushButton("前往登录")
+        self.gate_login_btn.setProperty("primary", True)
+        self.gate_login_btn.setMinimumSize(150, 42)
+        self.gate_login_btn.clicked.connect(lambda: self.win.open_page("nav.account"))
+        gate.addWidget(self.gate_login_btn, 0, Qt.AlignmentFlag.AlignCenter)
+        self.gate.setVisible(False)
+        self.gate.setSizePolicy(QSizePolicy.Policy.Expanding, QSizePolicy.Policy.Maximum)
+        lay.addWidget(self.gate)
         self.view = CardView(view)
-        lay.addWidget(self.view, 1)
-        lay.addWidget(note(tr("shop.review_note")))
+        lay.addWidget(self.view)
+        self.review_note = note(tr("shop.review_note"))
+        lay.addWidget(self.review_note)
+        self.refresh()
+
+    def _set_filter(self, value: str) -> None:
+        if value == "more":
+            self.filter_menu.exec(self.filter.buttons["more"].mapToGlobal(
+                self.filter.buttons["more"].rect().bottomLeft()))
+            self.filter.set_current(self.filter_value if self.filter_value in FILTERS else "more")
+            return
+        self.filter_value = value
+        self.filter.set_current(value if value in FILTERS else "more")
+        self.filter.buttons["more"].setText(
+            tr("shop.filter.more") if value in FILTERS else tr("shop.filter." + value))
         self.refresh()
 
     def access_keys(self) -> list[list[QWidget]]:
-        return [[self.reload_btn, self.restore_btn]]
+        return [[self.reload_btn, self.view.empty_btn, self.gate_login_btn,
+                 *(card.details_btn for card in self.view.items)]]
 
     def enabled(self) -> bool:
         return self.win.data.get("shop_enabled", True) is not False
 
     def showEvent(self, event) -> None:  # the catalog is read when the page is first shown
         super().showEvent(event)
-        if self.index is None and self.job is None and self.enabled():
+        retry = commercial.url() and (self.index or {}).get('error')
+        if (self.index is None or retry) and self.job is None and self.enabled():
             self.load()
         else:
             self.refresh()  # the Skills page or the Tools page may have changed win.data
@@ -263,20 +299,26 @@ class ShopPage(QWidget):
         return dict(e, status=shop.status(self.win.data, e), edited=bool(mine and skills.edited(mine)))
 
     def entries(self) -> list[dict]:
+        """Only the catalog supplies rows. Local installs determine the badges and actions."""
         rows = shop.search((self.index or {}).get("skills") or [], self.search.text())
-        f = self.filter.currentData()
         out = []
-        for e in rows:
-            e = self._entry(e)
+        for entry in rows:
+            e = self._entry(entry)
             st = e["status"]
             keep = {"all": True, "read": not e.get("writes"), "writes": bool(e.get("writes")),
-                    "installed": st in (shop.INSTALLED, shop.UPDATE), "updates": st == shop.UPDATE}[f]
+                    "available": st in (shop.AVAILABLE, shop.CONFLICT),
+                    "installed": st in (shop.INSTALLED, shop.UPDATE),
+                    "updates": st == shop.UPDATE}[self.filter_value]
             if keep:
                 out.append(e)
         return out
 
     def refresh(self) -> None:
+        self.intro.setVisible(not commercial.url())
+        if not commercial.url():
+            self.intro.setText(tr("shop.intro", repo=shop.REPO))
         catalog = (self.index or {}).get("skills") or []
+        gate_visible = False
         if not self.enabled():
             pill(self.state, "info", tr("shop.off"))
             self.view.set_empty("")
@@ -287,17 +329,28 @@ class ShopPage(QWidget):
             pill(self.state, "info", tr("shop.not_loaded"))
             self.view.set_empty("")
         elif self.index.get("error"):
-            pill(self.state, "warn", tr("shop.error", err=self.index["error"]))
-            self.view.set_empty(tr("shop.unreachable"), tr("shop.retry"), self.load)
+            auth_required = commercial.url() and "请先登录云服务中心" in str(self.index["error"])
+            if auth_required:
+                gate_visible = True
+                self.state.clear()
+                self.state.setStyleSheet("")
+            else:
+                pill(self.state, "warn", tr("shop.error", err=self.index["error"]))
+                self.view.set_empty(tr("shop.unreachable"), tr("shop.retry"), self.load)
         else:
             pill(self.state, "ok", tr("shop.loaded", n=len(self.index["skills"])))
             self.view.set_empty(tr("cards.no_match") if catalog else tr("shop.empty"))
+        self.gate.setVisible(gate_visible)
+        self.state.setVisible(not gate_visible)
+        for widget in (self.toolbar, self.filters, self.view, self.review_note):
+            widget.setVisible(self.enabled() and not gate_visible)
         self.reload_btn.setEnabled(self.enabled() and self.job is None)
         self.busy.setVisible(self.loading)
-        self.rows = self.entries() if self.enabled() else []
+        self.rows = self.entries() if self.enabled() and not (self.index or {}).get("error") else []
         self.actions_width = self._actions_width()
         header = ShopCard(self) if self.view.mode == LIST else None
         self.view.set_items([ShopCard(self, e) for e in self.rows], header, LIST_COLUMNS)
+        a11y.give_keys(self.access_keys()[0], set(getattr(self.win, "global_keys", ())))
         if self.dialog is not None:
             self._fill_dialog()
 
@@ -305,7 +358,7 @@ class ShopPage(QWidget):
         """Width of the action cell of a list row: its widest button."""
         b = QPushButton()
         width = 0
-        for key in ("shop.install", "shop.update", "shop.remove", "shop.reading"):
+        for key in ("shop.install", "shop.update", "shop.reading"):
             b.setText(tr(key))
             width = max(width, b.sizeHint().width())
         return max([width] + [primary(QPushButton(tr(k))).sizeHint().width() for k in ("shop.install", "shop.update")])
@@ -320,7 +373,7 @@ class ShopPage(QWidget):
     def entry(self, name: Optional[str]) -> Optional[dict]:
         """A skill of the catalog with its state here: its row, else from the whole catalog (the details dialog and
         an Install waiting for its read act on a skill the search or the filter may hide meanwhile)."""
-        if name is None or not self.enabled():
+        if name is None or not self.enabled() or (self.index or {}).get("error"):
             return None
         return self.row(name) or next((self._entry(x) for x in (self.index or {}).get("skills") or []
                                        if x["name"] == name), None)
@@ -340,17 +393,15 @@ class ShopPage(QWidget):
         menu.setAttribute(Qt.WidgetAttribute.WA_DeleteOnClose)  # built for each opening
         menu.setToolTipsVisible(True)
         st = e["status"]
-        for key, label, fn, on in (
-                ("install", "shop.update" if st == shop.UPDATE else "shop.install",
-                 lambda: self.request_install(name), st in INSTALLABLE and name not in self.reading),
-                ("remove", "shop.remove", lambda: self.run(name, self.remove), st in REMOVABLE),
-                ("details", "skill.details", lambda: self.run(name, self.details), True)):
-            if key == "details":
-                menu.addSeparator()
-            act = menu.addAction(tr(label))
-            act.setObjectName(key)
-            act.setEnabled(on)
-            act.triggered.connect(lambda _c=False, f=fn: later(f))
+        if st in INSTALLABLE:
+            install = menu.addAction(tr("shop.update" if st == shop.UPDATE else "shop.install"))
+            install.setObjectName("install")
+            install.setEnabled(name not in self.reading)
+            install.triggered.connect(lambda: later(lambda: self.request_install(name)))
+            menu.addSeparator()
+        details = menu.addAction(tr("skill.details"))
+        details.setObjectName("details")
+        details.triggered.connect(lambda: later(lambda: self.run(name, self.details)))
         return menu
 
     # -- one skill of the catalog
@@ -416,7 +467,10 @@ class ShopPage(QWidget):
     def info(self, e: dict) -> dict:
         return {"key": e["name"], "title": e.get("title") or skills.PREFIX + e["name"],
                 "name": skills.PREFIX + e["name"], "author": e.get("author"), "version": e.get("version"),
-                "state": state(e), "issue_url": f"{shop.REPO_URL}/issues/{e['issue']}" if e.get("issue") else None,
+                "state": state(e),
+                "source": ("info", tr("skill.kind.shop")),
+                "issue_url": f"{shop.REPO_URL}/issues/{e['issue']}"
+                if e.get("issue") and not commercial.url() else None,
                 "description": e.get("description") or "", "tools": e.get("tools") or [],
                 "writes": bool(e.get("writes")), "md": "", "note": tr("shop.review_note")}
 
@@ -428,13 +482,10 @@ class ShopPage(QWidget):
                               lambda: self.request_install(name), st in INSTALLABLE and name not in self.reading,
                               tr("shop.status." + st) if st in (shop.NEWER_APP, shop.CONFLICT) else "",
                               primary=True))
-        if st in REMOVABLE:
-            out.append(Action("remove", tr("shop.remove"), lambda: self.remove(name)))
         return out
 
     def details(self) -> Optional[SkillDetails]:
-        """The details dialog of the current skill: SKILL.md is read when the skill was not read yet; Install,
-        Update and Remove act from it and it follows their result."""
+        """Read the catalog's SKILL.md on demand and follow installs and updates in the dialog."""
         e = self.current()
         if e is None:
             return None
@@ -445,9 +496,10 @@ class ShopPage(QWidget):
         return dlg
 
     def _fill_dialog(self) -> None:
-        """The open dialog after an install or a removal (also when the filter no longer shows the skill)."""
+        """Refresh the open dialog even when a filter now hides its skill."""
         e = self.entry(self.dialog.info.get("key"))
         if e is None:
+            self.dialog.close()
             return
         text = self.dialog.md.toPlainText()
         self.dialog.fill(self.info(e), self.dialog_actions(e))
@@ -476,7 +528,7 @@ class ShopPage(QWidget):
                 dlg.set_md(tr("shop.error", err=err))
         self.read(e, show, failed)
 
-    # -- install, update, remove
+    # -- install and update
     def request_install(self, name: str) -> None:
         """Install or Update from a card or the details: the skill is read first when it was not (sha256 checked),
         then install() asks its questions as before."""
@@ -531,12 +583,4 @@ class ShopPage(QWidget):
             return False
         self._changed(data)
         self.win.flash(tr("shop.installed", name=as_name or e["name"]))
-        return True
-
-    def remove(self, name: Optional[str] = None) -> bool:
-        e = self.entry(name) if name else self.current()
-        mine = shop.installed_as(self.win.data, e["name"]) if e else None
-        if mine is None or not ask(self, tr("shop.remove"), tr("skill.remove.ask", name=mine["name"]), warning=False):
-            return False
-        self._changed(settings_logic.remove_skill(self.win.data, mine["name"]))
         return True

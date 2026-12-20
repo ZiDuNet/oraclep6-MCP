@@ -3,12 +3,12 @@
 from __future__ import annotations
 
 from PySide6.QtCore import QSize, Qt
-from PySide6.QtGui import QColor, QFont, QPainter
+from PySide6.QtGui import QColor, QFont, QIcon, QPainter
 from PySide6.QtWidgets import QListWidget, QListWidgetItem, QStyle, QStyledItemDelegate, QStyleOptionViewItem
 
 from p6mcp.i18n import tr
 from p6mcp.settings_app import a11y
-from p6mcp.settings_app.theme import ACCENT_DARK, BORDER, INK, MUTED, icon
+from p6mcp.settings_app.theme import icon
 
 SECTION_ROLE = int(Qt.ItemDataRole.UserRole) + 31
 ICON_ROLE = int(Qt.ItemDataRole.UserRole) + 32
@@ -20,7 +20,7 @@ class NavigationDelegate(QStyledItemDelegate):
         painter.save()
         rect = option.rect
         if index.data(SECTION_ROLE):
-            painter.setPen(QColor(MUTED))
+            painter.setPen(QColor("#8da5b8"))
             font = QFont(option.font)
             font.setPointSizeF(max(8, font.pointSizeF() - 1))
             font.setBold(True)
@@ -30,17 +30,19 @@ class NavigationDelegate(QStyledItemDelegate):
             return
         selected = bool(option.state & QStyle.StateFlag.State_Selected)
         hovered = bool(option.state & QStyle.StateFlag.State_MouseOver)
+        focused = bool(option.state & QStyle.StateFlag.State_HasFocus)
         if selected or hovered:
             painter.setPen(Qt.PenStyle.NoPen)
-            painter.setBrush(QColor("#dceff0" if selected else "#edf3f7"))
+            painter.setBrush(QColor("#274861" if selected else "#1c394f"))
             painter.drawRoundedRect(rect.adjusted(10, 3, -10, -3), 7, 7)
         if selected:
-            painter.setBrush(QColor(ACCENT_DARK))
+            painter.setBrush(QColor("#58b9e6"))
             painter.drawRoundedRect(rect.left() + 10, rect.top() + 12, 4, rect.height() - 24, 2, 2)
         icon_value = index.data(ICON_ROLE)
         if icon_value is not None:
-            icon_value.paint(painter, rect.left() + 24, rect.top() + (rect.height() - 22) // 2, 22, 22)
-        painter.setPen(QColor(ACCENT_DARK if selected else INK))
+            icon_value.paint(painter, rect.left() + 24, rect.top() + (rect.height() - 22) // 2, 22, 22,
+                             mode=QIcon.Mode.Active if selected else QIcon.Mode.Normal)
+        painter.setPen(QColor("#ffffff" if selected else "#d2dee7"))
         font = QFont(option.font)
         font.setBold(selected)
         painter.setFont(font)
@@ -48,13 +50,14 @@ class NavigationDelegate(QStyledItemDelegate):
         if option.direction == Qt.LayoutDirection.RightToLeft:
             text_rect = rect.adjusted(14, 0, -58, 0)
         painter.drawText(text_rect, Qt.AlignmentFlag.AlignVCenter | Qt.AlignmentFlag.AlignLeading, index.data())
-        if not a11y.high_contrast():
-            painter.setPen(QColor(BORDER))
+        if focused and not selected:
+            painter.setPen(QColor("#8bbbd3"))
+            painter.drawLine(rect.left() + 60, rect.bottom() - 5, rect.right() - 16, rect.bottom() - 5)
         painter.restore()
 
     def sizeHint(self, option, index) -> QSize:
         height = option.fontMetrics.height()
-        return QSize(220, height + (18 if index.data(SECTION_ROLE) else 26))
+        return QSize(220, height + (14 if index.data(SECTION_ROLE) else 20))
 
 
 class Navigation(QListWidget):
@@ -67,7 +70,7 @@ class Navigation(QListWidget):
             self.setItemDelegate(a11y.MnemonicDelegate(self))
         else:
             self.setItemDelegate(NavigationDelegate(self))
-        self.setSpacing(2)
+        self.setSpacing(0)
         self.setHorizontalScrollBarPolicy(Qt.ScrollBarPolicy.ScrollBarAlwaysOff)
         self.setVerticalScrollMode(QListWidget.ScrollMode.ScrollPerPixel)
         self.setMouseTracking(True)
@@ -82,7 +85,7 @@ class Navigation(QListWidget):
 
     def add_page(self, key: str, icon_name: str) -> None:
         item = QListWidgetItem(tr(key))
-        item.setData(ICON_ROLE, icon(icon_name))
+        item.setData(ICON_ROLE, icon(icon_name, "#b6c9d8"))
         item.setData(SECTION_ROLE, False)
         item.setToolTip(tr(key))
         self.addItem(item)

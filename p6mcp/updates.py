@@ -14,6 +14,7 @@ import subprocess
 import sys
 import urllib.request
 from typing import Optional
+from urllib.parse import urlsplit
 
 from p6mcp import __version__
 
@@ -59,6 +60,9 @@ def check(current: str = __version__, opener=urllib.request.urlopen) -> dict:
     """{current, latest, newer, mandatory, url, assets {name: download url}, error}. Never raises.
     mandatory: the latest release, or a published release between this version and it, has a line starting
     with "Mandatory update" in its notes (a copy that skipped a mandatory release still takes the latest)."""
+    from p6mcp import commercial
+    if commercial.url():
+        return _cloud_check(current, opener)
     out = {"current": current, "latest": None, "newer": False, "mandatory": False, "url": f"{REPO_URL}/releases",
            "assets": {}, "error": None}
     try:
@@ -74,6 +78,39 @@ def check(current: str = __version__, opener=urllib.request.urlopen) -> dict:
         return out
     if out["newer"]:
         out["mandatory"] = is_mandatory(data.get("body")) or _mandatory_between(current, tag, opener)
+    return out
+
+
+def _cloud_check(current: str, opener) -> dict:
+    """Check the configured commercial update service, without touching P6 data."""
+    from p6mcp import commercial
+    out = {"current": current, "latest": current, "newer": False, "mandatory": False,
+           "url": commercial.url() + "/account", "assets": {}, "error": None}
+    try:
+        token = commercial.access_token()
+        payload = {"app_version": current, "channel": "stable", "device_id": commercial.device_id()}
+        data = commercial.request("/api/v1/updates/check", payload, token=token)
+        if not data.get("newer"):
+            return out
+        commercial.verify_envelope(data["manifest_signature"], expected_device=False)
+        # The signature covers the release identity. Verify its fields separately
+        # because the envelope itself contains a base64-encoded JSON payload.
+        import base64
+        signed = json.loads(base64.urlsafe_b64decode(
+            data["manifest_signature"]["payload"] + "=" * (-len(data["manifest_signature"]["payload"]) % 4)))
+        for key in ("version", "file_name", "sha256", "size", "url", "mandatory"):
+            if signed[key] != data[key]:
+                raise ValueError("更新清单与签名内容不一致")
+        asset_url = urlsplit(data["url"])
+        service_url = urlsplit(commercial.url())
+        if (asset_url.scheme, asset_url.netloc) != (service_url.scheme, service_url.netloc):
+            raise ValueError("更新包下载地址不属于已配置的云服务中心")
+        name = data["file_name"]
+        out.update(latest=data["version"], newer=True, mandatory=bool(data["mandatory"]),
+                   url=data["url"], assets={name: data["url"]}, cloud=True, sha256=data["sha256"])
+        out["access_token"] = token
+    except Exception as e:
+        out["error"] = f"{type(e).__name__}: {e}"
     return out
 
 
@@ -161,6 +198,20 @@ def download(info: dict, folder: Optional[str] = None, opener=urllib.request.url
     if not version or not info.get("newer"):
         raise ValueError("no newer release to download")
     name = installer_name(version)
+    if info.get("cloud"):
+        assets = info.get("assets") or {}
+        if len(assets) != 1:
+            raise ValueError("云端更新清单必须包含一个安装包")
+        name, source = next(iter(assets.items()))
+        folder = folder or updates_dir()
+        os.makedirs(folder, exist_ok=True)
+        dest = os.path.join(folder, name)
+        got = _fetch_cloud(source, dest, opener, info.get("access_token"))
+        if got != info.get("sha256"):
+            if os.path.exists(dest):
+                os.remove(dest)
+            raise ValueError("云端安装包 SHA-256 不匹配，已删除")
+        return dest
     assets = info.get("assets") or {}
     if name not in assets or SUMS not in assets:
         raise ValueError(f"release {version} has no {name} or {SUMS}")
@@ -186,6 +237,32 @@ def download(info: dict, folder: Optional[str] = None, opener=urllib.request.url
         os.remove(dest)
         raise ValueError(f"{name}: SHA256 {got} does not match {SUMS} ({want}); the file was deleted")
     return dest
+
+
+def _fetch_cloud(url: str, dest: str, opener, access_token: Optional[str] = None) -> str:
+    """Download a signed-manifest asset. The payload hash is verified by download()."""
+    from p6mcp import commercial
+    from urllib.parse import urlsplit
+
+    asset, service = urlsplit(url), urlsplit(commercial.url())
+    if (asset.scheme, asset.netloc) != (service.scheme, service.netloc):
+        raise ValueError("更新包下载地址不属于已配置的云服务中心")
+    h, tmp = hashlib.sha256(), dest + ".part"
+    if not access_token:
+        raise ValueError("云端更新需要有效的设备访问令牌")
+    req = urllib.request.Request(url, headers={"User-Agent": f"p6mcp/{__version__}",
+                                               "Authorization": f"Bearer {access_token}"})
+    try:
+        with opener(req, timeout=DOWNLOAD_TIMEOUT) as resp, open(tmp, "wb") as fh:
+            for chunk in iter(lambda: resp.read(1 << 16), b""):
+                fh.write(chunk)
+                h.update(chunk)
+        os.replace(tmp, dest)
+    except BaseException:
+        if os.path.exists(tmp):
+            os.remove(tmp)
+        raise
+    return h.hexdigest()
 
 
 # ----------------------------------------------------------------- an update waiting for the next sign-in

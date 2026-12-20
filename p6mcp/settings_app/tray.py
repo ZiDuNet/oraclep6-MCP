@@ -21,7 +21,7 @@ MUTEX = "P6MCP-Tray"  # the installer's AppMutex: setup asks to close the app wh
 
 
 def instance_name() -> str:
-    return f"p6mcp-tray-{getpass.getuser()}"
+    return f"{config.APP_DIR_NAME.lower()}-tray-{getpass.getuser()}"
 
 
 def signal_running_instance() -> bool:
@@ -102,7 +102,7 @@ class TrayApp(QObject):
         self.app = app
         self.supervisor = sup or supervisor.Supervisor()
         from p6mcp.remote.supervise import RemoteHost
-        self.remote = remote or RemoteHost()  # remote access server and tunnel (only while remote access is on)
+        self.remote = remote or RemoteHost(self.supervisor)
         self.approvals: dict = {}  # pending request id -> ApprovalDialog
         self.pair_listener = None  # p6mcp.remote.pairing.PairListener while remote access is on
         self._last_message = None  # what the last tray notification was about ("approve": a connection request)
@@ -203,15 +203,23 @@ class TrayApp(QObject):
             self.window.remote_state(rst)
 
     def stop_remote(self) -> None:
-        """Stop remote access now: the tunnel and the server stop, and remote access is turned off (saved), so it
-        does not start again on the next tick."""
+        """Stop NPC and switch off remote access, keeping any active local HTTP sessions."""
         self.remote.stop()
         st = config.load()
         data, _steps = config.read_file(st.config_path) if st.config_path else (None, [])
         if data is not None and data.get("remote_enabled"):
             config.save(dict(data, remote_enabled=False))
-        if self.window is not None and not self.window.dirty():
-            self.window.reload()
+        if self.window is not None:
+            if not self.window.dirty():
+                self.window.reload()
+            elif self.window.saved is not None:
+                from p6mcp import settings_logic
+                from p6mcp.settings_app.remote_page import RemotePage
+                self.window.saved["remote_enabled"] = False
+                self.window.data["remote_enabled"] = False
+                self.window.disk = settings_logic.file_stamp()
+                self.window.page(RemotePage).refresh()
+                self.window.page_changed()
         for dlg in list(self.approvals.values()):
             dlg.reject()
         self.approvals.clear()
@@ -227,6 +235,11 @@ class TrayApp(QObject):
         from p6mcp.remote.supervise import remote_wanted
         st = config.load()
         if not remote_wanted(st):
+            for dlg in list(self.approvals.values()):
+                dlg.reject()
+            self.approvals.clear()
+            if self.tray is not None:
+                self.approve_act.setVisible(False)
             self._pairing(None)
             return
         self._pairing(st)
@@ -315,7 +328,8 @@ class TrayApp(QObject):
         if self.tray is None:
             return False
         st = config.load()
-        return (st.transport == "http" or bool(st.raw.get("run_at_startup")) or bool(st.remote_enabled)
+        return (config.local_http_enabled(st.transport)
+                or bool(st.raw.get("run_at_startup")) or bool(st.remote_enabled)
                 or bool(st.raw.get("auto_update", True))  # automatic updates run from the tray
                 or self.updater.can_install)  # updates off: a mandatory release still installs
 
@@ -383,8 +397,8 @@ class TrayApp(QObject):
     def _shutdown(self) -> None:
         self.timer.stop()
         self._pairing(None)
-        self.supervisor.stop()
         self.remote.stop()
+        self.supervisor.stop()
         if self.tray is not None:
             self.tray.hide()
         self.server.close()

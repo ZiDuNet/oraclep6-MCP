@@ -9,12 +9,12 @@ from __future__ import annotations
 import os
 from typing import Optional
 
-from PySide6.QtCore import Qt, QUrl
+from PySide6.QtCore import Qt, QTimer, QUrl
 from PySide6.QtGui import QDesktopServices, QGuiApplication
-from PySide6.QtWidgets import (QAbstractItemView, QComboBox, QHBoxLayout, QHeaderView, QLabel, QPlainTextEdit,
-                               QPushButton, QTableWidget, QTableWidgetItem, QVBoxLayout, QWidget)
+from PySide6.QtWidgets import (QAbstractItemView, QComboBox, QFileDialog, QHBoxLayout, QHeaderView, QLabel,
+                               QPlainTextEdit, QPushButton, QTableWidget, QTableWidgetItem, QVBoxLayout, QWidget)
 
-from p6mcp import clients, config, credentials, skills
+from p6mcp import clients, config, credentials, runtime, skills
 from p6mcp.clients import files
 from p6mcp.i18n import tr
 from p6mcp.settings_app import a11y
@@ -23,6 +23,18 @@ from p6mcp.jsonc import JsoncError
 from p6mcp.settings_app.common import Job, ask, group, note, pill, start
 
 STATE_LEVEL = {"registered": "ok", "outdated": "warn", "error": "error", "not_registered": "info"}
+
+
+class SkillFolderAdapter(clients.Adapter):
+    """Install the standard skill-folder layout in a directory chosen by the user."""
+
+    id, name = "custom_folder", "自定义技能目录"
+
+    def __init__(self, folder: str):
+        self.folder = folder
+
+    def skills_dir(self) -> str:
+        return self.folder
 
 
 class ClientsPage(QWidget):
@@ -34,7 +46,11 @@ class ClientsPage(QWidget):
         self.statuses: list = []
         self.job: Optional[Job] = None
         lay = QVBoxLayout(self)
-        lay.addWidget(note(tr("cl.intro")))
+        lay.setContentsMargins(0, 0, 8, 16)
+        lay.setSpacing(16)
+        intro = note(tr("cl.intro"))
+        intro.setObjectName("pageLead")
+        lay.addWidget(intro)
 
         box, bl = group(tr("cl.detected"))
         self.table = QTableWidget(0, 3)
@@ -70,6 +86,24 @@ class ClientsPage(QWidget):
         self.state = a11y.live(QLabel())
         self.state.setWordWrap(True)
         bl.addWidget(self.state)
+        self.connector = QWidget()
+        connector_row = QHBoxLayout(self.connector)
+        connector_row.setContentsMargins(0, 0, 0, 0)
+        self.endpoint = QLabel()
+        self.endpoint.setTextInteractionFlags(Qt.TextInteractionFlag.TextSelectableByMouse)
+        self.endpoint.setWordWrap(True)
+        self.copy_url = QPushButton('复制地址')
+        self.copy_url.clicked.connect(lambda: QGuiApplication.clipboard().setText(self._doubao_url()))
+        self.copy_auth = QPushButton('复制授权头')
+        self.copy_auth.setToolTip('Authorization 的值，包含 Bearer 前缀')
+        self.copy_auth.clicked.connect(self._copy_auth)
+        connector_row.addWidget(self.endpoint, 1)
+        connector_row.addWidget(self.copy_url)
+        connector_row.addWidget(self.copy_auth)
+        self.connector.hide()
+        bl.addWidget(self.connector)
+        self.connector_timer = QTimer(self, interval=2000)
+        self.connector_timer.timeout.connect(self._update_connector)
         self.skill_state = a11y.live(QLabel())  # P6 skills (p6mcp.skills) as folders in the client's skills folder
         self.skill_state.setWordWrap(True)
         bl.addWidget(self.skill_state)
@@ -107,6 +141,12 @@ class ClientsPage(QWidget):
         srow.addWidget(self.kind, 1)
         srow.addWidget(self.copy_btn)
         sl.addLayout(srow)
+        manual = QHBoxLayout()
+        self.manual_skill_btn = QPushButton(tr("cl.skill.custom.install"))
+        self.manual_skill_btn.clicked.connect(self.install_skills_to_folder)
+        manual.addWidget(self.manual_skill_btn)
+        manual.addWidget(note(tr("cl.skill.custom.note")), 1)
+        sl.addLayout(manual)
         self.text = QPlainTextEdit()
         self.text.setReadOnly(True)
         self.text.setFont(mono_font(self.font()))  # the size of the UI font (large Windows text)
@@ -121,7 +161,7 @@ class ClientsPage(QWidget):
 
     def access_keys(self) -> list[list[QWidget]]:
         return [[self.reg_btn, self.unreg_btn, self.skill_btn, self.scan_btn, self.copy_btn, self.ignore_btn,
-                 self.open_btn, self.skill_remove_btn]]
+                 self.open_btn, self.skill_remove_btn, self.manual_skill_btn]]
 
     # -- scanning
     def rescan(self) -> None:
@@ -145,7 +185,8 @@ class ClientsPage(QWidget):
         if isinstance(res, Exception):
             self.win.error(tr("cl.scan_failed", err=res))
             return
-        self.statuses = res
+        self.statuses = sorted(res, key=lambda st: (st.state == clients.NOT_INSTALLED,
+                                                    st.client not in ('workbuddy', 'doubao')))
         self.win.client_statuses = res
         self.refresh()
         self.win.page_changed()
@@ -161,9 +202,13 @@ class ClientsPage(QWidget):
             name.setData(Qt.ItemDataRole.UserRole, st.client)
             self.table.setItem(r, 0, name)
             text = tr("cl.state." + st.state) + (" " + tr("cl.running") if st.running else "")
+            connector = st.client == 'doubao' and st.transport == 'http'
+            if connector and st.state == clients.REGISTERED:
+                text = '已启用本机 HTTP'
             self.table.setItem(r, 1, QTableWidgetItem(text))
-            path = QTableWidgetItem(st.path or "")
-            path.setToolTip(st.path or "")
+            display = clients.get(st.client).skills_dir() if connector else st.path
+            path = QTableWidgetItem(display or "")
+            path.setToolTip(display or "")
             self.table.setItem(r, 2, path)
             if st.client == keep:
                 self.table.selectRow(r)
@@ -193,6 +238,17 @@ class ClientsPage(QWidget):
         installed = bool(st and st.state != clients.NOT_INSTALLED)
         self.reg_btn.setEnabled(bool(st and st.state in (clients.NOT_REGISTERED, clients.OUTDATED)))
         a11y.retext(self.reg_btn, tr("cl.repair") if st and st.state == clients.OUTDATED else tr("cl.register"))
+        is_doubao = bool(st and st.client == 'doubao' and st.transport == 'http')
+        if installed and st.client in ('workbuddy', 'doubao'):
+            a11y.retext(self.reg_btn, '一键安装' if st.state != clients.OUTDATED else '修复安装')
+        a11y.retext(self.unreg_btn, '停用豆包连接' if is_doubao else tr('cl.unregister'))
+        prepared = is_doubao and st.state == clients.REGISTERED
+        self.connector.setVisible(prepared)
+        if prepared:
+            self._update_connector()
+            self.connector_timer.start()
+        else:
+            self.connector_timer.stop()
         self.unreg_btn.setEnabled(bool(st and st.state in (clients.REGISTERED, clients.OUTDATED)))
         self.ignore_btn.setEnabled(bool(st and st.state == clients.NOT_REGISTERED))
         ignored = bool(st and st.client in self.win.data.get("clients_ignored", []))
@@ -217,6 +273,13 @@ class ClientsPage(QWidget):
                     text += " " + tr("cl.detail.token_in_file", name=st.name)
                 else:
                     text += " " + tr("cl.detail.token_prompt", name=st.name)
+            if is_doubao and installed:
+                text = ('豆包工作 › 技能·连接器·伙伴 › 新建自定义连接器  ·  HTTP  ·  请求头 Authorization'
+                        if prepared else '将启用本机 HTTP 并安装可用技能，连接器需在豆包内确认。')
+            elif is_doubao:
+                text = '未检测到豆包工作目录，请先打开豆包工作模式，然后重新检测。'
+            elif st.client == 'workbuddy' and st.state == clients.NOT_REGISTERED:
+                text = '将安装本地 MCP 和可用技能。重启 WorkBuddy 后生效。'
             pill(self.state, STATE_LEVEL.get(st.state, "idle"), text)
         self._show_skills(st, installed)
         others = st.others if st else []
@@ -227,6 +290,38 @@ class ClientsPage(QWidget):
             self.legacy_btn.setText(tr("cl.legacy.remove", key=others[0]))
 
     # -- P6 skills
+    def _doubao_url(self) -> str:
+        status = runtime.read_status()
+        if status.get('state') == 'running' and status.get('port'):
+            return clients.http_url(status['port'])
+        return clients.http_url(int((self.win.saved or {}).get('http_port', 39217)))
+
+    def _update_connector(self) -> None:
+        status = runtime.read_status()
+        local = config.local_http_enabled((self.win.saved or {}).get('transport', 'stdio'))
+        ready = local and status.get('state') == 'running' and bool(status.get('port'))
+        self.copy_url.setEnabled(ready)
+        self.copy_auth.setEnabled(ready)
+        if ready:
+            self.endpoint.setText(f'服务运行中  {self._doubao_url()}')
+        elif not local:
+            self.endpoint.setText('请在“MCP 服务”开启本机 HTTP，或安装豆包工作连接器。')
+        elif status.get('state') == 'error':
+            self.endpoint.setText('服务启动失败，请到“MCP 服务”检查端口。')
+        else:
+            self.endpoint.setText(f'等待本机服务  {self._doubao_url()}')
+
+    def _copy_auth(self) -> None:
+        try:
+            token = credentials.http_token(create=False)
+        except credentials.SecretStoreError:
+            token = None
+        if not token:
+            self.win.error('授权信息暂不可用，请重启本机 HTTP 服务。')
+            return
+        QGuiApplication.clipboard().setText(f'Bearer {token}')
+        self.win.flash('已复制 Authorization 请求头的值。')
+
     @staticmethod
     def saved_tools() -> tuple[str, bool]:
         """Tool profile and writes of the saved settings: the ones the server offers its tools under
@@ -242,12 +337,18 @@ class ClientsPage(QWidget):
         folder_ok = bool(installed and ad and ad.skills_dir())
         offered = skills.offered(*self.saved_tools(), skills.saved_config())
         state = st.skills if st else clients.SKILLS_UNSUPPORTED
-        self.skill_btn.setVisible(folder_ok)
-        self.skill_remove_btn.setVisible(folder_ok)
         self.skill_btn.setEnabled(folder_ok and bool(offered) and state != clients.SKILLS_INSTALLED)
         a11y.retext(self.skill_btn,
                     tr("cl.skill.update") if state == clients.SKILLS_OUTDATED else tr("cl.skill.install"))
         self.skill_remove_btn.setEnabled(folder_ok and state in (clients.SKILLS_INSTALLED, clients.SKILLS_OUTDATED))
+        if not folder_ok:
+            tip = tr("cl.skill.custom.hint")
+        elif state == clients.SKILLS_INSTALLED:
+            tip = tr("cl.skill.current")
+        else:
+            tip = ""
+        self.skill_btn.setToolTip(tip)
+        self.skill_remove_btn.setToolTip(tip)
         self.skill_state.setVisible(installed)
         if not installed:
             return
@@ -270,6 +371,34 @@ class ClientsPage(QWidget):
             return self._act(lambda ad: ad.remove_skills(), "cl.skill.done.remove")
         return False
 
+    def choose_skills_folder(self) -> Optional[str]:
+        """The Agent Skills folder of an unlisted client (the tests replace the native dialog)."""
+        start_dir = os.path.join(os.path.expanduser("~"), ".agents", "skills")
+        if not os.path.isdir(start_dir):
+            start_dir = os.path.expanduser("~")
+        return QFileDialog.getExistingDirectory(self, tr("cl.skill.custom.install"), start_dir) or None
+
+    def install_skills_to_folder(self) -> bool:
+        """Install all currently offered P6 skills for a client without a built-in adapter.
+
+        Adapter.install_skills keeps unrelated folders and the user's same-name skills intact.
+        """
+        folder = self.choose_skills_folder()
+        if not folder:
+            return False
+        profile, writes = self.saved_tools()
+        try:
+            res = SkillFolderAdapter(folder).install_skills(profile, writes)
+        except (ValueError, files.ClientFileError, OSError) as e:
+            self.win.error(tr("cl.skill.custom.failed", err=e))
+            return False
+        message = tr("cl.skill.custom.done", n=len(res["written"]), folder=folder)
+        if res["skipped"]:
+            message += " " + tr("cl.skill.skipped", files=", ".join(res["skipped"]))
+        self.win.flash(message)
+        self.state.setText(message)
+        return True
+
     # -- actions on the client's file
     def _act(self, fn, done_key: str) -> bool:
         st = self.status()
@@ -280,7 +409,7 @@ class ClientsPage(QWidget):
         except (ValueError, files.ClientFileError, JsoncError, OSError) as e:
             self.win.error(tr("cl.failed", name=st.name, err=e))
             return False
-        msg = tr(done_key, name=st.name, folder=res.get("folder") or "")
+        msg = res.get('notice') or tr(done_key, name=st.name, folder=res.get("folder") or "")
         if res.get("backup"):
             msg += " " + tr("cl.backup", path=res["backup"])
         if res.get("skipped"):
@@ -291,7 +420,30 @@ class ClientsPage(QWidget):
 
     def register(self) -> bool:
         http = self.target(self.win.data)
-        return self._act(lambda ad: ad.register(http=http), "cl.done.register")
+
+        def install(ad):
+            result = ad.register(http=http)
+            if ad.id not in ('workbuddy', 'doubao'):
+                return result
+            if ad.id == 'doubao' and result['path'] == config.doubao_http_path():
+                result['notice'] = '本机连接已启用，请在豆包工作中确认连接器。'
+            else:
+                result['notice'] = f'{ad.name} 已配置，请重启 {ad.name}。'
+            profile, writes = self.saved_tools()
+            if skills.offered(profile, writes, skills.saved_config()):
+                try:
+                    report = ad.install_skills(profile, writes)
+                except (OSError, ValueError, files.ClientFileError) as exc:
+                    result['notice'] += f' 技能安装失败，请点击“安装技能”重试。{exc}'
+                else:
+                    result['skipped'] = report['skipped']
+                    if report['written']:
+                        result['notice'] += f" 已写入 {len(report['written'])} 项技能。"
+                    elif not report['skipped']:
+                        result['notice'] += ' 技能已是最新。'
+            return result
+
+        return self._act(install, "cl.done.register")
 
     def unregister(self) -> bool:
         st = self.status()
@@ -320,7 +472,8 @@ class ClientsPage(QWidget):
     def _open_folder(self) -> None:
         st = self.status()
         if st and st.path:
-            folder = os.path.dirname(st.path)
+            connector = st.client == 'doubao' and st.transport == 'http'
+            folder = clients.get(st.client).skills_dir() if connector else os.path.dirname(st.path)
             while folder and not os.path.isdir(folder):
                 folder = os.path.dirname(folder)
             QDesktopServices.openUrl(QUrl.fromLocalFile(folder))

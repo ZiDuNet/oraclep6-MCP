@@ -10,6 +10,7 @@ import dataclasses
 import os
 import threading
 from collections import Counter, OrderedDict
+from contextlib import contextmanager
 from contextvars import ContextVar
 from typing import Optional
 
@@ -48,6 +49,23 @@ _engine_stats: Counter = Counter()
 # None = the saved choice. The tool list stays the one of STARTUP.
 OVERRIDE: Optional[dict] = None
 TRANSPORT = "stdio"  # "http" once http_server builds its app: one process then serves every HTTP client
+
+# The SDK runs synchronous tools in worker threads. A call must keep the same effective DB, backup state
+# and caches until it has finished, including the remote policy check and result redaction.
+tool_lock = threading.RLock()
+
+
+@contextmanager
+def remote_call():
+    """A local p6_use_database switch must never select another database for a remote client."""
+    global OVERRIDE
+    with tool_lock:
+        local_choice = OVERRIDE
+        OVERRIDE = None
+        try:
+            yield
+        finally:
+            OVERRIDE = local_choice
 
 
 def _engine_cache_clear() -> None:

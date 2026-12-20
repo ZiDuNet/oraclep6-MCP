@@ -10,11 +10,12 @@ from PySide6.QtGui import QCloseEvent, QDesktopServices, QKeySequence, QShortcut
 from PySide6.QtWidgets import (QComboBox, QFrame, QHBoxLayout, QLabel, QMainWindow, QMessageBox,
                                QPushButton, QScrollArea, QStackedWidget, QVBoxLayout, QWidget)
 
-from p6mcp import __version__, config, core_skills, i18n, settings_logic, startup
+from p6mcp import __version__, commercial, config, core_skills, i18n, settings_logic, startup
 from p6mcp.i18n import tr
 from p6mcp.settings_app import a11y
 from p6mcp.settings_app.common import pill
 from p6mcp.settings_app.about_pages import AboutPage, LogsPage
+from p6mcp.settings_app.account_page import AccountPage
 from p6mcp.settings_app.clients_page import ClientsPage
 from p6mcp.settings_app.guidance_pages import InstructionsPage, SkillsPage
 from p6mcp.settings_app.pages import DatabasePage, ServerPage, StartupPage, ToolsPage
@@ -26,22 +27,23 @@ from p6mcp.settings_app import theme
 from p6mcp.settings_app.wizard import SetupWizard
 from p6mcp.settings_app.workspace import DashboardPage
 
-PAGES = (("nav.home", DashboardPage), ("nav.database", DatabasePage), ("nav.startup", StartupPage),
+PAGES = (("nav.home", DashboardPage), ("nav.account", AccountPage), ("nav.database", DatabasePage),
+         ("nav.startup", StartupPage),
          ("nav.server", ServerPage),
-         ("nav.remote", RemotePage), ("nav.clients", ClientsPage), ("nav.tools", ToolsPage),
+         ("nav.clients", ClientsPage), ("nav.tools", ToolsPage),
          ("nav.instructions", InstructionsPage),
          ("nav.skills", SkillsPage), ("nav.shop", ShopPage), ("nav.logs", LogsPage), ("nav.about", AboutPage))
 CLIENTS_PAGE = [cls for _k, cls in PAGES].index(ClientsPage)
-HEADER_HEIGHT = 68  # logical pixels of the product header
+HEADER_HEIGHT = 72  # logical pixels of the product header
 
 NAVIGATION = (
     ("nav.section.workspace", (
         ("nav.home", "dashboard"),
+        ("nav.account", "account"),
     )),
     ("nav.section.connections", (
         ("nav.database", "database"),
         ("nav.server", "server"),
-        ("nav.remote", "remote"),
     )),
     ("nav.section.ai", (
         ("nav.clients", "client"),
@@ -58,9 +60,9 @@ NAVIGATION = (
 )
 
 PAGE_TITLES = {
+    "nav.account": ("nav.account", "page.account.intro"),
     "nav.database": ("page.database.title", "page.database.intro"),
     "nav.server": ("page.server.title", "page.server.intro"),
-    "nav.remote": ("page.remote.title", "page.remote.intro"),
     "nav.clients": ("page.clients.title", "page.clients.intro"),
     "nav.skills": ("page.skills.title", "page.skills.intro"),
     "nav.shop": ("page.shop.title", "page.shop.intro"),
@@ -101,6 +103,7 @@ class SettingsWindow(QMainWindow):
         a11y.FocusRing.install()
         self._watch_contrast()
         self.build()
+        self._commercial_login_check()
         # the only network call, can be off; with the tray's updater the tray also checks on its own schedule
         if self.data.get("auto_update", True) and auto_update_check and (updater is None or updater.info is None):
             self.page(LogsPage).check()
@@ -167,11 +170,11 @@ class SettingsWindow(QMainWindow):
         body.addWidget(side)
 
         content = QVBoxLayout()
-        content.setContentsMargins(16, 24, 16, 18)
-        content.setSpacing(16)
+        content.setContentsMargins(24, 14, 24, 12)
+        content.setSpacing(10)
         title_row = QHBoxLayout()
         title_col = QVBoxLayout()
-        title_col.setSpacing(5)
+        title_col.setSpacing(3)
         self.page_title = QLabel()
         self.page_title.setObjectName("pageTitle")
         self.page_description = QLabel()
@@ -214,8 +217,10 @@ class SettingsWindow(QMainWindow):
         body.addLayout(content, 1)
         lay.addLayout(body, 1)
 
-        bottom = QHBoxLayout()
-        bottom.setContentsMargins(26, 9, 26, 12)
+        bottom_host = QFrame()
+        bottom_host.setObjectName("saveBar")
+        bottom = QHBoxLayout(bottom_host)
+        bottom.setContentsMargins(24, 7, 24, 9)
         bottom.setSpacing(10)
         self.save_note = QLabel(tr("app.save.hint"))
         self.save_note.setObjectName("brandCaption")
@@ -229,14 +234,12 @@ class SettingsWindow(QMainWindow):
         self.save_btn.clicked.connect(self.save)
         bottom.addWidget(self.revert_btn)
         bottom.addWidget(self.save_btn)
-        lay.addLayout(bottom)
+        lay.addWidget(bottom_host)
 
         self.setCentralWidget(root)
         theme.apply(root)
         if not a11y.high_contrast():
             self.setStyleSheet(self.styleSheet() + """
-                #homeTitle { font-size: 25px; font-weight: 650; color: #143a51; }
-                #homeEyebrow { font-size: 11px; font-weight: 650; color: #087f8c; }
                 #cardTitle { font-size: 14px; font-weight: 650; }
                 #mainNavigation { border: 0; background: transparent; outline: 0; }
                 QPushButton[wizardStep="true"] { text-align: left; padding: 0 10px; }
@@ -270,8 +273,8 @@ class SettingsWindow(QMainWindow):
             "nav.clients": "reg_btn",
             "nav.skills": "add_btn",
             "nav.shop": "reload_btn",
+            "nav.account": "login_btn",
             "nav.server": "port_check",
-            "nav.remote": "setup_btn",
             "nav.logs": "check_btn",
         }
         for index, page in enumerate(self.pages):
@@ -310,7 +313,16 @@ class SettingsWindow(QMainWindow):
         # The QStackedWidget keeps the page's own tab chain intact as its current widget changes.
         self.page_changed()
 
+    def _commercial_login_check(self) -> None:
+        from p6mcp import commercial
+        if commercial.required():
+            self.open_page("nav.account")
+            pill(self.status, "warn", "请登录并验证订阅后使用 P6 工具")
+
     def open_page(self, key: str) -> None:
+        if key == "nav.remote":
+            self.page(ServerPage).show_section("remote")
+            key = "nav.server"
         self.stack.setCurrentIndex([name for name, _cls in PAGES].index(key))
 
     def open_wizard(self) -> None:
@@ -437,6 +449,10 @@ class SettingsWindow(QMainWindow):
 
     def _banner(self) -> None:
         self._set_banner_button(None)
+        on_account = PAGES[self.stack.currentIndex()][0] == 'nav.account'
+        if not self.load_error and on_account and commercial.required(self.data):
+            self.banner.hide()
+            return
         new, bad = self.client_offers()
         if self.load_error:
             self._set_banner_button("app.reset_broken", self.reset_broken)
@@ -479,6 +495,8 @@ class SettingsWindow(QMainWindow):
             a11y.announce(self.banner, self.banner.text())
 
     def page(self, cls):
+        if cls is RemotePage:
+            return self.page(ServerPage).remote_page
         return next(p for p in self.pages if isinstance(p, cls))
 
     def server_state(self, st) -> None:
@@ -529,6 +547,9 @@ class SettingsWindow(QMainWindow):
         self.saved = copy.deepcopy(self.data)
         self.disk = settings_logic.file_stamp()
         self.page(StartupPage).refresh()
+        self.page(ServerPage).after_save()
+        if any(before.get(k) != self.data.get(k) for k in ("transport", "http_port")):
+            self.page(ClientsPage).rescan()
         self.page_changed()
         self.flash(tr("app.saved"))
         return True

@@ -126,10 +126,19 @@ def share_url(item: dict) -> tuple[str, str]:
 # ----------------------------------------------------------------- catalog reads
 
 def _get(path: str, opener) -> bytes:
-    url = RAW_PREFIX + path
-    if not url.startswith(RAW_PREFIX) or ".." in path or "\\" in path:
+    from p6mcp import commercial
+    cloud = commercial.url()
+    prefix = cloud + "/" if cloud else RAW_PREFIX
+    url = prefix + path
+    if not url.startswith(prefix) or ".." in path or "\\" in path:
         raise ValueError(_t("refusing to read {path!r}: not a file of the catalog {repo}", path=path, repo=REPO))
-    req = urllib.request.Request(url, headers={"User-Agent": f"p6mcp/{__version__}"})
+    headers = {"User-Agent": f"p6mcp/{__version__}"}
+    if cloud:
+        state = commercial.status()
+        if not state.get("valid") or not state.get("claims"):
+            raise ValueError("请先登录云服务中心并验证订阅，再读取技能商店")
+        headers["Authorization"] = f"Bearer {commercial.access_token()}"
+    req = urllib.request.Request(url, headers=headers)
     with opener(req, timeout=TIMEOUT) as resp:
         data = resp.read(MAX_BYTES + 1)
     if len(data) > MAX_BYTES:
@@ -140,7 +149,8 @@ def _get(path: str, opener) -> bytes:
 
 def fetch_index(opener=urllib.request.urlopen) -> dict:
     """{skills: [catalog entries], error}. Never raises (offline, catalog missing...)."""
-    out = {"skills": [], "error": None, "url": REPO_URL}
+    from p6mcp import commercial
+    out = {"skills": [], "error": None, "url": commercial.url() + "/skills" if commercial.url() else REPO_URL}
     try:
         data = json.loads(_get(INDEX, opener).decode("utf-8"))
         rows = data.get("skills") if isinstance(data, dict) else None
@@ -195,6 +205,17 @@ def search(rows: list[dict], query: str = "") -> list[dict]:
 
 # ----------------------------------------------------------------- install on this PC
 
+def matches_bundle(source: dict, entry: dict) -> bool:
+    """A bundled file and the service's compact JSON can represent the same signed-off release."""
+    from p6mcp import core_skills, local_skills
+    bundle = local_skills if source.get("bundle") == local_skills.SOURCE else core_skills
+    item = bundle.bundled(entry["name"])
+    if not item or not source.get("sha256") or item.pop("sha256") != source["sha256"]:
+        return False
+    payload = json.dumps(item, ensure_ascii=False, sort_keys=True, separators=(",", ":"))
+    return hashlib.sha256(payload.encode("utf-8")).hexdigest() == entry.get("sha256")
+
+
 def status(data: dict, entry: dict) -> str:
     """available, installed (same version), update (a newer version; also for a skill edited here, which the
     automatic update leaves alone: skills.edited), conflict (the name is one of the user's own skills) or
@@ -203,18 +224,28 @@ def status(data: dict, entry: dict) -> str:
         return BUILTIN if entry["name"] in skills.BY_NAME else NEWER_APP
     mine = installed_as(data, entry["name"])
     if mine is not None:
-        return INSTALLED if (mine.get("source") or {}).get("sha256") == entry.get("sha256") else UPDATE
+        source = mine["source"]
+        if source.get("sha256") == entry.get("sha256") or matches_bundle(source, entry):
+            return INSTALLED
     if needs_newer_app(entry):
         return NEWER_APP
+    if mine is not None:
+        return UPDATE
     if any(c.get("name") == entry["name"] for c in data.get("custom_skills") or []):
         return CONFLICT
     return AVAILABLE
 
 
 def installed_as(data: dict, shop_name: str) -> Optional[dict]:
-    """The custom skill installed from the shop skill shop_name (under its name or another one)."""
-    return next((c for c in data.get("custom_skills") or [] if (c.get("source") or {}).get("shop") == shop_name),
-                None)
+    """Match a shop install, including aliases, before a local extension published in the same catalog."""
+    extension = None
+    for skill in data.get("custom_skills") or []:
+        source = skill.get("source") or {}
+        if source.get("shop") == shop_name:
+            return skill
+        if source.get("bundle") == "local" and source.get("name") == shop_name:
+            extension = skill
+    return extension
 
 
 def install(data: dict, item: dict, as_name: Optional[str] = None) -> dict:
@@ -237,6 +268,8 @@ def install(data: dict, item: dict, as_name: Optional[str] = None) -> dict:
     new = next(c for c in data["custom_skills"] if c["name"] == name)
     new["source"] = {"shop": item["name"], "version": int(item.get("version") or 1), "sha256": item.get("sha256"),
                      "content_sha": skills.content_sha(new)}
+    if item["name"] in data.get("removed_local_skills", []):
+        data["removed_local_skills"].remove(item["name"])
     return data
 
 

@@ -241,6 +241,9 @@ def check_skill(item, others: tuple[str, ...] = (), strict: bool = False) -> lis
 def check_config(cfg: dict) -> list[str]:
     """Shape errors of the skill keys of a config dict (used by config.validate)."""
     errs = []
+    removed = cfg.get("removed_local_skills", [])
+    if not isinstance(removed, list) or not all(isinstance(n, str) and NAME_RE.fullmatch(n) for n in removed):
+        errs.append("removed_local_skills must be a list of skill names")
     items = cfg.get("custom_skills", [])
     if not isinstance(items, list):
         return errs + ["custom_skills must be a list"]
@@ -275,7 +278,7 @@ def pending_local(cfg: Optional[dict]) -> bool:
     """The distribution's local extension skills still need to be added to this configuration."""
     from p6mcp import local_skills
     installed = {}
-    names = set()
+    names = set((cfg or {}).get("removed_local_skills", []))
     for it in (cfg or {}).get("custom_skills") or []:
         source = it.get("source") or {}
         names.add(it.get("name"))

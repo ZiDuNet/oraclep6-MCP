@@ -1,8 +1,8 @@
 """Entry point of p6mcp-server: python -m p6mcp
 
     p6mcp-server                    stdio transport (started by an MCP client)
-    p6mcp-server --http [--port N]  local Streamable HTTP transport (started by the tray app)
-    p6mcp-server --remote [--port N]  remote access server for claude.ai and ChatGPT (started by the tray app)
+    p6mcp-server --http [--port N]  Streamable HTTP (the tray adds --managed to follow both access switches)
+    p6mcp-server --remote [--port N]  standalone remote-only mode for older launchers
     p6mcp-server clients ...        client registration (see p6mcp.clients.__main__)
     p6mcp-server setup ...          installer helpers (see p6mcp.setup_cli)
     p6mcp-server remote ...         remote access connections: approve, deny, revoke (see p6mcp.remote.cli)

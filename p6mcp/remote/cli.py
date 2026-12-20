@@ -33,14 +33,14 @@ def forget(out) -> int:
     from p6mcp import credentials
     from p6mcp.remote import RELAY_SECRET_KEY
     from p6mcp.remote.store import default_path
-    from p6mcp.remote.supervise import NPC_VKEY_KEY
-    for key in (NPC_VKEY_KEY, "remote:tunnel_token", RELAY_SECRET_KEY):
+    from p6mcp.remote.supervise import NPC_VKEY_KEY, npc_config_path
+    for key in (NPC_VKEY_KEY, credentials.REMOTE_TOKEN, "remote:tunnel_token", RELAY_SECRET_KEY):
         try:
             credentials.delete(key)
         except credentials.SecretStoreError as e:
             print(f"Not removed: {e}", file=out)
     path = default_path()
-    for p in (path, path + "-wal", path + "-shm"):
+    for p in (path, path + "-wal", path + "-shm", npc_config_path()):
         try:
             os.unlink(p)
         except FileNotFoundError:

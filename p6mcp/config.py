@@ -30,10 +30,12 @@ from p6mcp.messages import _join, _t
 
 CONFIG_VERSION = 4
 LEGACY_LOG = "p6_mcp_logs"  # the 2.x edit log folder beside the database (read in 4.0, then dropped)
-APP_DIR_NAME = "P6MCP"
+APP_DIR_NAME = "P6MCP-Commercial" if os.environ.get("P6MCP_COMMERCIAL_BUILD") == "1" else "P6MCP"
 TOOL_PROFILES = ("basic", "review", "full")  # review: 3.8.0 (an older version refuses the value, as config_error)
 TRANSPORTS = ("stdio", "http")
 REMOTE_MODES = ("relay", "domain")
+NPS_URL = "https://nps.bj.pagep.cn/"
+NPS_BRIDGE = "wss://nps.bj.pagep.cn:443/ws"
 LOG_LEVELS = ("DEBUG", "INFO", "WARNING", "ERROR")
 # databases entries are SQLite files. P6 Professional on SQL Server or Oracle is the data source pmdb (pmdb_profiles,
 # p6mcp.pmdb): a server connection and a selection of projects copied into a local read-only copy, not a file path.
@@ -87,6 +89,9 @@ DEFAULTS: dict[str, Any] = {
                                   #   source {shop, version, sha256, content_sha}}]: shop ones and the user's
     "core_skills_installed": False,  # the Settings app installed the core set (until then: the bundled copy)
     "shop_enabled": True,         # the skill shop (p6mcp.shop: reads the GitHub catalog when asked)
+    "cloud_url": None,            # commercial account / skill / update service; empty keeps the open-source mode
+    "cloud_login_required": False,  # commercial installations enforce this at application startup
+    "cloud_entitlement_public_key": None,  # PEM of the service's Ed25519 key; never a private key
     # 3.2: remote access for claude.ai and ChatGPT (p6mcp.remote). No schema_version bump: an older version keeps
     # these keys as unknown ones and never starts the remote access server.
     "remote_enabled": False,      # master switch (the tray app runs the remote access server and the tunnel)
@@ -94,7 +99,6 @@ DEFAULTS: dict[str, Any] = {
     "remote_mode": "relay",       # NPS setup changes this to domain; legacy default kept for existing settings
     "remote_public_host": None,   # effective public host (legacy field, also used by existing OAuth grants)
     "remote_public_url": None,    # optional public origin of the NPS domain proxy, independent of the Bridge address
-    "remote_port": 39218,         # local port of the remote access server (127.0.0.1 only)
     "remote_nps_server": None,    # NPS Bridge address, host:port (the NPC vkey is in Credential Manager)
     "remote_pair_port": 39219,    # 3.3: loopback port of the tray app for the Connect button of the browser page
     "remote_allow_writes": False,  # edits from remote clients, independent from allow_writes
@@ -121,6 +125,18 @@ def localdata_dir() -> str:
 
 def config_path() -> str:
     return os.environ.get("P6MCP_CONFIG") or os.path.join(appdata_dir(), "config.json")
+
+
+def doubao_http_path() -> str:
+    return os.path.join(os.path.dirname(os.path.abspath(config_path())), 'doubao-http.enabled')
+
+
+def doubao_http_enabled() -> bool:
+    return os.path.isfile(doubao_http_path())
+
+
+def local_http_enabled(transport: str) -> bool:
+    return transport == "http" or doubao_http_enabled()
 
 
 # ----------------------------------------------------------------- migrations
@@ -182,6 +198,13 @@ def validate(d: dict) -> dict:
     have written them) but ignored."""
     out = copy.deepcopy(DEFAULTS)
     out.update(d)
+    # Pre-4.4.4 stored two ports. Prefer the local endpoint already in client configs.
+    # A remote-only installation may have its own NPS target and no local HTTP clients.
+    legacy_port = out.pop("remote_port", None)
+    if (isinstance(legacy_port, int) and 1024 <= legacy_port <= 65535 and legacy_port != 39218
+            and ("http_port" not in d or (out["http_port"] == DEFAULTS["http_port"] and out["remote_enabled"]
+                                          and not local_http_enabled(out["transport"])))):
+        out["http_port"] = legacy_port
     errs = []
 
     def enum(key, allowed):
@@ -210,6 +233,15 @@ def validate(d: dict) -> dict:
     for key in ("backup_dir", "edit_log_dir", "active_database"):
         if out[key] is not None and not isinstance(out[key], str):
             errs.append(f"{key} must be text or null")
+    if out["cloud_url"] and os.environ.get("P6MCP_COMMERCIAL_BUILD") == "1":
+        errs.append("商业发行版的服务地址和验签公钥由安装策略管理，不能通过配置文件替换")
+    for key in ("cloud_url", "cloud_entitlement_public_key"):
+        if out[key] is not None and not isinstance(out[key], str):
+            errs.append(f"{key} must be text or null")
+    if not isinstance(out["cloud_login_required"], bool):
+        errs.append("cloud_login_required must be true or false")
+    if out["cloud_url"] and not out["cloud_url"].startswith(("https://", "http://127.0.0.1", "http://localhost")):
+        errs.append("cloud_url must use HTTPS (HTTP is allowed only for local development)")
     if not isinstance(out["p6_user"], str) or not out["p6_user"].strip():
         errs.append("p6_user must be non-empty text")
     if not isinstance(out["trusted_schemas"], list) or not all(isinstance(x, str) for x in out["trusted_schemas"]):
@@ -282,16 +314,11 @@ def _check_remote(out: dict) -> list[str]:
                 "remote_keep_awake", "remote_ip_allowlist"):
         if not isinstance(out[key], bool):
             errs.append(f"{key} must be true or false, got {out[key]!r}")
-    port = out["remote_port"]
-    if not isinstance(port, int) or isinstance(port, bool) or not 1024 <= port <= 65535:
-        errs.append("remote_port must be a whole number between 1024 and 65535")
-    elif port == out["http_port"]:
-        errs.append("remote_port must differ from http_port")
     pport = out["remote_pair_port"]
     if not isinstance(pport, int) or isinstance(pport, bool) or not 1024 <= pport <= 65535:
         errs.append("remote_pair_port must be a whole number between 1024 and 65535")
-    elif pport in (out["http_port"], port):
-        errs.append("remote_pair_port must differ from http_port and remote_port")
+    elif pport == out["http_port"]:
+        errs.append("remote_pair_port must differ from http_port")
     server = out["remote_nps_server"]
     if server is not None and not nps_server_ok(server):
         errs.append("remote_nps_server must be a host and NPS Bridge port, for example nps.example.com:8024")
@@ -575,7 +602,6 @@ class Settings:
     remote_public_host: Optional[str] = None
     remote_public_url: Optional[str] = None
     remote_nps_server: Optional[str] = None
-    remote_port: int = 39218
     remote_allow_writes: bool = False
     remote_allow_files: bool = False
     log_level: str = "INFO"
@@ -710,7 +736,6 @@ def load(override: Optional[dict] = None) -> Settings:
         remote_enabled=cfg["remote_enabled"], remote_mode=cfg["remote_mode"],
         remote_public_host=cfg["remote_public_host"], remote_public_url=cfg["remote_public_url"],
         remote_nps_server=cfg["remote_nps_server"],
-        remote_port=cfg["remote_port"],
         remote_allow_writes=cfg["remote_allow_writes"], remote_allow_files=cfg["remote_allow_files"],
         config_path=path, config_error=err, migrated=tuple(steps), raw=cfg)
 

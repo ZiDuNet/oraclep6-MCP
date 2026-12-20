@@ -39,6 +39,18 @@ def test_nps_config_validation():
         config.validate({"remote_nps_server": "nps.example.com"})
 
 
+def test_fixed_bridge_writes_wss_parameters(child_env, monkeypatch):
+    from pathlib import Path
+
+    monkeypatch.setattr(supervise, 'npc_path', lambda: 'npc.exe')
+    path = supervise.write_npc_config(config.NPS_BRIDGE, 'test-vkey')
+    text = Path(path).read_text(encoding='utf-8')
+    assert 'server_addr=nps.bj.pagep.cn:443\nconn_type=wss\nbridge_path=/ws\n' in text
+    command = supervise.tunnel_command((config.NPS_BRIDGE, 'digest'))
+    assert '-type=wss' in command and '-bridge_path=/ws' in command
+    assert '-server=nps.bj.pagep.cn:443' in command and 'test-vkey' not in ' '.join(command)
+
+
 def test_reverse_proxy_host_and_forwarded_ip():
     from p6mcp.remote.server import RemoteGuard
 
@@ -118,7 +130,7 @@ def remote_auth_verifier():
     return Verifier()
 
 
-def test_manage_saves_vkey_outside_config_and_clears(monkeypatch):
+def test_manage_saves_vkey_outside_config_and_clears(child_env, monkeypatch):
     vault = {}
     monkeypatch.setattr(credentials, "set", lambda k, v: vault.__setitem__(k, v))
     monkeypatch.setattr(credentials, "delete", lambda k: vault.pop(k, None) is not None)
@@ -130,7 +142,9 @@ def test_manage_saves_vkey_outside_config_and_clears(monkeypatch):
     for bad in ("", "two\nlines"):
         with pytest.raises(ValueError):
             manage.apply_setup({}, SERVER, bad)
+    path = supervise.write_npc_config(SERVER, "npc-secret")
     cleared = manage.clear(out)
+    assert not os.path.exists(path)
     assert cleared["remote_nps_server"] is None and cleared["remote_public_host"] is None
     assert not cleared["remote_enabled"] and vault == {}
 
@@ -185,19 +199,21 @@ def running_server():
     import p6mcp
     root = os.path.dirname(os.path.dirname(p6mcp.__file__))
     code = (f"import sys,time; sys.path.insert(0, r'{root}'); from p6mcp import runtime; "
-            "runtime.write_status('running', 41990, name='remote'); time.sleep(60)")
+            "runtime.write_status('running', 41990); "
+            "runtime.write_status('running', 41990, name='remote', url='https://nps.example.com/mcp'); time.sleep(60)")
     return lambda port: [sys.executable, "-c", code]
 
 
 def test_remote_host_runs_npc_and_keeps_awake(child_env, monkeypatch):
     awake = []
-    host = supervise.RemoteHost(settings=settings(child_env), token=lambda: "npc-secret",
-                                server_cmd=running_server(), tunnel_cmd=lambda key: [sys.executable, "-c",
+    shared = supervisor.Supervisor(settings=settings(child_env), command=running_server())
+    host = supervise.RemoteHost(shared, vkey=lambda: "npc-secret", tunnel_cmd=lambda key: [sys.executable, "-c",
                                 "import time; time.sleep(60)"], awake=awake.append)
     try:
-        host.tick()
+        shared.tick()
         deadline = time.monotonic() + 20
         while host.tick().server.state != RUNNING:
+            shared.tick()
             assert time.monotonic() < deadline
             time.sleep(0.2)
         host.tick()
@@ -209,17 +225,20 @@ def test_remote_host_runs_npc_and_keeps_awake(child_env, monkeypatch):
         assert host.tick().tunnel.state == RUNNING
         key = host._want_tunnel(config.load())
         assert key[0] == SERVER and "npc-secret" not in repr(key)
+        host.stop()
+        assert shared.proc.poll() is None
     finally:
         host.stop()
+        shared.stop()
     assert awake == [True, False] and os.path.isfile(supervise.npc_config_path())
 
 
 def test_remote_host_off_or_missing_vkey(child_env):
-    host = supervise.RemoteHost(settings=settings(child_env, remote_enabled=False), token=lambda: "key",
-                                server_cmd=lambda p: ["x"], tunnel_cmd=lambda k: ["x"], awake=lambda on: None)
+    shared = supervisor.Supervisor(settings=settings(child_env, remote_enabled=False))
+    host = supervise.RemoteHost(shared, vkey=lambda: "key", tunnel_cmd=lambda k: ["x"], awake=lambda on: None)
     assert host.tick().state == DISABLED
-    host = supervise.RemoteHost(settings=settings(child_env), token=lambda: None,
-                                server_cmd=lambda p: ["x"], tunnel_cmd=lambda k: ["x"], awake=lambda on: None)
+    host = supervise.RemoteHost(shared, settings=settings(child_env), vkey=lambda: None,
+                                tunnel_cmd=lambda k: ["x"], awake=lambda on: None)
     try:
         assert host.tick().state == "error" and "NPC vkey is missing" in host.tick().error
     finally:

@@ -6,10 +6,12 @@ from __future__ import annotations
 import functools
 import os
 import re
+import threading
+import time
+import uuid
 from datetime import datetime
 from typing import Annotated, Any, Optional, get_args
 from p6mcp.messages import _t
-
 from pydantic import Field
 
 from p6mcp.core import state as _state
@@ -25,7 +27,7 @@ from p6mcp.core.db import (
     _row_fields, _sample_args, _shape, _slice,
 )
 from p6mcp.core.props import _lag_info, _sched_options
-from p6mcp.core.editlog import _log_ts, _schedule_state
+from p6mcp.core.editlog import _schedule_state
 from p6mcp.core.engine import (
     ENGINE_VERSION, _float_walk, GAP_TOL_H, _net_load, _net_snapshot, REDUNDANT_CATEGORIES, _root_driver, _transitive,
 )
@@ -34,6 +36,19 @@ from p6mcp.core.analysis import (
     HC_UNSCORED, _key_dates, OOS_SQL, _weighted_score,
 )
 from p6mcp.core.explain import _cpt
+
+
+# Windows clocks can return the same datetime for two consecutive calls. Keep a
+# persisted order value so `compare_with=\"previous\"` remains deterministic.
+_HC_SNAPSHOT_ORDER_LOCK = threading.Lock()
+_HC_SNAPSHOT_ORDER = 0
+
+
+def _hc_next_snapshot_order() -> int:
+    global _HC_SNAPSHOT_ORDER
+    with _HC_SNAPSHOT_ORDER_LOCK:
+        _HC_SNAPSHOT_ORDER = max(_HC_SNAPSHOT_ORDER + 1, time.time_ns())
+        return _HC_SNAPSHOT_ORDER
 
 # Keys the rows of these tools can have (fields= is checked against them; tests compare them with the rows)
 NET_ACT_KEYS = ("task_code", "task_name", "task_type", "status_code", "project")
@@ -178,8 +193,12 @@ def p6_health_check(project: ProjectId, baseline: Optional[ProjectId] = None, ba
                        "out."))
     if save_snapshot or compare_with is not None:
         now = datetime.now()
-        snap = {"id": f"{re.sub(r'[^A-Za-z0-9_.-]', '_', project)}_{now:%Y%m%d_%H%M%S}_{now.microsecond // 1000:03d}",
-                "project": project, "proj_id": pid, "db": os.path.basename(_state.DB_PATH), "ts": _log_ts(),
+        # Keep snapshot ordering precise enough for two health checks made in one millisecond.
+        # The edit log intentionally keeps its existing millisecond display format.
+        snap = {"id": f"{re.sub(r'[^A-Za-z0-9_.-]', '_', project)}_{now:%Y%m%d_%H%M%S_%f}_{uuid.uuid4().hex[:8]}",
+                "order": _hc_next_snapshot_order(),
+                "project": project, "proj_id": pid, "db": os.path.basename(_state.DB_PATH),
+                "ts": now.strftime("%Y-%m-%d %H:%M:%S.%f"),
                 "last_schedule_date": state["last_schedule_date"], "data_date": state["data_date"],
                 "stale": state["stale"], "params": {"baseline": res["baseline"] and res["baseline"]["project"],
                                                     "baseline_dates": baseline_dates, "duration_basis": duration_basis,

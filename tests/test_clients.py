@@ -56,6 +56,41 @@ def test_nothing_installed(home):
     assert {s.client: s.state for s in clients.scan()} == {a.id: clients.NOT_INSTALLED for a in clients.ADAPTERS}
 
 
+def test_workbuddy_install_keeps_user_servers(home):
+    ad = clients.get('workbuddy')
+    put(ad.config_path(), CLAUDE)
+    assert ad.installed() and ad.skills_dir() == str(home['profile'] / '.workbuddy' / 'skills')
+    result = ad.register(LN)
+    assert result['backup'] and not ad.register(LN)['changed']
+    assert ad.status(LN).entry == {'command': LN.command, 'args': [], 'type': 'stdio'}
+    assert ad.unregister()['changed'] and raw(ad.config_path()) == CLAUDE
+
+
+def test_doubao_existing_stdio_config(home, monkeypatch):
+    monkeypatch.setenv('P6MCP_CONFIG', str(home['roaming'] / 'config.json'))
+    path = str(home['profile'] / '.doubao-work' / 'mcp.json')
+    put(path, CLAUDE)
+    ad = clients.get('doubao')
+    assert ad.status().transport == 'stdio' and ad.config_path() == path
+    assert ad.register(LN)['backup'] and not ad.register(LN)['changed']
+    assert ad.status(LN).entry['command'] == LN.command
+    assert ad.unregister()['changed'] and raw(path) == CLAUDE
+
+
+def test_doubao_prepares_http_beside_stdio(home, monkeypatch):
+    from p6mcp import config, credentials, supervisor
+    monkeypatch.setenv('P6MCP_CONFIG', str(home['roaming'] / 'config.json'))
+    monkeypatch.setattr(credentials, 'http_token', lambda create: 'temporary')
+    ad = clients.get('doubao')
+    os.makedirs(ad.skills_dir())
+    assert ad.status().state == clients.NOT_REGISTERED
+    assert ad.register()['changed'] and not ad.register()['changed']
+    assert ad.status().transport == 'http' and ad.status().state == clients.REGISTERED
+    st = config.load()
+    assert st.transport == 'stdio' and supervisor._want_http(st) == st.http_port
+    assert ad.unregister()['changed'] and supervisor._want_http(st) is None
+
+
 def test_claude_desktop_register_keeps_everything_else(home):
     ad = clients.get("claude_desktop")
     path = os.path.join(home["roaming"], "Claude", "claude_desktop_config.json")

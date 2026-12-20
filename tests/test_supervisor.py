@@ -45,6 +45,17 @@ def test_stdio_means_nothing_to_host():
     assert sup.tick().state == supervisor.DISABLED and sup.proc is None
 
 
+def test_new_target_recovers_a_failed_start():
+    sup, box = make(["missing-exe-p6mcp-test.exe"])
+    assert sup.tick().state == supervisor.ERROR and sup.given_up
+    sup.command = lambda port: list(SLEEP)
+    box["st"] = settings(http_port=40002)
+    try:
+        assert sup.tick().state == supervisor.STARTING and not sup.given_up
+    finally:
+        sup.stop()
+
+
 @pytest.mark.slow
 def test_start_port_change_and_stop():
     sup, box = make(SLEEP)
@@ -124,4 +135,5 @@ def test_real_http_server_process(tmp_path, monkeypatch, golden):
 
 def test_server_command():
     cmd = supervisor.server_command(40000)
-    assert cmd[-3:] == ["--http", "--port", "40000"] and os.path.basename(cmd[0]).lower().startswith("python")
+    assert cmd[-4:] == ["--http", "--managed", "--port", "40000"]
+    assert os.path.basename(cmd[0]).lower().startswith("python")

@@ -380,6 +380,11 @@ def test_local_edits_become_pending_changes(p6, eppm_env, monkeypatch):
     res = p6.call("p6_eppm_pull", projects=["DEMO-A"], discard_pending=True)
     assert res["discarded_changes"] == 1
     assert p6.call("p6_eppm_status", check_server=False)["pending"]["count"] == 0
+    manifest = store.read_manifest("srv")
+    assert manifest["discarded_entries"]
+    # A second pull must inherit the exclusion list. This covers equal millisecond timestamps on Windows.
+    p6.call("p6_eppm_pull", projects=["DEMO-A"])
+    assert p6.call("p6_eppm_status", check_server=False)["pending"]["count"] == 0
     assert rows(wc, "SELECT task_name FROM TASK ORDER BY task_id") == before_golden
 
 

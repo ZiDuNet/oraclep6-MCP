@@ -11,14 +11,16 @@ from typing import Optional
 
 from PySide6.QtCore import Qt
 from PySide6.QtGui import QGuiApplication
-from PySide6.QtWidgets import (QAbstractItemView, QButtonGroup, QComboBox, QFileDialog, QFormLayout, QHBoxLayout,
-                               QHeaderView, QLabel, QLineEdit, QMenu, QPushButton, QSpinBox, QTableWidget,
-                               QTableWidgetItem, QVBoxLayout, QWidget)
+from PySide6.QtWidgets import (QAbstractItemView, QButtonGroup, QComboBox, QFileDialog, QFormLayout, QGridLayout,
+                               QHBoxLayout, QHeaderView, QLabel, QLineEdit, QMenu, QPushButton, QSpinBox,
+                               QTableWidget, QTableWidgetItem, QVBoxLayout, QWidget)
 
 from p6mcp import config, credentials, dbcheck, policy, runtime, settings_logic, startup
 from p6mcp.i18n import tr
 from p6mcp.settings_app import a11y
+from p6mcp.settings_app.cards import ChoiceTabs
 from p6mcp.settings_app.common import Check, Job, Radio, ask, fit_spin, group, note, pill, start
+from p6mcp.settings_app.remote_page import RemotePage
 
 
 def _mb(n: Optional[int]) -> str:
@@ -41,7 +43,7 @@ class DatabasePage(QWidget):
         lay = QVBoxLayout(self)
         lay.addWidget(note(tr("db.intro")))
 
-        box, sl = group(tr("db.source"))
+        box, sl = group(tr("db.source"), QHBoxLayout)
         self.src_db = Radio(tr("db.source.database"))
         self.src_xer = Radio(tr("db.source.xer"))
         self.src_eppm = Radio(tr("db.source.eppm"))
@@ -50,6 +52,7 @@ class DatabasePage(QWidget):
         for b in (self.src_db, self.src_xer, self.src_eppm, self.src_pmdb):
             self.src_grp.addButton(b)
             sl.addWidget(b)
+        sl.addStretch(1)
         self.src_grp.buttonClicked.connect(self._source)
         lay.addWidget(box)
 
@@ -398,7 +401,7 @@ def _esc(text) -> str:
 def server_status(data: dict, st=None) -> tuple[str, str]:
     """(level, text) of the server status: the tray app's supervisor state when given, else the
     status file the HTTP server writes."""
-    if data.get("transport", "stdio") == "stdio":
+    if not config.local_http_enabled(data.get("transport", "stdio")):
         return "info", tr("srv.status.stdio")
     if st is None:
         f = runtime.read_status()
@@ -423,34 +426,63 @@ class ServerPage(QWidget):
         self.win = win
         self.token: Optional[str] = None
         self.token_error: Optional[str] = None
-        self.shown = False
+        self.setObjectName("mcpService")
         lay = QVBoxLayout(self)
+        lay.setContentsMargins(0, 0, 6, 0)
+        self.tabs = ChoiceTabs([("local", tr("srv.local")), ("remote", tr("nav.remote")),
+                                ("access", tr("srv.access"))], self.show_section)
+        lay.addWidget(self.tabs)
+        self.local_page = QWidget()
+        local = QVBoxLayout(self.local_page)
+        local.setContentsMargins(0, 0, 0, 0)
 
         box, bl = group(tr("srv.transport"))
         self.stdio = Radio(tr("srv.stdio"))
         self.http = Radio(tr("srv.http"))
         self.grp = QButtonGroup(self)
+        modes = QHBoxLayout()
+        modes.setSpacing(24)
         for b in (self.stdio, self.http):
             self.grp.addButton(b)
-            bl.addWidget(b)
-        bl.addWidget(note(tr("srv.transport.note")))
+            modes.addWidget(b)
+        modes.addStretch(1)
+        bl.addLayout(modes)
+        self.transport_note = note()
+        bl.addWidget(self.transport_note)
         self.grp.buttonClicked.connect(self._transport)
-        lay.addWidget(box)
+        local.addWidget(box)
 
-        self.http_box, hl = group(tr("srv.http.box"))
-        form = QFormLayout()
-        prow = QHBoxLayout()
+        self.port_row = QWidget()
+        prow = QHBoxLayout(self.port_row)
+        prow.setContentsMargins(0, 0, 0, 0)
+        prow.setSpacing(10)
         self.port = QSpinBox()
         self.port.setRange(1024, 65535)
+        self.port.setButtonSymbols(QSpinBox.ButtonSymbols.NoButtons)
         fit_spin(self.port)
         self.port.valueChanged.connect(self._port)
         self.port_check = QPushButton(tr("srv.port.check"))
         self.port_check.clicked.connect(self.check_port)
         self.port_state = a11y.live(QLabel())
+        port_label = QLabel(tr("srv.port"))
+        port_label.setBuddy(self.port)
+        prow.addWidget(port_label)
         prow.addWidget(self.port)
         prow.addWidget(self.port_check)
-        prow.addWidget(self.port_state, 1)
-        form.addRow(tr("srv.port"), prow)
+        prow.addWidget(self.port_state)
+        prow.addWidget(note(tr("srv.shared")), 1)
+        lay.addWidget(self.port_row)
+
+        self.http_box, hl = group(tr("srv.http.box"))
+        form = QFormLayout()
+        address_row = QHBoxLayout()
+        self.address = QLineEdit()
+        self.address.setReadOnly(True)
+        self.copy_address = QPushButton(tr("srv.address.copy"))
+        self.copy_address.clicked.connect(self._copy_address)
+        address_row.addWidget(self.address, 1)
+        address_row.addWidget(self.copy_address)
+        form.addRow(tr("srv.address"), address_row)
         trow = QHBoxLayout()
         self.token_edit = QLineEdit()
         self.token_edit.setReadOnly(True)
@@ -468,29 +500,46 @@ class ServerPage(QWidget):
         hl.addLayout(form)
         self.token_note = note(tr("srv.token.note"))
         hl.addWidget(self.token_note)
-        lay.addWidget(self.http_box)
+        local.addWidget(self.http_box)
 
         box, sl = group(tr("srv.status"))
         self.status = a11y.live(QLabel())
         self.status.setWordWrap(True)
-        sl.addWidget(self.status)
         brow = QHBoxLayout()
+        brow.addWidget(self.status, 1)
         self.restart_btn = QPushButton(tr("srv.restart"))
         self.restart_btn.clicked.connect(self._restart)
         self.logs_btn = QPushButton(tr("srv.open_logs"))
         self.logs_btn.clicked.connect(self._open_logs)
         brow.addWidget(self.restart_btn)
         brow.addWidget(self.logs_btn)
-        brow.addStretch(1)
         sl.addLayout(brow)
-        lay.addWidget(box)
+        local.addWidget(box)
+        lay.addWidget(self.local_page)
+        self.remote_page = RemotePage(win, self.show_section)
+        lay.addWidget(self.remote_page)
         lay.addStretch(1)
         self.sup_state = None
+        self.show_section("local")
         self.refresh()
 
     def access_keys(self) -> list[list[QWidget]]:
-        return [[self.stdio, self.http, self.port_check, self.show_btn, self.copy_btn, self.regen_btn,
-                 self.restart_btn, self.logs_btn]]
+        return [[self.port_check, *self.tabs.buttons.values()],
+                [self.stdio, self.http, self.copy_address, self.show_btn, self.copy_btn, self.regen_btn,
+                 self.restart_btn, self.logs_btn], *self.remote_page.access_keys()]
+
+    def show_section(self, key: str) -> None:
+        self.tabs.set_current(key)
+        self.port_row.setVisible(key != "access")
+        self.local_page.setVisible(key == "local")
+        self.remote_page.setVisible(key != "local")
+        if key != "local":
+            self.show_btn.setChecked(False)
+        self.remote_page.show_section(key)
+
+    def after_save(self) -> None:
+        self._render_status()
+        self.remote_page.after_save()
 
     def refresh(self) -> None:
         d = self.win.data
@@ -499,10 +548,8 @@ class ServerPage(QWidget):
         self.port.blockSignals(True)
         self.port.setValue(int(d.get("http_port", config.DEFAULTS["http_port"])))
         self.port.blockSignals(False)
-        self.http_box.setEnabled(http)
-        if http and self.token is None and self.token_error is None:
-            self._load_token()
-        self._render_token()
+        self._update_address()
+        self.remote_page.refresh()
         self._render_status()
 
     def set_state(self, st) -> None:
@@ -511,9 +558,25 @@ class ServerPage(QWidget):
 
     def _render_status(self) -> None:
         d = self.win.data
-        level, text = server_status(d, self.sup_state if self.win.supervisor is not None else None)
+        state = self.sup_state if self.win.supervisor is not None else None
+        level, text = server_status(d, state)
+        doubao = config.doubao_http_enabled()
+        http_active = d.get("transport") == "http" or doubao
+        saved = self.win.saved or {}
+        if http_active and ((saved.get("transport") != "http" and not doubao)
+                            or self.port.value() != saved.get("http_port", 39217)):
+            level, text = "warn", tr("srv.status.save_first")
+        elif not http_active and d.get("remote_enabled"):
+            level, text = "info", tr("srv.status.remote_only")
         pill(self.status, level, text)
-        self.restart_btn.setEnabled(self.win.supervisor is not None and d.get("transport") == "http")
+        self.transport_note.setText(tr("srv.transport.doubao") if doubao else tr("srv.transport.note"))
+        self.http_box.setEnabled(http_active)
+        if http_active and self.token is None and self.token_error is None:
+            self._load_token()
+            self._render_token()
+        if not http_active:
+            self.show_btn.setChecked(False)
+        self.restart_btn.setEnabled(self.win.supervisor is not None and (http_active or bool(d.get("remote_enabled"))))
 
     def _restart(self) -> None:
         if self.win.supervisor is not None:
@@ -527,14 +590,33 @@ class ServerPage(QWidget):
 
     def _transport(self, *_):
         self.win.set_data(dict(self.win.data, transport="http" if self.http.isChecked() else "stdio"))
-        self.refresh()
+        self._render_status()
+
+    def _update_address(self) -> None:
+        from p6mcp.clients import http_url
+        self.address.setText(http_url(self.port.value()))
+        self.remote_page.update_port(self.port.value())
+
+    def _copy_address(self) -> None:
+        QGuiApplication.clipboard().setText(self.address.text())
+        self.win.flash(tr("srv.address.copied"))
 
     def _port(self, value: int) -> None:
         self.port_state.clear()
         self.port_state.setStyleSheet("")
         self.win.set_data(dict(self.win.data, http_port=int(value)))
+        self._update_address()
+        self._render_status()
 
     def check_port(self) -> bool:
+        state = self.sup_state
+        running = (state is not None and state.state == "running" and state.port == self.port.value())
+        if state is None:
+            status = runtime.read_status()
+            running = status.get("state") == "running" and status.get("port") == self.port.value()
+        if running:
+            pill(self.port_state, "ok", tr("srv.port.ours"))
+            return True
         free = settings_logic.port_free(self.port.value())
         pill(self.port_state, "ok" if free else "error", tr("srv.port.free") if free else tr("srv.port.busy"))
         return free
@@ -572,7 +654,10 @@ class ServerPage(QWidget):
         except credentials.SecretStoreError as e:
             self.win.error(str(e))
             return
+        self.show_btn.setChecked(False)
         self._render_token()
+        from p6mcp.settings_app.clients_page import ClientsPage
+        self.win.page(ClientsPage).rescan()
         self.win.flash(tr("srv.token.regenerated"))
 
 
@@ -628,7 +713,13 @@ class ToolsPage(QWidget):
         super().__init__()
         self.win = win
         lay = QVBoxLayout(self)
+        lay.setSpacing(10)
         n_basic, n_review, n_all = len(policy.BASIC_TOOLS), len(policy.REVIEW_TOOLS), len(policy.TOOL_KIND)
+        self.settings_grid = QGridLayout()
+        self.settings_grid.setHorizontalSpacing(12)
+        self.settings_grid.setVerticalSpacing(10)
+        self.settings_boxes = []
+        lay.addLayout(self.settings_grid)
 
         box, bl = group(tr("tools.profile"))
         self.basic = Radio(tr("tools.basic", n=n_basic))
@@ -639,7 +730,8 @@ class ToolsPage(QWidget):
             self.grp.addButton(b)
             bl.addWidget(b)
         self.grp.buttonClicked.connect(self._profile)
-        lay.addWidget(box)
+        self.settings_boxes.append(box)
+        self.settings_boxes[-1].setProperty("a11y_grid_column", 0)
 
         box, wl = group(tr("tools.writes"))
         self.allow = Check(tr("tools.allow"))
@@ -651,14 +743,16 @@ class ToolsPage(QWidget):
         for w in (self.allow, self.backup, self.block):
             wl.addWidget(w)
         wl.addWidget(note(tr("tools.writes.note")))
-        lay.addWidget(box)
+        self.settings_boxes.append(box)
+        self.settings_boxes[-1].setProperty("a11y_grid_column", 1)
 
         box, sl = group(tr("tools.shop"))
         self.shop = Check(tr("tools.shop.allow"))
         self.shop.clicked.connect(lambda checked: self._set(shop_enabled=checked))
         sl.addWidget(self.shop)
         sl.addWidget(note(tr("tools.shop.note")))
-        lay.addWidget(box)
+        self.settings_boxes.append(box)
+        self.settings_boxes[-1].setProperty("a11y_grid_column", 0)
 
         box, kl = group(tr("tools.backups"))
         form = QFormLayout()
@@ -683,7 +777,8 @@ class ToolsPage(QWidget):
         form.addRow(tr("tools.backups.keep"), self.keep)
         kl.addLayout(form)
         kl.addWidget(note(tr("tools.backups.note")))
-        lay.addWidget(box)
+        self.settings_boxes.append(box)
+        self.settings_boxes[-1].setProperty("a11y_grid_column", 1)
 
         box, tl = group(tr("tools.list"))
         self.table = QTableWidget(0, 3)
@@ -700,7 +795,29 @@ class ToolsPage(QWidget):
         self.count = note()
         tl.addWidget(self.count)
         lay.addWidget(box, 1)
+        self.tools_table = box
+        self._layout_settings()
         self.refresh()
+
+    def _layout_settings(self) -> None:
+        wide = self.width() >= 960
+        for index, box in enumerate(self.settings_boxes):
+            column = index % 2 if wide else 0
+            box.setProperty("a11y_grid_column", column if wide else None)
+            self.settings_grid.addWidget(box, index // 2 if wide else index, column)
+        self.settings_grid.addWidget(self.settings_boxes[0], 0, 0)
+        self._set_tab_order()
+
+    def _set_tab_order(self) -> None:
+        ordered = [widget for box in self.settings_boxes for widget in a11y.tab_chain(box)]
+        ordered = [widget for widget in ordered if not widget.isHidden()]
+        ordered.extend(a11y.tab_chain(self.tools_table))
+        for previous, following in zip(ordered, ordered[1:], strict=False):
+            QWidget.setTabOrder(previous, following)
+
+    def resizeEvent(self, event) -> None:
+        super().resizeEvent(event)
+        self._layout_settings()
 
     def access_keys(self) -> list[list[QWidget]]:
         return [[self.basic, self.review, self.full, self.allow, self.backup, self.block, self.shop]]

@@ -21,7 +21,7 @@ from p6mcp.settings_app.common import note, pill
 
 
 class Action(NamedTuple):
-    key: str  # install, update, remove, edit
+    key: str  # install, update, edit
     text: str
     fn: Callable[[], object]
     enabled: bool = True
@@ -142,10 +142,10 @@ class SkillDetails(QDialog):
         close = self.box.addButton(tr("details.close"), QDialogButtonBox.ButtonRole.RejectRole)
         close.setAutoDefault(False)
         self.buttons["close"] = close
-        if focused is not None:  # the keyboard stays on the buttons: the same action, its opposite, else Close
-            twin = {"install": "remove", "remove": "install"}.get(focused)
-            target = next((self.buttons[k] for k in (focused, twin, "close")
-                           if k in self.buttons and self.buttons[k].isEnabled()), close)
+        if focused is not None:
+            target = self.buttons.get(focused, close)
+            if not target.isEnabled():
+                target = close
             target.setFocus(Qt.FocusReason.OtherFocusReason)
 
     def set_md(self, text: str) -> None:

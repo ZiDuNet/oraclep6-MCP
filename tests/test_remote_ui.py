@@ -10,16 +10,17 @@ pytestmark = pytest.mark.qt
 pytest.importorskip("PySide6")
 pytest.importorskip("pytestqt")
 
-from p6mcp import config, i18n  # noqa: E402
+from p6mcp import config, credentials, i18n  # noqa: E402
 from p6mcp.remote.store import Store  # noqa: E402
 from p6mcp.settings_app import remote_page  # noqa: E402
 from p6mcp.settings_app.approval import ApprovalDialog  # noqa: E402
 from p6mcp.settings_app.clients_page import ClientsPage  # noqa: E402
+from p6mcp.settings_app.pages import ServerPage  # noqa: E402
 from p6mcp.settings_app.remote_page import RemotePage  # noqa: E402
 from p6mcp.settings_app.window import SettingsWindow  # noqa: E402
 
-HOST = "nps.example.com"
-SERVER = HOST + ":8024"
+HOST = "nps.bj.pagep.cn"
+SERVER = f"wss://{HOST}:443/ws"
 
 
 @pytest.fixture(autouse=True)
@@ -82,9 +83,7 @@ def test_not_set_up(win):
     p = page(win)
     assert p.status.text().startswith("Not configured") and p.setup_btn.text().replace("&", "") == "Save connection"
     assert not p.enabled.isEnabled() and not p.remove_btn.isEnabled() and p.address.text() == ""
-    p.run_setup()
-    assert "NPS Bridge address" in p.progress.text()
-    p.server.setText(SERVER)
+    assert p.server.isReadOnly() and p.server.text() == f"https://{HOST}/"
     p.run_setup()
     assert "NPC vkey" in p.progress.text()
 
@@ -92,7 +91,6 @@ def test_not_set_up(win):
 def test_setup_saves_at_once_and_keeps_other_edits(qtbot, win, env):
     win.set_data(dict(win.data, p6_user="TYPED"))  # an unsaved edit elsewhere
     p = page(win)
-    p.server.setText(SERVER)
     p.token.setText("  npc-secret  ")
     p.run_setup()
     disk = json.loads(open(config.config_path(), encoding="utf-8").read())
@@ -112,7 +110,6 @@ def test_setup_saves_at_once_and_keeps_other_edits(qtbot, win, env):
 
 def test_setup_accepts_an_independent_public_domain(qtbot, win):
     p = page(win)
-    p.server.setText(SERVER)
     p.token.setText("npc-secret")
     p.public_url.setText("https://p6.other.example:8443")
     p.run_setup()
@@ -157,8 +154,7 @@ def test_switches_ask_first(qtbot, env):
     assert w.data["remote_allow_files"] is True
     p.files.setChecked(False)
     assert w.data["remote_allow_files"] is False
-    assert p.status.text() == "Running. Connector address: https://" + HOST + "/mcp" or "Not running" in \
-        p.status.text() or "Save" in p.status.text()
+    assert "Save" in p.status.text()
 
 
 def test_connected_apps_and_revoke(qtbot, env):
@@ -195,10 +191,82 @@ def test_remove_clears_local_nps_connection(qtbot, env):
 def test_french_page(qtbot, env):
     w = make(qtbot, {"language": "fr"})
     try:
-        assert page(w).setup_btn.text().replace("&", "") == "Enregistrer la connexion" and "Accès à distance" in [
-            w.nav.item(i).text() for i in range(w.nav.count())]
+        w.open_page("nav.remote")
+        assert page(w).setup_btn.text().replace("&", "") == "Enregistrer la connexion"
+        assert "Service MCP" in [w.nav.item(i).text() for i in range(w.nav.count())]
+        tab = w.page(ServerPage).tabs.buttons["remote"]
+        assert tab.text().replace("&", "") == "Accès à distance" and tab.isChecked()
     finally:
         i18n.set_language("en")
+
+
+def test_shared_service_tabs_and_bearer_actions(qtbot, env):
+    from PySide6.QtGui import QGuiApplication
+    w = make(qtbot, {"language": "zh", "tool_profile": "full", "allow_writes": True})
+    w.open_page("nav.server")
+    s = w.page(ServerPage)
+    p = page(w)
+    assert s.tabs.buttons["local"].isChecked() and not p.issue_btn.isEnabled()
+    s.port.setValue(40773)
+    s.tabs.buttons["remote"].click()
+    assert "127.0.0.1:40773" in p.proxy.text() and s.address.text() == "http://127.0.0.1:40773/mcp"
+    p.token.setText("tunnel-key")
+    p.public_url.setText("https://external.example:9443/mcp")
+    s.tabs.buttons["local"].click()
+    s.http.click()
+    s.tabs.buttons["remote"].click()
+    assert p.token.text() == "tunnel-key"
+    p.setup_btn.click()
+    assert p.address.text() == "https://external.example:9443/mcp"
+    assert credentials.REMOTE_TOKEN not in env["vault"]
+    p.enabled.click()
+    p.manage_btn.click()
+    assert s.tabs.buttons["access"].isChecked() and not p.bearer_edits.isEnabled()
+    p.issue_btn.click()
+    token = env["vault"][credentials.REMOTE_TOKEN]
+    assert p.bearer["scopes"] == ["p6:read"] and token not in p.bearer_status.text()
+    p.copy_auth.click()
+    assert QGuiApplication.clipboard().text() == f"Bearer {token}"
+    p.copy_token.click()
+    assert QGuiApplication.clipboard().text() == token
+    assert Store().grants()[0]["last_used"] is None
+    p.edits.click()
+    assert not p.bearer_edits.isEnabled()
+    assert w.save() and p.bearer_edits.isEnabled()
+    assert token not in open(config.config_path(), encoding="utf-8").read()
+    p.bearer_edits.click()
+    env["answers"]["value"] = False
+    p.issue_btn.click()
+    assert token == env["vault"][credentials.REMOTE_TOKEN]
+    env["answers"]["value"] = True
+    p.issue_btn.click()
+    assert p.bearer["scopes"] == ["p6:read", "p6:write"]
+    assert Store().check_access(token) is None and p.clients.rowCount() == 1
+    p.clients.selectRow(0)
+    p.revoke_btn.click()
+    assert credentials.REMOTE_TOKEN not in env["vault"] and not p.copy_auth.isEnabled()
+    assert env["vault"]["remote:npc_vkey"] == "tunnel-key" and env["vault"][credentials.HTTP_TOKEN]
+    qtbot.waitUntil(lambda: w.page(ClientsPage).job is None, timeout=15000)
+
+
+def test_bearer_change_public_url_and_save_failure(win, env, monkeypatch):
+    p = page(win)
+    p.token.setText("initial-key")
+    p.setup_btn.click()
+    p.issue_btn.click()
+    old = env["vault"][credentials.REMOTE_TOKEN]
+    p.public_url.setText("https://other.example")
+    p.token.setText("replacement-key")
+    with monkeypatch.context() as m:
+        def fail(data):
+            raise OSError("disk error")
+        m.setattr(config, "save", fail)
+        p.setup_btn.click()
+    assert "disk error" in p.progress.text()
+    assert env["vault"]["remote:npc_vkey"] == "initial-key" and Store().check_access(old)
+    p.setup_btn.click()
+    assert env["vault"]["remote:npc_vkey"] == "replacement-key" and not Store().check_access(old)
+    assert p.address.text() == "https://other.example/mcp" and not p.copy_auth.isEnabled()
 
 
 # ----------------------------------------------------------------- approval window and tray

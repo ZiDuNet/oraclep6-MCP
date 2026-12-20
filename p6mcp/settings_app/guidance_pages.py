@@ -24,7 +24,7 @@ from PySide6.QtWidgets import (QAbstractItemView, QCheckBox, QComboBox, QDialog,
                                QSizePolicy, QSpacerItem, QTableWidget, QTableWidgetItem, QVBoxLayout,
                                QWidget)
 
-from p6mcp import core_skills, i18n, instructions, settings_logic, shop, skills
+from p6mcp import commercial, core_skills, i18n, instructions, settings_logic, shop, skills
 from p6mcp.i18n import tr
 from p6mcp.settings_app import a11y
 from p6mcp.settings_app.cards import (GRID, LIST, Badge, Card, CardView, Elided, Flow, ViewToggle, bold,
@@ -462,7 +462,7 @@ class SkillCard(Card):
                 retain_hidden(self.check, self.remove_btn, self.more)
             return
         g = QGridLayout(self)
-        g.setContentsMargins(u * 2, u * 2, u * 2, u * 2)
+        g.setContentsMargins(u + 4, u + 3, u + 4, u + 3)
         g.setHorizontalSpacing(u)
         g.setVerticalSpacing(u // 2)
         g.addWidget(self.check, 0, 0)
@@ -470,7 +470,7 @@ class SkillCard(Card):
         g.addWidget(self.more, 0, 2, Qt.AlignmentFlag.AlignRight)
         g.addWidget(self.title, 1, 1, 1, 2)
         g.addWidget(self.desc, 2, 1, 1, 2)
-        g.addItem(QSpacerItem(0, u, QSizePolicy.Policy.Minimum, QSizePolicy.Policy.Expanding), 3, 1)
+        g.addItem(QSpacerItem(0, u // 2, QSizePolicy.Policy.Minimum, QSizePolicy.Policy.Expanding), 3, 1)
         badges = Flow()  # the Offered value can be long: the badges wrap instead of being cut
         badges.setSpacing(u)
         badges.addWidget(self.source)
@@ -489,6 +489,7 @@ class SkillsPage(QWidget):
         self.rows: list[dict] = []  # the skills shown (search and Source filter applied), in config order
         self.job: Optional[Job] = None  # Restore core skills (reads the shop)
         lay = QVBoxLayout(self)
+        lay.setSpacing(9)
         lay.addWidget(note(tr("skill.intro")))
 
         bar = QHBoxLayout()
@@ -515,8 +516,9 @@ class SkillsPage(QWidget):
         self.import_btn.clicked.connect(self.import_skill)
         self.restore_btn = QPushButton(tr("skill.restore"))
         self.restore_btn.clicked.connect(self.restore_core)
-        for w in (self.search, self.source, self.add_btn, self.import_btn, self.restore_btn):
+        for w in (self.search, self.source, self.add_btn, self.import_btn):
             flow.addWidget(w)
+        flow.addWidget(self.restore_btn)
         bar.addLayout(flow, 1)
         view = settings_logic.ui_view(settings_logic.load_ui_state(), "skills")
         self.toggle = ViewToggle(view, {GRID: tr("view.grid"), LIST: tr("view.list")})
@@ -626,7 +628,8 @@ class SkillsPage(QWidget):
         kind, tools = settings_logic.skill_source(r), skill.tools()
         return {"title": r["title"] or skills.PREFIX + r["name"], "name": skills.PREFIX + r["name"],
                 "author": entry.get("author"), "version": src.get("version"),
-                "issue_url": f"{shop.REPO_URL}/issues/{entry['issue']}" if entry.get("issue") else None,
+                "issue_url": f"{shop.REPO_URL}/issues/{entry['issue']}"
+                if entry.get("issue") and not commercial.url() else None,
                 "source": (SOURCE_LEVEL[kind], tr("skill.kind." + kind)), "offered": offered(r),
                 "description": r["description"], "tools": tools, "writes": shop._writes(tools),
                 "md": skills.skill_md(skill), "note": tr("skill.restart")}
@@ -709,7 +712,7 @@ class SkillsPage(QWidget):
     def remove(self) -> bool:
         r = self.current()
         if not r or not r["custom"] or not ask(self, tr("skill.remove"), tr("skill.remove.ask", name=r["name"]),
-                                               warning=False):
+                                               warning=True):
             return False
         self._apply(settings_logic.remove_skill(self.win.data, r["name"]))
         return True
@@ -717,7 +720,7 @@ class SkillsPage(QWidget):
     # -- the upstream core set and this distribution's local extension skills
     def restore_core(self) -> bool:
         """Reinstall the core skills (from the shop, else the copy shipped with the app) on the thread pool; the
-        result edits win.data like the other actions (Save). Also the Shop page's button."""
+        result edits win.data like the other actions (Save)."""
         if self.job is not None or not ask(self, tr("skill.restore"), tr("skill.restore.ask"), warning=False):
             return False
         data = self.win.data

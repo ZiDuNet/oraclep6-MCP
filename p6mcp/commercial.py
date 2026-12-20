@@ -1,0 +1,343 @@
+"""Optional commercial service integration.
+
+The P6 data plane remains local. This module exchanges only device identifiers,
+account entitlements, skill metadata and software update metadata with the
+configured service. Credentials live in the Windows Credential Manager. With no
+cloud_url the existing open-source application is unchanged.
+"""
+
+from __future__ import annotations
+
+import base64
+import json
+import os
+import platform
+import urllib.error
+import urllib.request
+import uuid
+import threading
+import time
+from contextlib import contextmanager
+from datetime import UTC, datetime
+from typing import Optional
+from urllib.parse import urlencode
+
+from p6mcp import config, credentials
+
+REFRESH_KEY = "cloud:refresh"
+DEVICE_KEY = "cloud:device_id"
+ENTITLEMENT_FILE = "entitlement.json"
+ENTITLEMENT_TRUST_KEY = "cloud:entitlement-trust"
+_STATUS_CACHE: dict[str, tuple[float, dict]] = {}
+_STATUS_LOCK = threading.Lock()
+_TRUST_LOCK = threading.Lock()
+_SESSION_LOCK = threading.Lock()
+_ACCESS: dict[str, tuple[float, str, str]] = {}
+
+
+@contextmanager
+def _session_lock():
+    """Serialize single-use refresh rotation across the tray and Windows stdio processes."""
+    with _SESSION_LOCK:
+        if os.name != "nt":
+            yield
+            return
+        import msvcrt
+        folder = os.path.dirname(_entitlement_path())
+        os.makedirs(folder, exist_ok=True)
+        with open(os.path.join(folder, "session.lock"), "a+b") as lock:
+            lock.seek(0)
+            msvcrt.locking(lock.fileno(), msvcrt.LK_LOCK, 1)
+            try:
+                yield
+            finally:
+                msvcrt.locking(lock.fileno(), msvcrt.LK_UNLCK, 1)
+
+
+def managed() -> bool:
+    """Only the commercial release build pins its service and public key."""
+    return bool(url() and os.environ.get("P6MCP_COMMERCIAL_BUILD") == "1")
+
+
+def url(cfg: Optional[dict] = None) -> str:
+    if cfg is None:
+        try:
+            cfg = config.read_file()[0]
+        except config.ConfigError:
+            cfg = None
+    data = cfg or {}
+    return (os.environ.get("P6MCP_CLOUD_URL") or data.get("cloud_url") or "").rstrip("/")
+
+
+def required(cfg: Optional[dict] = None) -> bool:
+    if cfg is None:
+        try:
+            cfg = config.read_file()[0]
+        except config.ConfigError:
+            cfg = None
+    data = cfg or {}
+    return bool(url(data) and (os.environ.get("P6MCP_COMMERCIAL_BUILD") == "1"
+                               or data.get("cloud_login_required")
+                               or os.environ.get("P6MCP_CLOUD_LOGIN_REQUIRED") == "1"))
+
+
+def device_id() -> str:
+    existing = credentials.get(DEVICE_KEY)
+    if existing:
+        return existing
+    value = "win-" + uuid.uuid4().hex
+    credentials.set(DEVICE_KEY, value)
+    return value
+
+
+def request(path: str, payload: Optional[dict] = None, token: Optional[str] = None,
+            method: Optional[str] = None, timeout: int = 12) -> dict:
+    base = url()
+    if not base:
+        raise ValueError("尚未配置云服务中心地址")
+    headers = {"Accept": "application/json", "User-Agent": "P6MCP-Commercial/1"}
+    if token:
+        headers["Authorization"] = f"Bearer {token}"
+    body = None
+    if payload is not None:
+        headers["Content-Type"] = "application/json"
+        body = json.dumps(payload, ensure_ascii=False).encode("utf-8")
+    req = urllib.request.Request(base + path, data=body, headers=headers, method=method)
+    try:
+        with urllib.request.urlopen(req, timeout=timeout) as response:
+            return json.loads(response.read().decode("utf-8"))
+    except urllib.error.HTTPError as e:
+        try:
+            detail = json.loads(e.read().decode("utf-8")).get("error")
+        except (ValueError, UnicodeDecodeError):
+            detail = None
+        raise PermissionError(detail or f"云服务请求被拒绝 ({e.code})") from None
+    except (urllib.error.URLError, TimeoutError) as e:
+        raise ConnectionError(f"无法连接云服务中心: {e}") from e
+
+
+def public_key() -> Optional[str]:
+    if managed():
+        return os.environ.get("P6MCP_CLOUD_PUBLIC_KEY")
+    cfg = config.read_file()[0] or {}
+    return cfg.get("cloud_entitlement_public_key") or os.environ.get("P6MCP_CLOUD_PUBLIC_KEY")
+
+
+def _entitlement_path() -> str:
+    return os.path.join(config.localdata_dir(), "cloud", ENTITLEMENT_FILE)
+
+
+def _claim_time(claims: dict, name: str) -> datetime:
+    value = datetime.fromisoformat(claims[name])
+    if value.tzinfo is None:
+        raise ValueError(f"授权凭证的 {name} 缺少时区")
+    return value.astimezone(UTC)
+
+
+def verify_envelope(envelope: dict, expected_device: bool = True) -> dict:
+    """Verify an Ed25519 envelope. Device binding applies to entitlements, not release manifests."""
+    from cryptography.hazmat.primitives import serialization
+    from cryptography.hazmat.primitives.asymmetric.ed25519 import Ed25519PublicKey
+
+    pem = public_key()
+    if not pem:
+        raise PermissionError("尚未配置云服务验签公钥，不能验证授权")
+    key = serialization.load_pem_public_key(pem.encode())
+    if not isinstance(key, Ed25519PublicKey) or envelope.get("algorithm") != "Ed25519":
+        raise PermissionError("授权凭证的签名算法或公钥不受支持")
+    try:
+        body = base64.urlsafe_b64decode(envelope["payload"] + "=" * (-len(envelope["payload"]) % 4))
+    except (KeyError, TypeError, ValueError) as e:
+        raise PermissionError("授权凭证格式错误") from e
+    try:
+        key.verify(base64.b64decode(envelope["signature"]), body)
+        claims = json.loads(body)
+    except Exception as e:
+        raise PermissionError("授权凭证验签失败") from e
+    if expected_device and claims.get("device_id") != device_id():
+        raise PermissionError("授权凭证不属于这台设备")
+    return claims
+
+
+def save_session(result: dict) -> dict:
+    claims = verify_envelope(result["entitlement"])
+    _claim_time(claims, "issued_at")
+    _claim_time(claims, "subscription_expires_at")
+    _claim_time(claims, "offline_until")
+    with _TRUST_LOCK:
+        raw_trust = credentials.get(ENTITLEMENT_TRUST_KEY)
+        try:
+            trusted = json.loads(raw_trust) if raw_trust else {}
+        except ValueError:
+            trusted = {}
+        if trusted.get("sub") == claims.get("sub"):
+            previous_expiry = _claim_time(trusted, "subscription_expires_at")
+            previous_issue = _claim_time(trusted, "issued_at")
+            if (_claim_time(claims, "subscription_expires_at") < previous_expiry
+                    or _claim_time(claims, "issued_at") < previous_issue):
+                raise PermissionError("授权凭证早于本机已验证的凭证，已拒绝覆盖")
+        try:
+            with open(_entitlement_path(), encoding="utf-8") as source:
+                previous = verify_envelope(json.load(source))
+        except FileNotFoundError:
+            previous = None
+        except (OSError, ValueError, KeyError, PermissionError):
+            # A rejected cache is not a trusted rollback reference. A newly
+            # verified login can recover after a private service key rotation.
+            previous = None
+        if previous and claims.get("sub") == previous.get("sub"):
+            older_expiry = _claim_time(claims, "subscription_expires_at") < _claim_time(
+                previous, "subscription_expires_at")
+            older_issue = _claim_time(claims, "issued_at") < _claim_time(previous, "issued_at")
+            if older_expiry or older_issue:
+                raise PermissionError("授权凭证早于本机已有凭证，已拒绝覆盖")
+        credentials.set(REFRESH_KEY, result["refresh_token"])
+        credentials.set(ENTITLEMENT_TRUST_KEY, json.dumps({
+            "sub": claims["sub"], "issued_at": claims["issued_at"],
+            "subscription_expires_at": claims["subscription_expires_at"],
+        }, ensure_ascii=False))
+        path = os.path.dirname(_entitlement_path())
+        os.makedirs(path, exist_ok=True)
+        temp = _entitlement_path() + ".tmp"
+        with open(temp, "w", encoding="utf-8") as out:
+            json.dump(result["entitlement"], out, ensure_ascii=False)
+        os.replace(temp, _entitlement_path())
+    return claims
+
+
+def require_tool(tool: str, source: str) -> None:
+    """Entitlement gate shared by every MCP, HTTP and CLI tool call."""
+    from p6mcp import policy
+
+    state = status()
+    if not state.get("enabled"):
+        return
+    if state.get("mode") == "expired":
+        if policy.is_write(tool):
+            raise PermissionError("订阅已到期，当前仅允许只读查询，请续费后执行写操作")
+        return
+    if required() and not state.get("valid"):
+        raise PermissionError("请先在 P6 MCP 设置的“账号与订阅”页面登录，并确认订阅有效。")
+    claims = state.get("claims") or {}
+    if not claims:
+        if required():
+            raise PermissionError("无法验证账号授权，请重新登录")
+        return
+    features = claims.get("features") or {}
+    if policy.is_write(tool) and features.get("writes") is False:
+        raise PermissionError("当前套餐未开通写入权限，请升级套餐或联系管理员")
+    if tool in policy.SHOP_TOOLS and features.get("shop") is False:
+        raise PermissionError("当前套餐未开通技能商店权限")
+    sources = features.get("data_sources")
+    if sources is None:
+        sources = []
+    allowed = sources.get(source) is True if isinstance(sources, dict) else source in sources
+    source_management = {"p6_use_database", "p6_inspect_xer", "p6_import_xer"}
+    if sources and not allowed and tool not in source_management:
+        raise PermissionError(f"当前套餐未开通 {source} 数据源权限")
+
+
+def begin_login() -> dict:
+    result = request("/api/v1/auth/device", {"device_id": device_id(), "device_name": platform.node() or "P6 MCP"})
+    # Older service versions redirect unauthenticated /activate requests without preserving the code.
+    activate = "/activate?" + urlencode({"code": result["user_code"]})
+    login_url = url() + "/login?" + urlencode({"next": activate})
+    return {"verification_url": login_url, "user_code": result["user_code"],
+            "device_code": result["device_code"], "interval": result.get("interval", 3),
+            "expires_in": result.get("expires_in", 600)}
+
+
+def complete_login(pending: dict) -> dict:
+    result = request("/api/v1/auth/token", {"device_code": pending["device_code"], "device_id": device_id()})
+    with _session_lock():
+        claims = _remember(result)
+        _STATUS_CACHE.pop(url(), None)
+        return claims
+
+
+def _remember(result: dict) -> dict:
+    claims = save_session(result)
+    if result.get("access_token"):
+        expires = time.monotonic() + min(300, max(0, int(result.get("expires_in", 3600)) - 30))
+        _ACCESS[url()] = (expires, result["refresh_token"], result["access_token"])
+    return claims
+
+
+def _refresh_session() -> tuple[Optional[str], Optional[dict]]:
+    with _session_lock():
+        refresh = credentials.get(REFRESH_KEY)
+        if not refresh:
+            return None, None
+        cached = _ACCESS.get(url())
+        if cached and cached[0] > time.monotonic() and cached[1] == refresh:
+            with open(_entitlement_path(), encoding="utf-8") as source:
+                claims = verify_envelope(json.load(source))
+            if _claim_time(claims, "subscription_expires_at") > datetime.now(UTC):
+                return cached[2], claims
+        result = request("/api/v1/auth/refresh", {"refresh_token": refresh})
+        claims = _remember(result)
+        return result.get("access_token"), claims
+
+
+def access_token() -> str:
+    token, _ = _refresh_session()
+    if not token:
+        raise PermissionError("请先登录云服务中心并验证订阅")
+    return token
+
+
+def status() -> dict:
+    """Refresh when possible; use a verified, unexpired offline entitlement otherwise."""
+    if not url():
+        return {"enabled": False, "required": False, "valid": True, "mode": "open_source"}
+    cached = _STATUS_CACHE.get(url())
+    if cached and cached[0] > time.monotonic():
+        return cached[1]
+    with _STATUS_LOCK:
+        cached = _STATUS_CACHE.get(url())
+        if cached and cached[0] > time.monotonic():
+            return cached[1]
+        state = _status_online()
+        if state.get("mode") in ("online", "offline"):
+            _STATUS_CACHE[url()] = (time.monotonic() + 300, state)
+        return state
+
+
+def _status_online() -> dict:
+    try:
+        _, claims = _refresh_session()
+        if claims:
+            return {"enabled": True, "required": required(), "valid": True, "mode": "online", "claims": claims}
+    except credentials.SecretStoreError as e:
+        return {"enabled": True, "required": required(), "valid": False, "mode": "login", "error": str(e)}
+    except (OSError, ValueError, KeyError):
+        pass
+    path = _entitlement_path()
+    try:
+        with open(path, encoding="utf-8") as source:
+            claims = verify_envelope(json.load(source))
+        stamp = datetime.now(UTC)
+        if _claim_time(claims, "subscription_expires_at") <= stamp:
+            return {"enabled": True, "required": required(), "valid": False, "mode": "expired",
+                    "claims": claims, "error": "订阅已到期，当前仅允许只读查询，请续费"}
+        if _claim_time(claims, "offline_until") <= stamp:
+            raise PermissionError("离线授权已到期，请联网刷新")
+        return {"enabled": True, "required": required(), "valid": True, "mode": "offline", "claims": claims}
+    except FileNotFoundError:
+        return {"enabled": True, "required": required(), "valid": not required(), "mode": "login"}
+    except (OSError, ValueError, KeyError, PermissionError) as e:
+        return {"enabled": True, "required": required(), "valid": not required(), "mode": "login",
+                "error": str(e)}
+
+
+def logout() -> None:
+    with _STATUS_LOCK, _session_lock():
+        _STATUS_CACHE.pop(url(), None)
+        _ACCESS.pop(url(), None)
+        credentials.delete(REFRESH_KEY)
+        credentials.delete(ENTITLEMENT_TRUST_KEY)
+        try:
+            os.remove(_entitlement_path())
+        except FileNotFoundError:
+            pass
+

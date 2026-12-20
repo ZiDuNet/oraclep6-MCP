@@ -104,6 +104,8 @@ Filename: "{app}\p6mcp-server.exe"; Parameters: "clients register zed"; Descript
 Filename: "{app}\p6mcp-server.exe"; Parameters: "clients register continue"; Description: "{cm:RegisterWith,Continue}"; Flags: postinstall runhidden; Check: ClientDetected('continue') and not IsAutoUpdate
 Filename: "{app}\p6mcp-server.exe"; Parameters: "clients register gemini"; Description: "{cm:RegisterWith,Gemini CLI}"; Flags: postinstall runhidden; Check: ClientDetected('gemini') and not IsAutoUpdate
 Filename: "{app}\p6mcp-server.exe"; Parameters: "clients register codex"; Description: "{cm:RegisterWith,Codex}"; Flags: postinstall runhidden; Check: ClientDetected('codex') and not IsAutoUpdate
+Filename: "{app}\p6mcp-server.exe"; Parameters: "clients register workbuddy"; Description: "{cm:RegisterWith,WorkBuddy}"; Flags: postinstall runhidden; Check: ClientDetected('workbuddy') and not IsAutoUpdate
+Filename: "{app}\p6mcp-server.exe"; Parameters: "clients register doubao"; Description: "豆包工作 · 启用本机 HTTP，连接器需在豆包中确认"; Flags: postinstall runhidden unchecked; Check: ClientDetected('doubao') and not IsAutoUpdate
 ; --after-setup: these run while setup still holds its SetupMutex, so the app waits for setup to end (else it exits)
 Filename: "{app}\p6mcp-settings.exe"; Parameters: "--after-setup"; Description: "{cm:OpenSettings}"; Flags: postinstall nowait skipifsilent
 ; an automatic update (/AUTOUPDATE=1, run by the tray app after it quit): start the tray app again

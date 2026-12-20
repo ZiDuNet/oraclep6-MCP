@@ -297,6 +297,14 @@ def tab_order_problems(root: QWidget) -> list[str]:
         above = rb.bottom() < ra.top()
         same_line = rb.top() <= ra.bottom() and ra.top() <= rb.bottom()
         before = same_line and (rb.left() > ra.right() if rtl else rb.right() < ra.left())
+        parents = []
+        for widget in (a, b):
+            parent = widget.parentWidget()
+            while parent is not None and parent.property("a11y_grid_column") is None:
+                parent = parent.parentWidget()
+            parents.append(parent)
+        if parents[0] is not parents[1] and all(parent is not None for parent in parents):
+            continue  # the tools settings are read down each column, like the cards
         if (above or before) and not b.property("a11y_bar_end"):
             out.append(f"{_describe(a)} -> {_describe(b)}")
     return out
@@ -500,6 +508,9 @@ class FocusRing(QWidget):
     def place(self) -> None:
         t = self.target
         if t is None or not t.isVisible() or t.window() is not self.parentWidget() or t.property("a11y_own_focus"):
+            self.hide()
+            return
+        if t.objectName() == "mainNavigation":  # the delegate draws the focused row inside the sidebar
             self.hide()
             return
         visible = t.visibleRegion().boundingRect()

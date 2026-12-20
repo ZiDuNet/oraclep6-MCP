@@ -119,7 +119,7 @@ def read_manifest(profile_name: str) -> Optional[dict]:
 
 
 def update_manifest(profile_name: str, pushed_entries: Iterable[str] = (), push: Optional[dict] = None,
-                    pushed_activities: Optional[dict] = None) -> dict:
+                    pushed_activities: Optional[dict] = None, discarded_entries: Iterable[str] = ()) -> dict:
     """Record a push in pull.json: the edit log entries it sent (no longer pending), a short summary and
     pushed_activities = {activity ObjectId: its server LastUpdateDate read just after the push}, so that
     p6_eppm_status does not report the user's own push as a change made by someone else on the server."""
@@ -127,6 +127,9 @@ def update_manifest(profile_name: str, pushed_entries: Iterable[str] = (), push:
     if m is None:
         raise PullError(_t("No working copy to update."))
     m["pushed_entries"] = list(dict.fromkeys(list(m.get("pushed_entries", [])) + list(pushed_entries)))
+    # A discarded local edit remains in the shared edit log. Keep its identity in the manifest so a
+    # pull made in the same Windows clock tick cannot resurrect it as a new pending change.
+    m["discarded_entries"] = list(dict.fromkeys(list(m.get("discarded_entries", [])) + list(discarded_entries)))
     if pushed_activities:
         m["pushed_activities"] = {**m.get("pushed_activities", {}), **pushed_activities}
     if push:
@@ -313,11 +316,14 @@ def _write(profile: dict, tmp: str, route: str, started: datetime, listed: list,
     oids = {p["object_id"] for p in projects}
     stamp = max([str(p.get("LastUpdateDate") or "")[:19] for p in listed if int(p["ObjectId"]) in oids]
                 + [p.pop("_stamp", "") for p in projects], default="")
+    previous = read_manifest(profile["name"]) or {}
     manifest = {"store_version": STORE_VERSION, "server": profile["base_url"], "profile": profile["name"],
                 "route": route, "pulled_at": started.isoformat(timespec="seconds"),
                 "pulled_ts": started.strftime("%Y-%m-%d %H:%M:%S.%f")[:-3],  # edit log precision (pending changes)
                 "seconds": round((datetime.now() - started).total_seconds(), 2),
                 "server_stamp": stamp[:19], "projects": projects, "rows": counts, "warnings": warnings}
+    if previous.get("discarded_entries"):
+        manifest["discarded_entries"] = list(dict.fromkeys(previous["discarded_entries"]))
     os.replace(tmp, store_path(profile["name"]))
     with open(os.path.join(store_dir(profile["name"]), MANIFEST_FILE), "w", encoding="utf-8") as fh:
         json.dump(manifest, fh, indent=2)

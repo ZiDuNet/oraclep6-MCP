@@ -76,7 +76,7 @@ def test_wizard_has_names_and_closes_with_escape(qtbot, env):  # noqa: F811
     i18n.set_language("en")
 
 
-def test_home_cards_collapse_on_resize(qtbot, env):  # noqa: F811
+def test_home_cards_collapse_on_resize(qtbot, env, monkeypatch):  # noqa: F811
     win = make(qtbot, {"language": "zh"})
     home = win.page(DashboardPage)
     win.show()
@@ -85,7 +85,25 @@ def test_home_cards_collapse_on_resize(qtbot, env):  # noqa: F811
     assert not home.hero_logo.isHidden()
     client_card = home.status_grid.indexOf(home.buttons["clients"].parentWidget())
     assert home.status_grid.getItemPosition(client_card)[:2] == (0, 1)
-    win.resize(800, 850)
-    qtbot.waitUntil(lambda: home.hero.isHidden())
+    monkeypatch.setattr(home, "width", lambda: 560)  # exercise a narrow viewport without changing the top-level window
+    home._sync_layout()
+    assert not home.hero.isHidden()  # the setup actions remain available in a narrow window
     client_card = home.status_grid.indexOf(home.buttons["clients"].parentWidget())
     assert home.status_grid.getItemPosition(client_card)[:2] == (1, 0)
+    i18n.set_language("en")
+
+
+def test_tools_settings_use_two_columns_only_when_wide(qtbot, env):  # noqa: F811
+    from p6mcp.settings_app.pages import ToolsPage
+
+    win = make(qtbot, {"language": "zh"})
+    page = win.page(ToolsPage)
+    win.resize(1500, 900)
+    win.show()
+    win.open_page("nav.tools")
+    qtbot.waitUntil(lambda: page.settings_grid.getItemPosition(
+        page.settings_grid.indexOf(page.settings_boxes[1]))[:2] == (0, 1))
+    win.resize(760, 850)
+    qtbot.waitUntil(lambda: page.settings_grid.getItemPosition(
+        page.settings_grid.indexOf(page.settings_boxes[1]))[:2] == (1, 0))
+    i18n.set_language("en")

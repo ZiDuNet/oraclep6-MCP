@@ -39,7 +39,7 @@ def setup_logging(name: str, level: Optional[str] = None) -> logging.Logger:
 
 # ----------------------------------------------------------------- HTTP server status
 
-STATUS_NAMES = ("http", "remote")  # http_status.json: local HTTP server; remote_status.json: remote access server
+STATUS_NAMES = ("http", "remote")  # shared listener and remote app readiness, normally the same PID and port
 
 
 def status_path(name: str = "http") -> str:

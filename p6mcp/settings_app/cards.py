@@ -327,6 +327,7 @@ class ViewToggle(QWidget):
             b.setIconSize(QSize(size, size))
             b.setToolTip(names[kind])
             b.setAccessibleName(names[kind])
+            b.setMinimumSize(32, 32)
             b.setProperty("a11y_bar_end", True)  # after the toolbar in the Tab order, even when it wraps
             self.group.addButton(b)
             lay.addWidget(b)
@@ -565,6 +566,34 @@ class Card(QFrame):
     def focusOutEvent(self, event) -> None:
         super().focusOutEvent(event)
         self.update()
+
+
+class ChoiceTabs(QWidget):
+    """Frequent two-to-five-way choices shown without a drop-down."""
+
+    def __init__(self, choices: list[tuple[str, str]], on_change: Callable[[str], object]):
+        super().__init__()
+        self.setObjectName("choiceTabs")
+        layout = QHBoxLayout(self)
+        layout.setContentsMargins(0, 0, 0, 0)
+        layout.setSpacing(3)
+        self.group = QButtonGroup(self)
+        self.group.setExclusive(True)
+        self.buttons: dict[str, QPushButton] = {}
+        for value, label in choices:
+            button = QPushButton(label)
+            button.setCheckable(True)
+            button.setProperty("segment", True)
+            button.setMinimumHeight(32)
+            button.clicked.connect(lambda _checked=False, item=value: on_change(item))
+            self.group.addButton(button)
+            layout.addWidget(button)
+            self.buttons[value] = button
+
+    def set_current(self, value: str) -> None:
+        button = self.buttons.get(value)
+        if button is not None:
+            button.setChecked(True)
 
 
 class CardView(QScrollArea):

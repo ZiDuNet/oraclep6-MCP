@@ -11,7 +11,7 @@ Tables
             key the starting browser keeps in a cookie, for the page's Connect button)
   codes     authorization codes (60 s, single use)
   grants    approved connections: client, scopes, resource, created, last used, revoked
-  tokens    access (ACCESS_TTL) and refresh (REFRESH_TTL, rotated, single use) tokens of a grant
+  tokens    OAuth access and refresh tokens, plus a manually issued Bearer token valid until revoked
   files     file handoff (p6mcp.remote.files): exports waiting for their one-time download link and XER uploads of a
             grant; link = hash of the link token. Revoking a grant deletes its rows (the sweep removes the files)
 """
@@ -29,7 +29,8 @@ import uuid
 from contextlib import closing
 from typing import Optional
 
-from p6mcp import config
+from p6mcp import config, credentials
+from p6mcp.remote import READ_SCOPE, WRITE_SCOPE
 
 ACCESS_TTL = 3600
 REFRESH_TTL = 30 * 86400
@@ -263,7 +264,7 @@ class Store:
         access, refresh = secrets.token_urlsafe(32), secrets.token_urlsafe(32)
         now = _now()
         with closing(self._con()) as con:
-            con.execute("DELETE FROM tokens WHERE exp < ?", (now - 86400,))
+            con.execute("DELETE FROM tokens WHERE exp > 0 AND exp < ?", (now - 86400,))
             con.execute("INSERT INTO tokens VALUES (?, ?, 'access', ?, 0)", (token_hash(access), grant_id,
                                                                              now + ACCESS_TTL))
             con.execute("INSERT INTO tokens VALUES (?, ?, 'refresh', ?, 0)", (token_hash(refresh), grant_id,
@@ -296,17 +297,54 @@ class Store:
             con.execute("COMMIT")
         return self.issue(r["grant_id"]), None
 
+    def issue_bearer(self, resource: str, *, edits: bool = False) -> str:
+        """Replace the manually managed MCP grant, including its file links, in one transaction."""
+        token = credentials.new_token()
+        grant = uuid.uuid4().hex
+        scopes = [READ_SCOPE, WRITE_SCOPE] if edits else [READ_SCOPE]
+        with closing(self._con()) as con:
+            con.execute("BEGIN IMMEDIATE")
+            for row in con.execute("SELECT id FROM grants WHERE via='bearer' AND revoked IS NULL").fetchall():
+                self._revoke(con, row["id"])
+            con.execute("INSERT INTO grants (id, client_id, client_name, via, scopes, resource, created) "
+                        "VALUES (?, 'p6mcp-bearer', 'MCP Bearer', 'bearer', ?, ?, ?)",
+                        (grant, json.dumps(scopes), resource, _now()))
+            con.execute("INSERT INTO tokens VALUES (?, ?, 'bearer', 0, 0)", (token_hash(token), grant))
+            previous = credentials.get(credentials.REMOTE_TOKEN)
+            credentials.set(credentials.REMOTE_TOKEN, token)
+            try:
+                con.execute("COMMIT")
+            except sqlite3.Error:
+                if previous:
+                    credentials.set(credentials.REMOTE_TOKEN, previous)
+                else:
+                    credentials.delete(credentials.REMOTE_TOKEN)
+                raise
+        return token
+
+    def saved_bearer(self, grant_id: str) -> Optional[str]:
+        """Read the saved token for an active grant without recording a client visit."""
+        token = credentials.get(credentials.REMOTE_TOKEN)
+        if not token:
+            return None
+        with closing(self._con()) as con:
+            active = con.execute("SELECT 1 FROM tokens t JOIN grants g ON g.id = t.grant_id "
+                                 "WHERE t.hash = ? AND t.kind = 'bearer' AND g.id = ? AND g.revoked IS NULL",
+                                 (token_hash(token), grant_id)).fetchone()
+        return token if active else None
+
     def check_access(self, token: str) -> Optional[dict]:
         """The grant of a valid access token: {grant, client_id, client_name, scopes, resource, exp}."""
         with closing(self._con()) as con:
             r = con.execute("SELECT t.exp, g.* FROM tokens t JOIN grants g ON g.id = t.grant_id "
-                            "WHERE t.hash = ? AND t.kind = 'access'", (token_hash(token),)).fetchone()
-            if r is None or r["exp"] < _now() or r["revoked"]:
+                            "WHERE t.hash = ? AND (t.kind = 'bearer' OR (t.kind = 'access' AND t.exp >= ?))",
+                            (token_hash(token), _now())).fetchone()
+            if r is None or r["revoked"]:
                 return None
             if not r["last_used"] or r["last_used"] < _now() - 60:  # one write a minute at most
                 con.execute("UPDATE grants SET last_used = ? WHERE id = ?", (_now(), r["id"]))
         return {"grant": r["id"], "client_id": r["client_id"], "client_name": r["client_name"],
-                "scopes": json.loads(r["scopes"]), "resource": r["resource"], "exp": r["exp"]}
+                "scopes": json.loads(r["scopes"]), "resource": r["resource"], "exp": r["exp"] or None}
 
     def revoke_token(self, token: str) -> Optional[str]:
         """RFC 7009: the grant of this access or refresh token is revoked. Returns its id (None: unknown token)."""
@@ -326,21 +364,44 @@ class Store:
                  "redirect_host": r["redirect_host"], "scopes": json.loads(r["scopes"]), "resource": r["resource"],
                  "created": r["created"], "last_used": r["last_used"], "revoked": r["revoked"]} for r in rows]
 
+    @staticmethod
+    def _revoke(con: sqlite3.Connection, grant_id: str) -> bool:
+        n = con.execute("UPDATE grants SET revoked = ? WHERE id = ? AND revoked IS NULL",
+                        (_now(), grant_id)).rowcount
+        con.execute("DELETE FROM codes WHERE grant_id = ?", (grant_id,))
+        con.execute("DELETE FROM tokens WHERE grant_id = ?", (grant_id,))
+        con.execute("DELETE FROM files WHERE grant_id = ?", (grant_id,))
+        return bool(n)
+
     def revoke(self, grant_id: str) -> bool:
         with closing(self._con()) as con:
-            n = con.execute("UPDATE grants SET revoked = ? WHERE id = ? AND revoked IS NULL",
-                            (_now(), grant_id)).rowcount
-            con.execute("DELETE FROM tokens WHERE grant_id = ?", (grant_id,))
-            con.execute("DELETE FROM files WHERE grant_id = ?", (grant_id,))  # its links die with it
-        return bool(n)
+            con.execute("BEGIN IMMEDIATE")
+            bearer = con.execute("SELECT 1 FROM grants WHERE id=? AND via='bearer' AND revoked IS NULL",
+                                 (grant_id,)).fetchone()
+            revoked = self._revoke(con, grant_id)
+            if bearer:
+                self._forget_bearer()
+            con.execute("COMMIT")
+        return revoked
+
+    @staticmethod
+    def _forget_bearer() -> None:
+        try:
+            credentials.delete(credentials.REMOTE_TOKEN)
+        except credentials.SecretStoreError:
+            pass  # The caller must still revoke the grant if the vault is unavailable.
 
     def revoke_all(self) -> int:
         with closing(self._con()) as con:
+            con.execute("BEGIN IMMEDIATE")
+            if con.execute("SELECT 1 FROM grants WHERE via='bearer' AND revoked IS NULL").fetchone():
+                self._forget_bearer()
             n = con.execute("UPDATE grants SET revoked = ? WHERE revoked IS NULL", (_now(),)).rowcount
             con.execute("DELETE FROM tokens")
             con.execute("DELETE FROM codes")
             con.execute("DELETE FROM pending")
             con.execute("DELETE FROM files")
+            con.execute("COMMIT")
         return n
 
     def revoke_other_resources(self, resource: str) -> int:

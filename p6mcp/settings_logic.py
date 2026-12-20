@@ -464,8 +464,15 @@ def put_skill(data: dict, item: dict, old_name: Optional[str] = None) -> dict:
 
 
 def remove_skill(data: dict, name: str) -> dict:
+    from p6mcp import local_skills
     data = copy.deepcopy(data)
-    data["custom_skills"] = [c for c in data.get("custom_skills") or [] if c.get("name") != name]
+    items = data.get("custom_skills") or []
+    removed = next((c for c in items if c.get("name") == name), None)
+    source = (removed or {}).get("source") or {}
+    local_name = source.get("shop") or source.get("name")
+    if local_name in local_skills.names() and local_name not in data.get("removed_local_skills", []):
+        data.setdefault("removed_local_skills", []).append(local_name)
+    data["custom_skills"] = [c for c in items if c.get("name") != name]
     return data
 
 

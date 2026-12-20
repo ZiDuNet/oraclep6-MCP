@@ -57,8 +57,10 @@ import json
 import os
 from typing import Optional
 
-from p6mcp import jsonc, tomledit
-from p6mcp.clients.base import Adapter, HttpTarget, Launch
+from p6mcp import config, jsonc, tomledit
+from p6mcp.clients import files
+from p6mcp.clients.base import (NOT_INSTALLED, NOT_REGISTERED, REGISTERED, SERVER_KEY, Adapter, HttpTarget,
+                                Launch, Status)
 
 VSCODE_INPUT = "p6mcp-token"
 
@@ -79,6 +81,94 @@ def _claude_skills() -> str:
 def _agents_skills() -> str:
     """~/.agents/skills: read by Codex, Zed, Gemini CLI and Devin (and by Cursor and VS Code)."""
     return os.path.join(_home(), ".agents", "skills")
+
+
+class WorkBuddy(Adapter):
+    id, name = 'workbuddy', 'WorkBuddy'
+    process_names = ('workbuddy.exe', 'workbuddy-app.exe')
+    supports_http = False
+
+    def config_path(self) -> str:
+        return os.path.join(_home(), '.workbuddy', 'mcp.json')
+
+    def skills_dir(self) -> str:
+        return os.path.join(_home(), '.workbuddy', 'skills')
+
+    def installed(self) -> bool:
+        return os.path.isdir(os.path.dirname(self.config_path()))
+
+    def stdio_entry(self, ln: Launch) -> dict:
+        return {'type': 'stdio', **super().stdio_entry(ln)}
+
+
+class DoubaoWork(Adapter):
+    """Prefer a pre-existing file integration. Desktop's connector UI uses loopback HTTP."""
+    id, name = 'doubao', '豆包工作'
+    process_names = ('doubao.exe',)
+    token_in_file = False
+    supports_http = False
+
+    def file_mode(self) -> bool:
+        return (not config.doubao_http_enabled()
+                and os.path.isfile(os.path.join(_home(), '.doubao-work', 'mcp.json')))
+
+    def config_path(self) -> str:
+        if self.file_mode():
+            return os.path.join(_home(), '.doubao-work', 'mcp.json')
+        return config.doubao_http_path()
+
+    def skills_dir(self) -> str:
+        if self.file_mode():
+            return os.path.join(_home(), '.doubao-work', 'skills')
+        return os.path.join(_env('LOCALAPPDATA'), 'Doubao', 'User Data', 'Default', '.doubao',
+                            'agent_mode', 'workspace', '.user_skills')
+
+    def stdio_entry(self, ln: Launch) -> dict:
+        return {'type': 'stdio', **super().stdio_entry(ln)}
+
+    def installed(self) -> bool:
+        return os.path.isdir(os.path.dirname(self.skills_dir()))
+
+    def status(self, ln=None, running=None, http=None) -> Status:
+        if self.file_mode():
+            return super().status(ln, running, http)
+        state = NOT_INSTALLED
+        if self.installed():
+            state = REGISTERED if config.doubao_http_enabled() else NOT_REGISTERED
+        status = Status(self.id, self.name, state, self.config_path(), transport='http',
+                        running='doubao.exe' in (running or set()))
+        if state != NOT_INSTALLED:
+            try:
+                status.skills = self.skills_state()
+            except (OSError, files.ClientFileError):
+                from p6mcp.clients.base import SKILLS_OUTDATED
+                status.skills = SKILLS_OUTDATED
+        return status
+
+    def register(self, ln=None, http=None) -> dict:
+        if self.file_mode():
+            return super().register(ln, http)
+        if not self.installed():
+            raise ValueError('请先启动豆包并进入工作模式。')
+        from p6mcp import credentials
+        try:
+            credentials.http_token(create=True)
+        except credentials.SecretStoreError as exc:
+            raise ValueError('请检查 Windows 凭据管理器后重试。') from exc
+        changed = not config.doubao_http_enabled()
+        if changed:
+            files.write_atomic(self.config_path(), 'enabled\n')
+        return {'path': self.config_path(), 'changed': changed, 'backup': None}
+
+    def unregister(self, key: str = SERVER_KEY) -> dict:
+        if self.file_mode():
+            return super().unregister(key)
+        if key != SERVER_KEY:
+            raise ValueError('只能移除 P6 MCP 本地连接。')
+        changed = config.doubao_http_enabled()
+        if changed:
+            os.remove(config.doubao_http_path())
+        return {'path': config.doubao_http_path(), 'changed': changed, 'backup': None}
 
 
 class ClaudeDesktop(Adapter):
@@ -401,5 +491,5 @@ class Codex(Adapter):
 
 
 ADAPTERS: tuple[Adapter, ...] = (ClaudeDesktop(), ClaudeCode(), Cursor(), VSCode(), VSCodeInsiders(), LMStudio(),
-                                 Cline(), Devin(), Zed(), Continue(), GeminiCli(), Codex())
+                                 Cline(), Devin(), Zed(), Continue(), GeminiCli(), Codex(), WorkBuddy(), DoubaoWork())
 BY_ID = {a.id: a for a in ADAPTERS}

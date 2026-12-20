@@ -52,8 +52,8 @@ def _eppm_pending() -> list[dict]:
     if not m or not _state.DB_PATH:
         return []
     es = _log_entries()
-    return pending.net(pending.entries_since(es, m.get("pulled_ts") or m["pulled_at"], _undone_fn(es),
-                                             m.get("pushed_entries", [])))
+    ignored = list(dict.fromkeys(list(m.get("pushed_entries", [])) + list(m.get("discarded_entries", []))))
+    return pending.net(pending.entries_since(es, m.get("pulled_ts") or m["pulled_at"], _undone_fn(es), ignored))
 
 
 def _eppm_session(p: dict):
@@ -112,8 +112,11 @@ def p6_eppm_pull(projects: list[str], include_baseline: bool = True,
         raise ValueError(_t("{n} local change(s) are pending in the working copy and a pull would drop them. "
                             "Push them first (p6_eppm_push), or pull with discard_pending=True if the user agrees to "
                             "lose them. See p6_eppm_status.", n=len(waiting)))
+    discarded_entries = [entry for change in waiting for entry in change.get("entries", [])]
     out = _eppm_pull_now(p, projects, include_baseline, route)
     if waiting:
+        _eppm_store.update_manifest(p["name"], discarded_entries=discarded_entries)
+        _refresh()
         out["discarded_changes"] = len(waiting)
     return out
 

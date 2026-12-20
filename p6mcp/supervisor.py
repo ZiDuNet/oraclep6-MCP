@@ -1,11 +1,10 @@
 """Hosts a child process for the tray app (no Qt here: tick() is driven by a timer).
 
-By default the local HTTP server: on every tick the wanted state is read from the settings: transport http ->
-one child process `p6mcp-server --http --port N` must run; stdio -> none. A port change restarts the child; a
+One loopback HTTP process serves local and remote access. A port change restarts the child; a
 child that exits on its own is restarted with a growing delay, and after MAX_FAILS quick failures the
 supervisor stops trying and reports the error until the settings change or restart() is called.
 
-The same class hosts the remote access server and its tunnel connector (p6mcp.remote.supervise): `want` gives
+The same class hosts the NPC tunnel connector (p6mcp.remote.supervise): `want` gives
 the key (a port, or any value whose change means a restart) or None, `status` names the child's status file
 (None: running = alive for READY_AFTER seconds), `env` adds environment variables (the tunnel token: never on a
 command line, other processes can read those).
@@ -23,6 +22,7 @@ from typing import Any, Callable, Optional
 
 from p6mcp import config, runtime
 from p6mcp.clients.base import launch
+from p6mcp.remote import remote_wanted
 
 log = logging.getLogger("p6mcp.supervisor")
 MAX_FAILS, FAIL_WINDOW = 5, 300.0
@@ -44,11 +44,11 @@ class State:
 
 def server_command(port: int) -> list[str]:
     ln = launch()
-    return [ln.command, *ln.args, "--http", "--port", str(port)]
+    return [ln.command, *ln.args, "--http", "--managed", "--port", str(port)]
 
 
 def _want_http(st: config.Settings) -> Optional[int]:
-    return int(st.http_port) if st.transport == "http" else None
+    return int(st.http_port) if config.local_http_enabled(st.transport) or remote_wanted(st) else None
 
 
 class Supervisor:
@@ -71,11 +71,10 @@ class Supervisor:
         os.makedirs(runtime.logs_dir(), exist_ok=True)
         extra = self.env(st) if self.env else None
         env = dict(os.environ, **extra) if extra else None
-        out = open(os.path.join(runtime.logs_dir(), self.out_log), "ab")
         flags = getattr(subprocess, "CREATE_NO_WINDOW", 0) if sys.platform == "win32" else 0
-        self.proc = subprocess.Popen(self.command(port), stdin=subprocess.DEVNULL, stdout=out, stderr=out,
-                                     creationflags=flags, close_fds=True, env=env)
-        out.close()
+        with open(os.path.join(runtime.logs_dir(), self.out_log), "ab") as out:
+            self.proc = subprocess.Popen(self.command(port), stdin=subprocess.DEVNULL, stdout=out, stderr=out,
+                                         creationflags=flags, close_fds=True, env=env)
         self.port = port
         self.started_at = self.clock()
         log.info("%s started (pid %s, port %s)", self.label, self.proc.pid, port)
@@ -121,11 +120,12 @@ class Supervisor:
         port = self.want(st)
         if port is None:
             self._stop()
-            self.fails, self.given_up = [], None
+            self.fails, self.given_up, self.next_try = [], None, 0.0
             self.state = State(DISABLED)
             return self.state
-        if self.proc is not None and self.port != port:  # new port: restart now
+        if self.port != port:  # changing the port or tunnel key also recovers a failed start
             self._stop()
+            self.port = port
             self.fails, self.given_up, self.next_try = [], None, 0.0
         if self.proc is not None and self.proc.poll() is not None:  # ended on its own
             code = self.proc.returncode

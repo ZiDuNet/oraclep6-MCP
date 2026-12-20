@@ -10,6 +10,37 @@ import pytest
 from p6mcp import clients, config, local_skills, settings_logic, shop, skills
 
 
+def test_removed_local_extension_stays_removed_until_reinstall_or_restore():
+    data, _ = local_skills.install(config.validate({"core_skills_installed": True}))
+    item = local_skills.items()[0]
+    name = item["name"]
+    removed = config.validate(settings_logic.remove_skill(data, name))
+    assert not skills.pending_local(removed)
+    assert shop.status(local_skills.install(removed)[0], item) == shop.AVAILABLE
+    restored, _ = local_skills.install(removed, restore=True)
+    assert shop.status(restored, item) == shop.INSTALLED and not restored["removed_local_skills"]
+    reinstalled = shop.install(removed, item)
+    assert shop.status(reinstalled, item) == shop.INSTALLED and not reinstalled["removed_local_skills"]
+    assert removed["removed_local_skills"] == [name]
+
+
+def test_cloud_catalog_recognizes_bundles_without_hiding_real_updates():
+    from p6mcp import core_skills
+    data, _ = core_skills.first_start(config.validate({}), index={"skills": []})
+    for item in (core_skills.bundled(core_skills.names()[0]), local_skills.items()[0]):
+        item.pop("sha256")
+        payload = json.dumps(item, ensure_ascii=False, sort_keys=True, separators=(",", ":")).encode()
+        entry = dict(item, sha256=hashlib.sha256(payload).hexdigest())
+        assert shop.status(data, entry) == shop.INSTALLED
+        assert shop.status(data, dict(entry, sha256="changed")) == shop.UPDATE
+        old = shop.installed_as(data, entry["name"])
+        edited = settings_logic.put_skill(data, dict(old, template="Local edits"), old["name"])
+        assert skills.edited(shop.installed_as(edited, entry["name"]))
+        assert shop.status(edited, entry) == shop.INSTALLED
+        updated = shop.install(edited, dict(entry, sha256="changed"))
+        assert len(updated["custom_skills"]) == len(data["custom_skills"])
+
+
 def test_local_bundle_is_valid_and_uses_real_tool_signatures(server):
     head = json.loads(open(os.path.join(local_skills.BUNDLE_DIR, local_skills.INDEX), encoding="utf-8").read())
     assert [row["name"] for row in head["skills"]] == local_skills.names()

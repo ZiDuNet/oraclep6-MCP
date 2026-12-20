@@ -6,7 +6,7 @@
   and offered by skills.all_skills until the core set is installed (the server's MCP prompts work meanwhile).
 - install(): each core skill from the live shop, else from the copy, stored like any shop install (source
   {shop, version, sha256, content_sha}: the Shop page shows later updates). first_start() runs it once at the
-  first start of the Settings app (core_skills_installed). Restore core skills (Skills and Shop pages) also
+  first start of the Settings app (core_skills_installed). Restore core skills (Skills page) also
   restores this distribution's local extension skills.
 - updates(): with auto_update on, the tray brings every skill installed from the shop and not edited here
   (skills.edited) to the shop's version; an edited one is left alone (the Shop page shows its update).
@@ -126,8 +126,7 @@ def install(data: dict, opener=urllib.request.urlopen, index: Optional[dict] = N
             continue
         entry, item, origin = live.get(name), None, "shop"
         if online and entry and not entry.get("builtin") and not shop.needs_newer_app(entry):
-            if mine is not None and not skills.edited(mine) and (mine.get("source") or {}).get("sha256") == \
-                    entry.get("sha256"):
+            if mine is not None and not skills.edited(mine) and shop.status(data, entry) == shop.INSTALLED:
                 rep["kept"].append(name)
                 continue
             try:
@@ -178,12 +177,26 @@ def updates(data: dict, opener=urllib.request.urlopen, index: Optional[dict] = N
     updated (on/off state and local name kept). Returns (data, {updated, edited, failed, error}): edited =
     the ones left alone because they were changed here."""
     idx = index if index is not None else shop.fetch_index(opener)
-    rep: dict = {"updated": [], "edited": [], "failed": [], "error": idx.get("error")}
+    rep: dict = {"updated": [], "edited": [], "failed": [], "error": idx.get("error"), "revoked": []}
     if idx.get("error"):
         return data, rep
     live = {e["name"]: e for e in idx.get("skills") or []}
     for stored in list(data.get("custom_skills") or []):
         entry = live.get((stored.get("source") or {}).get("shop"))
+        from p6mcp import commercial
+        if commercial.url() and entry is None and (stored.get("source") or {}).get("shop"):
+            source = stored["source"]
+            offline = bundled(source["shop"])
+            if offline and source.get("sha256") == offline.get("sha256"):
+                continue  # Offline first-start skills are available independently of the account catalog.
+            if skills.edited(stored):
+                rep["edited"].append(stored["name"])
+                continue
+            # Only the cloud catalog's unedited installs are revocable. A user's
+            # own or locally modified skill must survive an entitlement change.
+            data = dict(data, custom_skills=[c for c in data["custom_skills"] if c["name"] != stored["name"]])
+            rep["revoked"].append(stored["name"])
+            continue
         if entry is None or entry.get("builtin") or shop.needs_newer_app(entry) or \
                 shop.status(data, entry) != shop.UPDATE:
             continue
@@ -267,7 +280,7 @@ def run_updates(opener=urllib.request.urlopen) -> dict:
     if skills.pending_core(data):
         return {"skipped": "core set not installed yet", "updated": []}
     new, rep = updates(data, opener)
-    if rep["updated"]:
+    if rep["updated"] or rep["revoked"]:
         config.save(new)
         rep["clients"] = refresh_clients(new)
     return rep

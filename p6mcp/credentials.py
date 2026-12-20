@@ -2,6 +2,7 @@
 
 Entries live under the service name "P6MCP" (P6MCP_SECRET_SERVICE overrides it, for tests):
   http_token          bearer token of the localhost HTTP transport
+  remote:mcp_bearer   manually issued remote MCP token (its grant and hash live in remote/auth.db)
   db:<profile name>   password of a database connection profile (server backends, later)
   eppm:<profile>      REST password of a P6 EPPM server profile (config eppm_profiles)
   eppm-sql:<profile>  password of that profile's read-only SQL account
@@ -16,6 +17,7 @@ from typing import Optional
 
 SERVICE = "P6MCP"
 HTTP_TOKEN = "http_token"
+REMOTE_TOKEN = "remote:mcp_bearer"
 
 
 class SecretStoreError(RuntimeError):
@@ -43,7 +45,7 @@ def get(name: str) -> Optional[str]:
         raise SecretStoreError(f"Credential Manager read failed for {name!r}: {e}") from e
 
 
-def set(name: str, value: str) -> None:  # noqa: A001: mirrors keyring's vocabulary
+def set(name: str, value: str) -> None:  # noqa: A001  # mirrors keyring's vocabulary
     if not isinstance(value, str) or not value:
         raise ValueError("A secret must be non-empty text.")
     kr = _keyring()

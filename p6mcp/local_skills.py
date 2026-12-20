@@ -65,8 +65,12 @@ def install(data: dict, restore: bool = False) -> tuple[dict, dict]:
     ordinary startup sync. The report is deliberately separate from the upstream shop report.
     """
     rep = {"installed": [], "updated": [], "kept": [], "edited": [], "conflicts": [], "failed": []}
+    if restore and data.get("removed_local_skills"):
+        data = dict(data, removed_local_skills=[])
     for item in items():
         name = item["name"]
+        if name in data.get("removed_local_skills", []):
+            continue
         rows = data.get("custom_skills") or []
         old = next((c for c in rows
                     if (c.get("source") or {}).get("bundle") == SOURCE

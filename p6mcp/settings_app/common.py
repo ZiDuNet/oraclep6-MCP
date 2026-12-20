@@ -69,9 +69,10 @@ def note(text: str = "") -> QLabel:
     return muted(lab)
 
 
-def group(title: str) -> tuple[QGroupBox, QVBoxLayout]:
+def group(title: str, layout=QVBoxLayout) -> tuple[QGroupBox, QVBoxLayout]:
     box = QGroupBox(title)
-    lay = QVBoxLayout(box)
+    lay = layout(box)
+    lay.setSpacing(8)
     return box, lay
 
 

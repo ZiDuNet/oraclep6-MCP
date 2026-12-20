@@ -1,4 +1,4 @@
-"""Supervise the loopback remote MCP server and its bundled NPS client (NPC)."""
+"""Supervise NPC after the shared HTTP process reports its remote app ready."""
 
 from __future__ import annotations
 
@@ -11,7 +11,7 @@ from dataclasses import dataclass
 from typing import Callable, Optional
 
 from p6mcp import config, credentials, runtime
-from p6mcp.clients.base import launch
+from p6mcp.remote import public_origin, remote_wanted, resource_url
 from p6mcp.supervisor import DISABLED, ERROR, RUNNING, State, Supervisor
 
 WAITING = State("starting", error=None)
@@ -37,13 +37,10 @@ def npc_path() -> Optional[str]:
     return bundled if os.path.isfile(bundled) else shutil.which("npc")
 
 
-def remote_wanted(st: config.Settings) -> bool:
-    return bool(st.remote_enabled and st.raw.get("remote_privacy_ack") and st.remote_nps_server)
-
-
-def server_command(port: int) -> list[str]:
-    ln = launch()
-    return [ln.command, *ln.args, "--remote", "--port", str(port)]
+def _bridge(server: str) -> tuple[str, str, str]:
+    from urllib.parse import urlsplit
+    parsed = urlsplit(server if '://' in server else 'tcp://' + server)
+    return parsed.netloc, parsed.scheme, parsed.path or '/ws'
 
 
 def tunnel_command(key: tuple[str, str]) -> list[str]:
@@ -52,7 +49,9 @@ def tunnel_command(key: tuple[str, str]) -> list[str]:
         raise OSError("npc.exe was not found: reinstall MCP for Primavera P6")
     server, _digest = key
     path = npc_config_path()
-    return [exe, f"-server={server}", f"-config={path}", "-log=stdout", "-log_level=4",
+    address, kind, bridge_path = _bridge(server)
+    transport = [f"-type={kind}", f"-bridge_path={bridge_path}"] if kind in ('ws', 'wss') else []
+    return [exe, f"-server={address}", *transport, f"-config={path}", "-log=stdout", "-log_level=4",
             "-disable_remote_update"]
 
 
@@ -71,9 +70,11 @@ def write_npc_config(server: str, vkey: str) -> str:
     """Keep a normal NPC config for restart and inspection; the UI masks its vkey by default."""
     path = npc_config_path()
     os.makedirs(os.path.dirname(path), exist_ok=True)
+    address, kind, bridge_path = _bridge(server)
+    bridge = f"bridge_path={bridge_path}\n" if kind in ('ws', 'wss') else ''
     text = ("[common]\n"
-            f"server_addr={server}\n"
-            "conn_type=tcp\n"
+            f"server_addr={address}\n"
+            f"conn_type={kind}\n{bridge}"
             f"vkey={vkey}\n"
             "auto_reconnection=true\n"
             "disable_remote_update=true\n")
@@ -117,41 +118,57 @@ class RemoteState:
 
 
 class RemoteHost:
-    def __init__(self, settings: Callable[[], config.Settings] = config.load,
-                 token: Callable[[], Optional[str]] = _npc_vkey,
-                 server_cmd: Callable[[int], list[str]] = server_command,
+    def __init__(self, server: Supervisor, settings: Callable[[], config.Settings] = config.load,
+                 vkey: Callable[[], Optional[str]] = _npc_vkey,
                  tunnel_cmd: Callable[[tuple[str, str]], list[str]] = tunnel_command,
                  awake: Optional[Callable[[bool], None]] = None, **kw):
-        self.settings, self.token = settings, token
+        self.server, self.settings, self.vkey = server, settings, vkey
         self.awake = awake or _keep_awake
         self.awake_on = False
-        self.server = Supervisor(settings=settings, command=server_cmd, want=self._want_server, status="remote",
-                                 label="remote access server", out_log="remote-server.out.log", **kw)
         self.tunnel = _NPCSupervisor(settings=settings, command=tunnel_cmd, want=self._want_tunnel, status=None,
-                                     label="NPC tunnel", out_log="npc.out.log", vkey=lambda: self._token or "", **kw)
-        self._token: Optional[str] = None
+                                     label="NPC tunnel", out_log="npc.out.log", vkey=lambda: self._vkey, **kw)
+        self._vkey: Optional[str] = None
         self._server_up = False
         self.state = RemoteState(State(DISABLED), State(DISABLED))
 
-    def _want_server(self, st: config.Settings):
-        return int(st.remote_port) if remote_wanted(st) else None
+    def _remote_state(self, st: config.Settings) -> State:
+        if not remote_wanted(st):
+            return State(DISABLED)
+        shared = self.server.state
+        if shared.state == ERROR:
+            return shared
+        if shared.state != RUNNING or shared.port != st.http_port:
+            return WAITING
+        status = runtime.read_status("remote")
+        if shared.pid not in (status.get("pid"), status.get("ppid")) or status.get("port") != shared.port:
+            return WAITING
+        if status.get("state") == ERROR:
+            return State(ERROR, shared.port, shared.pid, status.get("error"))
+        if status.get("state") == RUNNING and status.get("url") == resource_url(public_origin(st)):
+            return shared
+        return WAITING
 
     def _want_tunnel(self, st: config.Settings):
-        if not remote_wanted(st) or not self._token or not self._server_up:
+        if not remote_wanted(st) or not self._vkey or not self._server_up:
             return None
         # The digest restarts NPC after a vkey change without retaining the secret in the process supervisor key.
-        digest = hashlib.sha256(self._token.encode()).hexdigest()[:12]
+        digest = hashlib.sha256(self._vkey.encode()).hexdigest()[:12]
+        if os.environ.get('P6MCP_COMMERCIAL_BUILD') == '1' and st.remote_nps_server != config.NPS_BRIDGE:
+            return None
         return st.remote_nps_server, digest
 
     def tick(self) -> RemoteState:
         st = self.settings()
-        self._token = self.token() if remote_wanted(st) else None
-        problem = "The NPC vkey is missing. Save the NPS server address and vkey in Remote access." \
-            if remote_wanted(st) and not self._token else None
-        server = self.server.tick()
+        self._vkey = self.vkey() if remote_wanted(st) else None
+        problem = "The NPC vkey is missing. Save the vkey in MCP service." \
+            if remote_wanted(st) and not self._vkey else None
+        if (remote_wanted(st) and os.environ.get('P6MCP_COMMERCIAL_BUILD') == '1'
+                and st.remote_nps_server != config.NPS_BRIDGE):
+            problem = '服务地址已更新，请重新填写 NPC vkey 并保存。'
+        server = self._remote_state(st)
         self._server_up = server.state == RUNNING
         tunnel = self.tunnel.tick()
-        if remote_wanted(st) and self._token and not self._server_up:
+        if remote_wanted(st) and self._vkey and not self._server_up:
             tunnel = WAITING
         self.state = RemoteState(server, tunnel, problem)
         want_awake = bool(st.raw.get("remote_keep_awake", True)) and self.state.server.state != DISABLED
@@ -162,14 +179,16 @@ class RemoteHost:
 
     def stop(self) -> None:
         self.tunnel.stop()
-        self.server.stop()
+        self._server_up = False
+        self._vkey = None
+        self.state = RemoteState(State(DISABLED), State(DISABLED))
         if self.awake_on:
             self.awake(False)
             self.awake_on = False
 
     def restart(self) -> RemoteState:
-        self.tunnel.restart()
-        self.server.restart()
+        self.stop()
+        self.tunnel.restart()  # reset backoff without starting until the new settings have been read
         return self.tick()
 
 

@@ -239,6 +239,19 @@ def test_broken_config_file(qtbot, env):
     assert json.loads(env["cfg"].read_text(encoding="utf-8"))["schema_version"] == config.CONFIG_VERSION
 
 
+def test_doubao_connector_follows_running_port(qtbot, env, monkeypatch):
+    from p6mcp import runtime
+    page = make(qtbot, {'http_port': 39217}).page(ClientsPage)
+    monkeypatch.setattr(runtime, 'read_status', lambda *args: {'state': 'running', 'port': 37244})
+    # A listener serving only the public host is insufficient for a local Doubao connector.
+    page._update_connector()
+    assert not page.copy_url.isEnabled() and not page.copy_auth.isEnabled()
+    monkeypatch.setattr(config, 'doubao_http_enabled', lambda: True)
+    page._update_connector()
+    assert page._doubao_url() == 'http://127.0.0.1:37244/mcp'
+    assert page._doubao_url() in page.endpoint.text() and page.copy_url.isEnabled()
+
+
 def test_clients_page_offers_registers_and_ignores(qtbot, env, golden, tmp_path):
     os.makedirs(tmp_path / "User" / ".cursor")
     db = env["db"]
@@ -291,7 +304,24 @@ def test_clients_page_installs_skills(qtbot, env, tmp_path):
     page.select("cursor")
     assert os.listdir(folder) == [] and page.status().skills == "none"
     page.select("claude_desktop")
-    assert page.skill_btn.isHidden() and "nothing to install" in page.skill_state.text()
+    assert not page.skill_btn.isEnabled() and "nothing to install" in page.skill_state.text()
+
+
+def test_clients_page_installs_skills_to_an_unlisted_client(qtbot, env, tmp_path, monkeypatch):
+    skill = {"name": "float-check", "title": "Float check", "description": "Float check. Use when asked.",
+             "args": [], "template": "Run p6_float_analysis.", "enabled": True}
+    w = make(qtbot, {"language": "zh", "tool_profile": "full", "core_skills_installed": True,
+                     "custom_skills": [skill]})
+    page = w.page(ClientsPage)
+    target = tmp_path / "unlisted-agent" / "skills"
+    target.mkdir(parents=True)
+    (target / "my-skill").mkdir()
+    (target / "my-skill" / "SKILL.md").write_text("mine", encoding="utf-8")
+    monkeypatch.setattr(page, "choose_skills_folder", lambda: str(target))
+    assert page.install_skills_to_folder()
+    assert (target / "p6-float-check" / "SKILL.md").is_file()
+    assert (target / "my-skill" / "SKILL.md").read_text(encoding="utf-8") == "mine"
+    assert "1 个 P6 技能" in page.state.text()
 
 
 def test_clients_page_new_clients(qtbot, env, tmp_path):
@@ -312,7 +342,7 @@ def test_clients_page_new_clients(qtbot, env, tmp_path):
     assert page.status().state == "registered" and not page.skill_btn.isHidden()
     assert str(tmp_path / "User" / ".agents" / "skills") in page.skill_state.text()
     page.select("continue")
-    assert "Agent mode only" in page.state.text() and page.skill_btn.isHidden()
+    assert "Agent mode only" in page.state.text() and not page.skill_btn.isEnabled()
 
 
 def test_save_rewrites_the_clients_skills(qtbot, env, tmp_path):
@@ -798,7 +828,7 @@ def test_skill_sharing_files_and_shop_page(qtbot, win, env, monkeypatch, tmp_pat
     qtbot.waitUntil(lambda: sp.job is None, timeout=15000)  # the index; a skill is read when it is needed
     card = sp.view.item("lookahead-plus")
     assert len(sp.view.items) == 1 and card.badge.text() == "Not installed" and not sp.items
-    assert card.install_btn.text() == "Install" and card.remove_btn.isHidden()
+    assert card.install_btn.text() == "Install" and not hasattr(card, "remove_btn")
     shown = []
     monkeypatch.setattr(sp, "show_dialog", shown.append)
     sp.view.set_current("lookahead-plus")
@@ -807,30 +837,31 @@ def test_skill_sharing_files_and_shop_page(qtbot, win, env, monkeypatch, tmp_pat
     assert "planner1" in dlg.author.text() and "/issues/3" in dlg.issue.text()
     assert "p6_lookahead" in dlg.tools.text() and dlg.buttons["install"].isEnabled()
     assert sp.install() and sp.view.item("lookahead-plus").badge.text() == "Installed"
-    assert not sp.view.item("lookahead-plus").remove_btn.isHidden()
-    assert "remove" in dlg.buttons and "install" not in dlg.buttons  # the open dialog follows the install
+    assert not hasattr(sp.view.item("lookahead-plus"), "remove_btn")
+    assert set(dlg.buttons) == {"close"}
     stored = next(c for c in win.data["custom_skills"] if c["name"] == "lookahead-plus")
     from p6mcp import skills
     assert stored["source"] == {"shop": "lookahead-plus", "version": 1, "sha256": "ab",
                                 "content_sha": skills.content_sha(stored)}
     assert len(win.page(SkillsPage).rows) == 3 and win.save()  # the Skills page updated at once
-    assert sp.remove() and shop.installed_as(win.data, "lookahead-plus") is None
-    assert "install" in dlg.buttons and len(win.page(SkillsPage).rows) == 2
     dlg.done(0)
     assert sp.dialog is None
+    assert page.run("lookahead-plus", page.remove) and shop.installed_as(win.data, "lookahead-plus") is None
+    sp.refresh()
+    assert sp.view.item("lookahead-plus").install_btn.isEnabled() and len(page.rows) == 2
 
     old = {"schema": 1, "kind": shop.KIND, "builtin": True, "name": "delay-whatif", "title": "Delay what-if",
            "description": "Delay. Use when asked.", "tools": [], "writes": False, "min_app_version": "1.8.2",
            "version": 1, "author": "nizarhamza", "sha256": "cd"}  # a built-in entry of a 1.8.2 catalog
     sp.index = {"skills": [entry, old], "error": None}
-    assert shop_page.FILTERS == ("all", "read", "writes", "installed", "updates")  # no Built-in filter
+    assert shop_page.FILTERS == ("all", "available", "installed", "updates")
     sp.refresh()
     sp.view.set_current("delay-whatif")
     card = sp.view.item("delay-whatif")
     dlg = sp.details()
     assert card.ident.text() == "p6-delay-whatif" and sp.job is None  # never read from the catalog
     assert card.badge.text() == "Needs a newer MCP for Primavera P6" == dlg.md.toPlainText()
-    assert not card.install_btn.isEnabled() and card.remove_btn.isHidden() and not sp.install()
+    assert not card.install_btn.isEnabled() and not hasattr(card, "remove_btn") and not sp.install()
     assert not dlg.buttons["install"].isEnabled() and "remove" not in dlg.buttons
     dlg.done(0)
     win.set_data(dict(win.data, shop_enabled=False))
@@ -847,7 +878,7 @@ def test_restore_core_skills_and_edited_shop_skills(qtbot, win, env, monkeypatch
     from p6mcp import local_skills
     page, sp, names = win.page(SkillsPage), win.page(ShopPage), core_skills.names()
     local_names = local_skills.names()
-    assert sp.restore_btn.text().replace("&", "") == "Restore core skills..."  # "&": its access key
+    assert not hasattr(sp, "restore_btn")
     assert page.restore_btn.text().replace("&", "") == "Restore core skills..."
     assert page.restore_core() and not page.restore_btn.isEnabled()  # the shop is offline in these tests (env)
     qtbot.waitUntil(lambda: page.job is None, timeout=15000)
@@ -878,7 +909,7 @@ def test_restore_core_skills_and_edited_shop_skills(qtbot, win, env, monkeypatch
     assert asked[0].startswith(f"You edited the skill {first} here") and bool(sp.items)
     assert next(c for c in win.data["custom_skills"] if c["name"] == first)["template"] == "Mine p6_lookahead."
 
-    sp.restore_btn.click()  # online now: the edited one gets the shop's version back, the others are current
+    page.restore_btn.click()  # online now: the edited one gets the shop's version back, the others are current
     qtbot.waitUntil(lambda: page.job is None, timeout=15000)
     restored = next(c for c in win.data["custom_skills"] if c["name"] == first)
     assert restored["source"]["version"] == 99 and restored["template"] == core_skills.bundled(first)["template"]
@@ -1112,7 +1143,7 @@ def test_details_dialog_keeps_its_size_and_edit_opens_the_editor(qtbot, win, mon
     assert dlg.result() == 1 and edited == ["lookahead-brief"]
 
 
-def test_shop_cards_busy_retry_install_and_remove(qtbot, win, monkeypatch):
+def test_shop_cards_busy_retry_install_and_no_remove(qtbot, win, monkeypatch):
     import threading
     from p6mcp import shop
     from p6mcp.settings_app import shop_page
@@ -1125,7 +1156,7 @@ def test_shop_cards_busy_retry_install_and_remove(qtbot, win, monkeypatch):
     qtbot.waitUntil(lambda: sp.job is None, timeout=15000)
     assert not sp.busy.isVisibleTo(sp) and "cannot be read" in sp.state.text() and sp.view.items == []
     assert sp.view.empty_text.text().startswith("The skill shop could not be reached")
-    assert sp.view.empty_btn.text() == "Retry" and not sp.view.empty_btn.isHidden()
+    assert sp.view.empty_btn.text().replace("&", "") == "Retry" and not sp.view.empty_btn.isHidden()
 
     def meta(name, title, template, author):
         m = shop.meta({"name": name, "title": title, "description": title + ". Use when asked.", "args": [],
@@ -1149,10 +1180,10 @@ def test_shop_cards_busy_retry_install_and_remove(qtbot, win, monkeypatch):
     for text, f, want in (("planner1", "all", ["lookahead-plus"]), ("", "writes", ["relink-dangling"]),
                           ("", "read", ["lookahead-plus"]), ("", "installed", [])):
         sp.search.setText(text)
-        sp.filter.setCurrentIndex(sp.filter.findData(f))
+        sp._set_filter(f)
         assert [c.key for c in sp.view.items] == want, (text, f)
     assert sp.view.empty_text.text() == "No skill matches the search or the filter."
-    sp.filter.setCurrentIndex(0)
+    sp._set_filter("all")
 
     asked = []
     monkeypatch.setattr(shop_page, "ask", lambda *a, **k: asked.append(a[2]) or True)
@@ -1169,16 +1200,22 @@ def test_shop_cards_busy_retry_install_and_remove(qtbot, win, monkeypatch):
     assert sp.view.item("relink-dangling").badge.text() == "Installed" and win.dirty()
     assert "relink-dangling" in [r["name"] for r in win.page(SkillsPage).rows]  # the Skills page at once
     acts = {a.objectName(): a for a in sp.view.item("lookahead-plus").menu().actions() if a.objectName()}
-    assert acts["install"].isEnabled() and not acts["remove"].isEnabled() and acts["details"].isEnabled()
+    assert acts["install"].isEnabled() and "remove" not in acts and acts["details"].isEnabled()
 
-    sp.toggle.buttons[LIST].click()  # a row has one action: Install or Update, else Remove
-    row = sp.view.item("relink-dangling")
-    assert row.install_btn.isHidden() and not row.remove_btn.isHidden()
+    for mode in (sp.view.mode, LIST):
+        sp.toggle.buttons[mode].click()
+        row = sp.view.item("relink-dangling")
+        assert row.install_btn.isHidden() and not hasattr(row, "remove_btn")
+        assert [a.objectName() for a in row.menu().actions()] == ["details"]
+        assert row.delete_fn is None and "Delete" not in row.accessibleDescription()
+        qtbot.keyClick(row, Qt.Key.Key_Delete)
+        QGuiApplication.processEvents()
+        assert shop.installed_as(win.data, "relink-dangling") and len(asked) == 1
     assert row.details_btn.toolTip() == row.details_btn.accessibleName().split(" p6-")[0] == "View details"
-    qtbot.keyClick(row, Qt.Key.Key_Delete)  # Delete: Remove, after the question
-    qtbot.waitUntil(lambda: shop.installed_as(win.data, "relink-dangling") is None, timeout=5000)
-    assert asked[-1] == "Remove the skill relink-dangling?"
-    assert "relink-dangling" not in [r["name"] for r in win.page(SkillsPage).rows]
+    sp.filter.buttons["available"].click()
+    assert [r["name"] for r in sp.rows] == ["lookahead-plus"]
+    sp.filter.buttons["installed"].click()
+    assert [r["name"] for r in sp.rows] == ["relink-dangling"]
 
 
 def test_skill_cards_mirror_right_to_left(qtbot, win, monkeypatch):
@@ -1249,13 +1286,8 @@ def test_shop_details_dialog_acts_on_its_skill_and_reads_once(qtbot, win, monkey
                     timeout=15000)
     assert shop.installed_as(win.data, "lookahead-plus")["source"]["version"] == 2
     assert sp.view.item("lookahead-plus").badge.text() == "Installed"  # after the new read of the index
-    assert "remove" in dlg.buttons and "install" not in dlg.buttons
-
-    # the dialog acts on its own skill even when the filter no longer lists it
-    sp.filter.setCurrentIndex(sp.filter.findData("installed"))
-    dlg.buttons["remove"].click()
-    qtbot.waitUntil(lambda: shop.installed_as(win.data, "lookahead-plus") is None, timeout=5000)
-    assert sp.view.items == [] and dlg.buttons["install"].isEnabled()
-    dlg.buttons["install"].click()
-    qtbot.waitUntil(lambda: shop.installed_as(win.data, "lookahead-plus") is not None, timeout=5000)
+    assert set(dlg.buttons) == {"close"}
+    sp._set_filter("available")
+    assert sp.view.items == [] and set(dlg.buttons) == {"close"}
+    assert "p6_lookahead" in dlg.md.toPlainText()
     dlg.done(0)

@@ -76,7 +76,9 @@ def test_chinese_remote_page_describes_the_nps_reverse_proxy():
     zh = catalog("zh")
     assert zh["remote.setup"] == "NPS / NPC 连接设置"
     assert zh["remote.nps.server"] == "NPS 服务器地址"
-    assert "39218" in zh["remote.nps.proxy"].format(port=39218)
+    assert "127.0.0.1:39217" in zh["remote.nps.proxy"].format(port=config.DEFAULTS["http_port"])
+    assert "Authorization" in zh["remote.nps.proxy"] and "Bearer" in zh["remote.bearer.note"]
+    assert zh["nav.server"] == "MCP 服务"
     assert "主机名一致" not in zh["remote.nps.proxy"]
     assert "Basic" in zh["remote.nps.public_note"]
     assert "反向代理" in zh["remote.nps.proxy"] and "npc.conf" in zh["remote.nps.note"]

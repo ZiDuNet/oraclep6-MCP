@@ -525,14 +525,14 @@ hosted by the notification area app, for clients that need HTTP or to share one 
 ## Remote access (claude.ai and ChatGPT in the browser)
 
 Remote access uses the **ZiDuNet/nps** client bundled with the full Windows app. NPC opens an outbound tunnel
-from this PC to your NPS server and forwards the NPS TCP tunnel to the remote MCP service on `127.0.0.1:39218`.
+from this PC to your NPS server and forwards the NPS TCP tunnel to the shared MCP listener on `127.0.0.1:39217`.
 No inbound port is opened on this PC. Each connection still requires OAuth approval on this PC.
 
 1. Enter the **NPS server address**, including its Bridge port, for example `nps.example.com:8024`, and the
    **NPC vkey**. The app creates `%LOCALAPPDATA%\P6MCP\logs\npc.conf` containing the Bridge address and vkey.
    The vkey is also stored in Windows Credential Manager and is masked in the UI.
 2. On the server, configure an HTTPS reverse proxy to the NPS tunnel port for that vkey. The NPS tunnel's target
-   is the local remote MCP service, `127.0.0.1:39218` by default. Preserve the public `Host` header and overwrite
+   is the shared local MCP service, `127.0.0.1:39217` by default. Preserve the public `Host` header and overwrite
    `X-Forwarded-For` and `X-Real-IP` with the client address. The proxy may use any domain, IP or port. Enter its
    origin under **Public MCP address (optional)** when it differs from `https://<NPS-host>`.
 3. Click **Save connection**, tick **Turn on remote access**, and save. The notification area app supervises both
@@ -542,9 +542,11 @@ No inbound port is opened on this PC. Each connection still requires OAuth appro
    this PC as described by the connection page.
 
 The app does not change your NPS server or reverse proxy. NPS tunnel ports, TLS and server-side Basic
-authentication stay under your server configuration. MCP clients supply Basic credentials as required by the
-proxy. **Clear connection** stops local access and removes the local address and saved vkey, leaving server-side
-configuration available for inspection.
+authentication stay under your server configuration. The NPC vkey only authenticates NPC to NPS. The MCP Bearer
+token is issued, stored and checked by this app under **MCP 服务 -> 权限与授权**. Copy its `Authorization: Bearer ...`
+value into the MCP client. If the proxy also uses Basic authentication, configure it at the proxy and preserve the
+Bearer header on the request. **Clear connection** stops local access and removes the local address and saved vkey,
+leaving server-side configuration available for inspection.
 
 What a remote client gets:
 

@@ -3,12 +3,13 @@
 from __future__ import annotations
 
 import copy
-from typing import Optional
+import os
+from typing import Callable, Optional
 from urllib.parse import urlsplit, urlunsplit
 
 from p6mcp import config, credentials
 from p6mcp.remote import RELAY_SECRET_KEY
-from p6mcp.remote.supervise import NPC_VKEY_KEY
+from p6mcp.remote.supervise import NPC_VKEY_KEY, npc_config_path
 
 NPC_CONFIG_KEYS = ("remote_mode", "remote_nps_server", "remote_public_host", "remote_public_url", "remote_cf")
 
@@ -45,29 +46,46 @@ def nps_default_origin(server: str) -> str:
     return f"https://{host}"
 
 
-def apply_setup(data: dict, server: str, vkey: str, public_url: Optional[str] = None) -> dict:
+def apply_setup(data: dict, server: str, vkey: str, public_url: Optional[str] = None,
+                *, save: Optional[Callable[[dict], None]] = None) -> dict:
     if not config.nps_server_ok(server):
         raise ValueError("Enter the NPS Bridge address and port, for example nps.example.com:8024.")
     if not vkey or not vkey.strip() or "\n" in vkey or "\r" in vkey:
         raise ValueError("Enter a non-empty, single-line NPC vkey.")
     origin = public_origin(public_url)
-    credentials.set(NPC_VKEY_KEY, vkey.strip())
-    credentials.delete(RELAY_SECRET_KEY)
     out = copy.deepcopy(data)
     # Keep the effective host in the legacy field for existing authorization and file-link code.
     host = urlsplit(origin or nps_default_origin(server)).netloc
     out.update(remote_mode="domain", remote_nps_server=server, remote_public_host=host, remote_public_url=origin,
                remote_cf=None)
+    previous = credentials.get(NPC_VKEY_KEY) if save else None
+    credentials.set(NPC_VKEY_KEY, vkey.strip())
+    if save:
+        try:
+            save(out)
+        except (OSError, config.ConfigError):
+            if previous:
+                credentials.set(NPC_VKEY_KEY, previous)
+            else:
+                credentials.delete(NPC_VKEY_KEY)
+            raise
+    credentials.delete(RELAY_SECRET_KEY)
     return out
 
 
-def clear(data: dict) -> dict:
-    for key in (NPC_VKEY_KEY, RELAY_SECRET_KEY, "remote:tunnel_token"):
+def clear(data: dict, *, save: Optional[Callable[[dict], None]] = None) -> dict:
+    out = copy.deepcopy(data)
+    out.update(remote_enabled=False, remote_public_host=None, remote_public_url=None, remote_nps_server=None,
+               remote_cf=None)
+    if save:
+        save(out)
+    for key in (NPC_VKEY_KEY, credentials.REMOTE_TOKEN, RELAY_SECRET_KEY, "remote:tunnel_token"):
         try:
             credentials.delete(key)
         except credentials.SecretStoreError:
             pass
-    out = copy.deepcopy(data)
-    out.update(remote_enabled=False, remote_public_host=None, remote_public_url=None, remote_nps_server=None,
-               remote_cf=None)
+    try:
+        os.unlink(npc_config_path())
+    except FileNotFoundError:
+        pass
     return out

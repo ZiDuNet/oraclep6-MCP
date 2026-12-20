@@ -12,13 +12,14 @@ from PySide6.QtWidgets import QApplication, QWidget
 
 from p6mcp.settings_app import a11y
 
-ACCENT = "#087f8c"
-ACCENT_DARK = "#056772"
-INK = "#172638"
-MUTED = "#506176"
-BORDER = "#d8e1ea"
-CANVAS = "#f3f6fa"
+ACCENT = "#176b9d"
+ACCENT_DARK = "#12527c"
+INK = "#172b3d"
+MUTED = "#5c6f7f"
+BORDER = "#dde5eb"
+CANVAS = "#f5f7fa"
 WHITE = "#ffffff"
+NAVY = "#142c40"
 
 
 def install_fonts(app: QApplication) -> None:
@@ -132,6 +133,19 @@ def icon(name: str, color: str = INK):
         rect(10, 5, 28, 38, 3)
         for y in (16, 24, 32):
             line(17, y, 31, y)
+    elif name == "account":
+        circle(24, 15, 8)
+        path = QPainterPath()
+        path.moveTo(8, 41)
+        path.cubicTo(10, 25, 38, 25, 40, 41)
+        painter.drawPath(path)
+    elif name == "arrow":
+        line(10, 24, 38, 24)
+        line(28, 14, 38, 24)
+        line(28, 34, 38, 24)
+    elif name == "check":
+        line(10, 25, 20, 35)
+        line(20, 35, 39, 13)
     else:
         circle(24, 24, 18)
         line(24, 22, 24, 32)
@@ -142,27 +156,38 @@ def icon(name: str, color: str = INK):
 
 def stylesheet() -> str:
     return f"""
-    QWidget#settingsRoot {{ background: {CANVAS}; color: {INK}; }}
+    #settingsRoot, #settingsRoot QStackedWidget {{ background: {CANVAS}; }}
+    #settingsRoot QScrollArea, #settingsRoot QScrollArea > QWidget > QWidget {{ background: transparent; }}
+    #settingsRoot {{ color: {INK}; }}
     #settingsRoot QLabel {{ background: transparent; color: {INK}; }}
     #settingsRoot QLabel[secondary="true"] {{ color: {MUTED}; }}
-    #topBar, #sideBar {{ background: {WHITE}; }}
+    #topBar {{ background: {WHITE}; }}
+    #sideBar {{ background: {NAVY}; }}
+    #mainNavigation {{ background: {NAVY}; border: 0; outline: 0; }}
     #topBar {{ border-bottom: 1px solid {BORDER}; }}
     #sideBar {{ border-right: 1px solid {BORDER}; }}
-    #pageTitle {{ font-size: 25px; font-weight: 650; }}
+    #pageTitle {{ font-size: 23px; font-weight: 650; }}
     #pageDescription {{ color: {MUTED}; font-size: 12px; }}
     #brandName {{ font-size: 16px; font-weight: 650; }}
-    #brandCaption, #navFooter {{ color: {MUTED}; font-size: 10px; }}
+    #brandCaption {{ color: {MUTED}; font-size: 11px; }}
+    #navFooter {{ color: #a8bac8; font-size: 10px; }}
+    #saveBar {{ background: {WHITE}; border-top: 1px solid {BORDER}; }}
     #settingsRoot QGroupBox {{
         background: {WHITE}; border: 1px solid {BORDER}; border-radius: 8px;
-        margin-top: 15px; padding: 19px 15px 14px 15px; font-weight: 600;
+        margin-top: 13px; padding: 18px 16px 13px 16px; font-weight: 600;
     }}
     #settingsRoot QGroupBox::title {{ subcontrol-origin: margin; left: 15px; top: 5px; padding: 0 3px; }}
-    QPushButton {{
-        background: {WHITE}; color: {INK}; border: 1px solid #bdcad7; border-radius: 6px;
-        min-height: 34px; padding: 0 14px; font-weight: 550;
+    #settingsRoot #mcpService QGroupBox {{ padding: 9px 9px 3px 9px; }}
+    #mcpService QHeaderView::section {{ padding: 4px 8px; }}
+    #mcpService QPushButton[segment="true"]:checked {{
+        background: #deedf8; border-color: #accee6; color: {ACCENT_DARK};
     }}
-    QPushButton:hover {{ background: #edf7f8; border-color: {ACCENT}; }}
-    QPushButton:pressed {{ background: #dceff0; }}
+    QPushButton {{
+        background: {WHITE}; color: {INK}; border: 1px solid #c6d2dc; border-radius: 6px;
+        min-height: 32px; padding: 0 12px; font-weight: 550;
+    }}
+    QPushButton:hover {{ background: #edf4f9; border-color: {ACCENT}; }}
+    QPushButton:pressed {{ background: #dce9f2; }}
     QPushButton:disabled {{ color: #738297; background: #edf1f5; border-color: #d9e1e9; }}
     QPushButton[primary="true"] {{ background: {ACCENT}; color: white; border-color: {ACCENT}; }}
     QPushButton[primary="true"]:hover {{ background: {ACCENT_DARK}; }}
@@ -173,24 +198,61 @@ def stylesheet() -> str:
     }}
     QPushButton[wizardStep="true"]:disabled {{ background: #e7edf2; color: #4b5d72; border-color: #c6d2df; }}
     QPushButton[wizardStep="true"][active="true"] {{
-        background: #dceff0; color: {ACCENT_DARK}; border: 2px solid {ACCENT}; font-weight: 650;
+        background: #e1eef6; color: {ACCENT_DARK}; border: 2px solid {ACCENT}; font-weight: 650;
     }}
     QLineEdit, QPlainTextEdit, QTextEdit, QComboBox, QSpinBox {{
-        background: {WHITE}; color: {INK}; border: 1px solid #bdcad7; border-radius: 5px;
-        min-height: 32px; padding: 0 8px; selection-background-color: {ACCENT};
+        background: {WHITE}; color: {INK}; border: 1px solid #c6d2dc; border-radius: 5px;
+        min-height: 32px; padding: 0 9px; selection-background-color: {ACCENT};
     }}
     QPlainTextEdit, QTextEdit {{ padding: 7px; }}
     QComboBox::drop-down {{ border: 0; width: 26px; }}
     QComboBox QAbstractItemView {{
-        background: white; border: 1px solid {BORDER}; selection-background-color: #dceff0;
+        background: white; border: 1px solid {BORDER}; selection-background-color: #dceaf3;
     }}
     QTableWidget, QListWidget, QTreeWidget {{
         background: {WHITE}; alternate-background-color: #f5f8fb; border: 1px solid {BORDER};
-        border-radius: 5px; gridline-color: #e7edf3; selection-background-color: #dceff0; selection-color: {INK};
+        border-radius: 5px; gridline-color: #e7edf3; selection-background-color: #dceaf3; selection-color: {INK};
     }}
     QHeaderView::section {{
         background: #f1f5f9; color: {MUTED}; border: 0; border-bottom: 1px solid {BORDER}; padding: 8px;
     }}
+    #homeHero {{ background: {NAVY}; border: 1px solid {NAVY}; border-radius: 10px; }}
+    #settingsRoot #homeHero QLabel {{ background: transparent; }}
+    #homeHero QLabel {{ color: white; }}
+    #homeHero QLabel[secondary="true"], #homeIntro {{ color: #c6d5e1; }}
+    #homeEyebrow {{ color: #77c6e8; font-size: 11px; font-weight: 650; }}
+    #homeTitle {{ font-size: 24px; font-weight: 650; }}
+    #homeHero QPushButton {{ background: transparent; color: white; border-color: #6e879b; }}
+    #homeHero QPushButton[primary="true"] {{ background: white; color: {NAVY}; border-color: white; }}
+    #homeHero QPushButton[primary="true"]:hover {{ background: #e5f0f7; }}
+    #homeSectionTitle {{ font-size: 16px; font-weight: 650; }}
+    #stepNumber {{ color: {ACCENT}; background: #e8f1f7; border-radius: 13px; font-size: 12px; font-weight: 700; }}
+    #homeCapability {{ color: {MUTED}; background: #edf2f6; border-radius: 5px; padding: 7px 10px; }}
+    #accountCard {{ background: white; border: 1px solid {BORDER}; border-radius: 8px; }}
+    #accountTitle {{ font-size: 20px; font-weight: 650; }}
+    #accountIntro {{ color: {MUTED}; }}
+    #accountIdentity {{ font-size: 14px; line-height: 1.6; }}
+    #accountLocalNote {{ background: #edf3f7; border-radius: 6px; padding: 14px 16px; }}
+    #advancedButton {{ text-align: left; color: {MUTED}; border: 0; padding-left: 0; }}
+    #shopGate {{ background: white; border: 1px solid {BORDER}; border-radius: 8px; }}
+    #shopGateTitle {{ font-size: 20px; font-weight: 650; }}
+    #shopGateText {{ color: {MUTED}; font-size: 13px; }}
+    #shopSearch {{ min-height: 32px; }}
+    QPushButton[segment="true"] {{
+        background: transparent; color: {MUTED}; border: 1px solid transparent;
+        border-radius: 5px; min-height: 28px; padding: 0 10px; font-weight: 550;
+    }}
+    QPushButton[segment="true"]:hover {{ background: #e7eef4; color: {INK}; border-color: #d1dce5; }}
+    QPushButton[segment="true"]:checked {{
+        background: {WHITE}; color: {ACCENT_DARK}; border-color: #a9c0d1; font-weight: 650;
+    }}
+    #choiceTabs {{ background: #e9eff4; border: 1px solid #d7e0e8; border-radius: 6px; padding: 2px; }}
+    QFrame[card="true"], QFrame[shopCard="true"] {{
+        background: white; border: 1px solid {BORDER}; border-radius: 8px;
+    }}
+    QFrame[shopCard="true"]:hover {{ border-color: #8bb4cf; }}
+    QToolButton {{ border: 1px solid transparent; border-radius: 5px; padding: 5px; }}
+    QToolButton:checked {{ background: #dfeaf2; border-color: #c4d5e1; }}
     QCheckBox, QRadioButton {{ spacing: 8px; min-height: 26px; }}
     QScrollArea {{ background: transparent; border: 0; }}
     QScrollBar:vertical {{ background: transparent; width: 11px; margin: 2px; }}
@@ -202,7 +264,6 @@ def stylesheet() -> str:
     QProgressBar {{ background: #e2eaf0; border: 0; border-radius: 3px; }}
     QProgressBar::chunk {{ background: {ACCENT}; border-radius: 3px; }}
     QStatusBar {{ background: {WHITE}; color: {MUTED}; border-top: 1px solid {BORDER}; }}
-    QToolTip {{ background: {INK}; color: white; border: 0; padding: 6px; }}
     """
 
 

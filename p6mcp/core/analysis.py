@@ -569,7 +569,11 @@ def _hc_snapshots(project: Optional[str] = None, this_db: bool = True) -> list[d
             continue
         if (project is None or snap.get("project") == project) and (not this_db or str(snap.get("db", "")).lower() == db):
             out.append(snap)
-    out.sort(key=lambda s: (s.get("ts", ""), s.get("id", "")))
+    # New snapshots carry a strict order value because Windows can report the
+    # same wall-clock timestamp for consecutive calls. Older snapshots fall
+    # back to their timestamp and ID for compatibility.
+    out.sort(key=lambda s: (0, s.get("ts", ""), s.get("id", ""))
+             if s.get("order") is None else (1, int(s["order"]), s.get("id", "")))
     return out
 
 

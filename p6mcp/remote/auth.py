@@ -78,7 +78,8 @@ class StoreVerifier:
         g = await anyio.to_thread.run_sync(self.store.check_access, token)  # SQLite off the event loop
         if g is None:
             return None
-        return AccessToken(token=token, client_id=g["client_id"], scopes=g["scopes"], expires_at=g["exp"],
+        return AccessToken(token=token, client_id=g["client_id"], subject=g["grant"], scopes=g["scopes"],
+                           expires_at=g["exp"],
                            resource=g["resource"], claims={"grant": g["grant"], "client_name": g["client_name"]})
 
 

@@ -222,6 +222,9 @@ DESTRUCTIVE_DOC = " It deletes or replaces data: the apply also needs confirmati
 def _before_call(tool: str) -> _config.Settings:
     """Settings of this call; raises when the policy refuses the tool or no database is usable."""
     st = _refresh()
+    from p6mcp import commercial
+    source = "xer" if st.xer_files else "eppm" if st.eppm else "pmdb" if st.pmdb else "database"
+    commercial.require_tool(tool, source)
     if st.xer_files and _policy.is_write(tool):
         raise ValueError(XER_READ_ONLY)
     if st.pmdb and _policy.is_write(tool):
@@ -533,7 +536,8 @@ def _tool(annotations: Mapping[str, bool]):
         @functools.wraps(gated)
         def reg(*a, **k):
             try:
-                return _wire(gated(*a, **k))
+                with _state.tool_lock:
+                    return _wire(gated(*a, **k))
             except Exception as e:
                 if isinstance(e, ToolError):
                     raise
