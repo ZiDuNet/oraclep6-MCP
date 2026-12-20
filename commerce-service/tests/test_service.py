@@ -262,6 +262,22 @@ def test_revoked_device_cannot_refresh_or_use_access_token(client):
     ).status_code == 401
 
 
+def test_member_can_revoke_device_from_account_page(client):
+    make_user(client)
+    login(client, "planner@test.local", "planner-password-2026")
+    token = authorize_device(client)
+    with client.db.read() as con:
+        device_id = con.execute("SELECT id FROM devices WHERE device_uid='test-device-0001'").fetchone()[0]
+    response = client.post(
+        f"/account/devices/{device_id}/revoke",
+        headers={"Origin": "http://testserver", "Referer": "http://testserver/account"},
+        follow_redirects=False,
+    )
+    assert response.status_code == 303
+    assert response.headers["location"] == "/account"
+    assert client.post("/api/v1/auth/refresh", json={"refresh_token": token["refresh_token"]}).status_code == 401
+
+
 def test_group_catalog_cannot_be_accessed_by_name(client):
     make_user(client)
     make_user(client, "member@test.local", groups=("乙烯项目",))
