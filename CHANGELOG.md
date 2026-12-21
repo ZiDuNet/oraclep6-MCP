@@ -7,7 +7,15 @@ All notable changes to MCP for Primavera P6 (called P6 MCP before 2.0). The form
 
 ### Added
 
-- Release 4.5.1 fixes the Windows cloud updater so a verified installer can be moved to its final path after its version resource is read.
+- Release 4.5.2 republishes the 4.5.1 Windows updater fix after the cloud service's 4.5.1 record was revoked during release administration.
+
+## [4.5.2] - 2026-12-22
+
+4.5.2: the Windows cloud updater can install the verified download. Nothing else changes: 4.5.1 calls work as they did. 104 tools.
+
+### Fixed
+
+- Republished the 4.5.1 updater fix with a new version so clients receive an active stable release.
 
 ## [4.5.1] - 2026-12-22
 
