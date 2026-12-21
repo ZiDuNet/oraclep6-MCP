@@ -187,6 +187,15 @@ class Updater(QObject):
         if pending is None:
             startup.clear_run_once_for_update()
             return
+        # load_pending() validates the installer's version and checksum. Re-check at the moment of
+        # installation because the disk contents may have changed since the tray started.
+        try:
+            updates.validate_pending_installer(pending, current=__version__)
+        except Exception as e:
+            updates.clear_pending()
+            log.warning("discarded invalid pending update %s: %s", pending.get("version"), e)
+            startup.clear_run_once_for_update()
+            return
         self.installer = pending["installer"]
         self.info = {"current": __version__, "latest": pending["version"], "newer": True,
                      "mandatory": bool(pending.get("mandatory")), "assets": {}, "error": None}

@@ -23,6 +23,7 @@ from .services import (
     catalog,
     exchange_device_code,
     group_names,
+    installer_product_version,
     refresh_session,
     revoke_reused_refresh,
     subscription,
@@ -390,6 +391,14 @@ def _release_eligible(release, current: tuple[int, ...], device_uid: str) -> boo
             if current < version_tuple(release["min_app_version"]):
                 return False
     except ValueError:
+        return False
+    try:
+        # Older servers accepted a mislabeled upload (for example 4.4.6 bytes published as 4.6.0).
+        # Never advertise that record again, even before an administrator revokes it.
+        storage = settings.data_dir / release["storage_path"]
+        if not storage.is_file() or installer_product_version(storage) != release["version"]:
+            return False
+    except (OSError, ValueError):
         return False
     return _rollout_bucket(release["id"], device_uid) < release["percent"]
 

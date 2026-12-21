@@ -16,6 +16,15 @@ EXE = updates.installer_name("9.9.9")
 PAYLOAD = b"MZ fake installer bytes" * 100
 
 
+@pytest.fixture(autouse=True)
+def versioned_installer(monkeypatch):
+    """Network tests use synthetic bytes; release identity is covered with real installers."""
+    def read(path, expected=None):
+        assert expected == "9.9.9"
+        return expected
+    monkeypatch.setattr(updates, "installer_version", read)
+
+
 class Resp(io.BytesIO):
     def __enter__(self):
         return self
@@ -111,6 +120,15 @@ def test_pending_update_record(tmp_path):
     assert updates.load_pending(str(tmp_path), current="1.0.0") is None  # nothing recorded
 
 
+def test_pending_rejects_a_mislabeled_older_installer(tmp_path, monkeypatch):
+    exe = tmp_path / EXE
+    exe.write_bytes(PAYLOAD)
+    updates.save_pending("4.6.0", str(exe), False, str(tmp_path))
+    monkeypatch.setattr(updates, "installer_version", lambda path, expected=None: "4.4.6")
+    assert updates.load_pending(str(tmp_path), current="4.4.8") is None
+    assert not (tmp_path / updates.PENDING).exists()
+
+
 def test_new_session():
     then = {"logon": "00000000000a1b2c", "tick": 5_000_000}
     assert not updates.new_session(then, dict(then, tick=6_000_000))  # same sign-in, later
@@ -149,6 +167,14 @@ def test_download_refuses_a_wrong_hash(tmp_path):
     assert not os.path.exists(tmp_path / EXE) and not os.path.exists(tmp_path / (EXE + ".part"))
 
 
+def test_download_refuses_a_mislabeled_installer(tmp_path, monkeypatch):
+    info, opener, _ = release()
+    monkeypatch.setattr(updates, "installer_version", lambda path, expected=None: "9.9.8")
+    with pytest.raises(ValueError, match="版本不符"):
+        updates.download(info, str(tmp_path), opener)
+    assert not (tmp_path / EXE).exists()
+
+
 def test_download_only_from_this_repository(tmp_path):
     info, opener, _ = release()
     info["assets"][EXE] = "https://example.test/evil.exe"
@@ -156,6 +182,18 @@ def test_download_only_from_this_repository(tmp_path):
         updates.download(info, str(tmp_path), opener)
     with pytest.raises(ValueError, match="no newer"):
         updates.download({"latest": "1.0.0", "newer": False}, str(tmp_path), opener)
+
+
+def test_cloud_download_rejects_a_mislabeled_filename_before_network(tmp_path):
+    info = {"latest": "4.6.0", "newer": True, "cloud": True, "sha256": "x", "access_token": "t",
+            "assets": {"PrimaPilot-Setup-4.4.6.exe": "https://service.test/download"}}
+
+    def opener(*args, **kwargs):
+        raise AssertionError("network must not be reached for a mismatched manifest")
+
+    with pytest.raises(ValueError, match="已拒绝下载"):
+        updates.download(info, str(tmp_path), opener)
+    assert not list(tmp_path.iterdir())
 
 
 def test_parse_sums():
@@ -221,6 +259,7 @@ def fake(monkeypatch):
     # the record of a waiting update (tested above) and the RunOnce entry (test_startup)
     monkeypatch.setattr(U.updates, "save_pending", lambda v, path, m: st["saved"].append((v, path, m)))
     monkeypatch.setattr(U.updates, "load_pending", lambda: st["pending"])
+    monkeypatch.setattr(U.updates, "validate_pending_installer", lambda data, current=None: None)
     monkeypatch.setattr(U.updates, "clear_pending", lambda: st.update(pending=None, cleared=st["cleared"] + 1))
     monkeypatch.setattr(U.updates, "new_session", lambda then: st["new_session"])
     monkeypatch.setattr(U.startup, "run_once_for_update", lambda: st["run_once"].append("set"))
@@ -321,6 +360,19 @@ def test_nothing_waiting_clears_the_run_once_entry(qtbot, fake):
     assert u.state == U.IDLE and fake["run_once"] == ["clear"] and not fake["installed"]
     make_updater(fake, can_install=False).resume_pending()  # a portable copy never installs a record
     assert not fake["installed"]
+
+
+def test_an_invalid_pending_installer_is_discarded_without_installing(qtbot, fake, monkeypatch):
+    fake["pending"], fake["new_session"] = pending(), True
+
+    def invalid(data, current=None):
+        raise ValueError("版本不符")
+
+    monkeypatch.setattr(U.updates, "validate_pending_installer", invalid)
+    u = make_updater(fake)
+    u.resume_pending()
+    assert u.state == U.IDLE and not fake["installed"] and fake["cleared"] == 1
+    assert fake["run_once"] == ["clear"]
 
 
 def test_cancelled_update_button_drops_the_record(qtbot, fake):

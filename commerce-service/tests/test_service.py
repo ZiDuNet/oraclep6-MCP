@@ -565,7 +565,8 @@ def test_real_client_login_catalog_and_signed_update_download(client, tmp_path, 
         sys.path.pop(0)
     package = b"client integration signed installer"
     with client.db.transaction() as con:
-        path = __import__("app.main", fromlist=["settings"]).settings.data_dir / "files/releases/client.exe"
+        path = (__import__("app.main", fromlist=["settings"]).settings.data_dir
+                / "files/releases/PrimaPilot-Setup-4.5.0.exe")
         path.parent.mkdir(parents=True, exist_ok=True)
         path.write_bytes(package)
         con.execute(
@@ -574,15 +575,18 @@ def test_real_client_login_catalog_and_signed_update_download(client, tmp_path, 
             (
                 "4.5.0",
                 "stable",
-                "client.exe",
+                "PrimaPilot-Setup-4.5.0.exe",
                 hashlib.sha256(package).hexdigest(),
                 len(package),
-                "files/releases/client.exe",
+                "files/releases/PrimaPilot-Setup-4.5.0.exe",
                 iso(),
                 iso(),
             ),
         )
     monkeypatch.setattr(commercial, "request", api)
+    # This integration test exercises signing, authorization and download with a small
+    # synthetic payload. The real PE version parser and client rejection are tested separately.
+    monkeypatch.setattr(updates, "installer_version", lambda path, expected=None: expected)
     info = updates.check("4.4.1")
     assert info["newer"] and info["cloud"] and info["error"] is None, (
         info,
@@ -726,6 +730,7 @@ def test_update_download_grant_is_bound_to_device_channel_and_revocation(client)
 
 def test_release_upload_validates_version_and_never_overwrites_existing_file(client):
     login(client)
+    from app import web_admin
 
     def upload(version, content, minimum=""):
         return client.post(
@@ -741,10 +746,16 @@ def test_release_upload_validates_version_and_never_overwrites_existing_file(cli
             follow_redirects=True,
         )
 
-    rejected = upload("4.5.0/../../escape", b"bad")
-    assert "发布失败" in rejected.text
-    assert upload("4.5.0", b"bad-minimum", minimum="not-a-version").text.count("发布失败") == 1
-    assert upload("4.5.0", b"first package").status_code == 200
+    versions = iter(["4.5.0", "4.5.0-rc.1"])
+    monkeypatch = pytest.MonkeyPatch()
+    monkeypatch.setattr(web_admin, "installer_product_version", lambda path: next(versions))
+    try:
+        rejected = upload("4.5.0/../../escape", b"bad")
+        assert "发布失败" in rejected.text
+        assert upload("4.5.0", b"bad-minimum", minimum="not-a-version").text.count("发布失败") == 1
+        assert upload("4.5.0", b"first package").status_code == 200
+    finally:
+        monkeypatch.undo()
     from app.main import settings
 
     with client.db.read() as con:
@@ -776,11 +787,60 @@ def test_release_upload_accepts_only_exe(client, filename):
         assert con.execute("SELECT COUNT(*) FROM releases").fetchone()[0] == 0
 
 
+def test_release_upload_rejects_a_mislabeled_installer(client, monkeypatch):
+    login(client)
+    from app import web_admin
+
+    monkeypatch.setattr(web_admin, "installer_product_version", lambda path: "4.4.6")
+    response = client.post(
+        "/admin/updates/upload",
+        data={"version": "4.6.0", "channel": "stable", "notes": "错标版本", "percent": "100"},
+        files={"file": ("PrimaPilot-Setup-4.4.6.exe", b"installer", "application/octet-stream")},
+        follow_redirects=True,
+    )
+    assert "版本号与安装包不符" in response.text
+    with client.db.read() as con:
+        assert con.execute("SELECT COUNT(*) FROM releases").fetchone()[0] == 0
+
+
+def test_update_check_skips_an_existing_mislabeled_release(client, monkeypatch):
+    make_user(client)
+    login(client, "planner@test.local", "planner-password-2026")
+    token = authorize_device(client)
+    headers = {"Authorization": "Bearer " + token["access_token"]}
+    with client.db.transaction() as con:
+        con.execute(
+            """INSERT INTO releases(version,channel,file_name,sha256,size,storage_path,published_at,created_at)
+               VALUES(?,?,?,?,?,?,?,?)""",
+            ("4.6.0", "stable", "PrimaPilot-Setup-4.4.6.exe", "0" * 64, 1,
+             "files/releases/PrimaPilot-Setup-4.4.6.exe", iso(), iso()),
+        )
+    monkeypatch.setattr("app.api.installer_product_version", lambda path: "4.4.6")
+    result = client.post(
+        "/api/v1/updates/check",
+        json={"app_version": "4.4.8", "channel": "stable", "device_id": "test-device-0001"},
+        headers=headers,
+    ).json()
+    assert result["newer"] is False
+
+
+def test_real_installer_product_version_parser():
+    installer = Path(__file__).parents[2] / "packaging" / "dist" / "PrimaPilot-Setup-4.4.8.exe"
+    if not installer.is_file():
+        pytest.skip("built installer is not present")
+    from app.services import installer_product_version
+
+    assert installer_product_version(installer) == "4.4.8"
+
+
 def test_release_upload_removes_the_file_when_database_commit_fails(client, monkeypatch):
     login(client)
     from contextlib import contextmanager
 
+    from app import web_admin
     from app.main import settings
+
+    monkeypatch.setattr(web_admin, "installer_product_version", lambda path: "4.7.0")
 
     original_transaction = client.db.transaction
 

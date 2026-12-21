@@ -44,20 +44,40 @@ def main(argv=None) -> int:
     a11y.FocusRing.install(app)
 
     from p6mcp import config, i18n
-    from p6mcp.settings_app.tray import TrayApp, app_icon, signal_running_instance
+    from p6mcp.settings_app.tray import TrayApp, acquire_instance_mutex, app_icon, signal_running_instance
     app.setWindowIcon(app_icon())
     if signal_running_instance():
+        return 0
+    instance_mutex, owner = acquire_instance_mutex()
+    if not owner:
+        # The winner may still be constructing its Qt socket. Let it receive the request.
+        import time
+        for _ in range(20):
+            if signal_running_instance():
+                return 0
+            time.sleep(0.1)
         return 0
     runtime.setup_logging("tray")
     _heal_startup()
     _install_core_skills()
     _refresh_skills()
     i18n.set_language((config.read_file()[0] or {}).get("language", "zh") if _readable() else "zh")
-    tray = TrayApp(app)
+    try:
+        tray = TrayApp(app)
+    except BaseException:
+        if instance_mutex:
+            import ctypes
+            ctypes.windll.kernel32.CloseHandle(instance_mutex)
+        raise
     asked_during_setup = runtime.take_window_request()
     if not minimized or tray.tray is None or asked_during_setup:
         tray.show_window()
-    return app.exec()
+    try:
+        return app.exec()
+    finally:
+        if instance_mutex:
+            import ctypes
+            ctypes.windll.kernel32.CloseHandle(instance_mutex)
 
 
 def _heal_startup() -> None:

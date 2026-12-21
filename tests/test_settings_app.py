@@ -490,6 +490,20 @@ def test_tray_app(qtbot, env):
             app.tray.hide()
 
 
+def test_tray_single_instance_mutex():
+    from p6mcp.settings_app.tray import acquire_instance_mutex
+
+    first, owner = acquire_instance_mutex("P6MCP-Test-Singleton")
+    try:
+        assert owner and first
+        second, owner = acquire_instance_mutex("P6MCP-Test-Singleton")
+        assert not owner and second is None
+    finally:
+        if first:
+            import ctypes
+            ctypes.windll.kernel32.CloseHandle(first)
+
+
 def test_xer_only_mode_in_settings(qtbot, win, env, p6, tmp_path, monkeypatch):
     monkeypatch.setenv("LOCALAPPDATA", str(tmp_path / "Local"))
     xer = str(tmp_path / "demo.xer")

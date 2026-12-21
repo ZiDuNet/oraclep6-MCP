@@ -29,6 +29,11 @@ def client(monkeypatch):
         app, db, init = main.app, main.db, main.init
         importlib.reload(importlib.import_module("app.api"))
         importlib.reload(importlib.import_module("app.web_admin"))
+        # Most service tests use small fake packages to exercise signing, grants and storage.
+        # The real PE parser is covered against the actual installer below; individual tests can
+        # override this to simulate a mislabeled or corrupt package.
+        monkeypatch.setattr(importlib.import_module("app.api"), "installer_product_version", lambda path: "4.5.0")
+        monkeypatch.setattr(importlib.import_module("app.web_admin"), "installer_product_version", lambda path: "4.5.0")
 
         init()
         with TestClient(app) as test_client:

@@ -12,7 +12,15 @@ from fastapi import Depends, File, Form, HTTPException, Request, UploadFile
 
 from .db import iso, now
 from .main import admin, app, db, flash, render, settings, signer
-from .services import create_user, parse_skill, parse_time, subscription, validate_skill, version_tuple
+from .services import (
+    create_user,
+    installer_product_version,
+    parse_skill,
+    parse_time,
+    subscription,
+    validate_skill,
+    version_tuple,
+)
 
 AUDIT_LABELS = {
     "user.create": "创建用户",
@@ -503,6 +511,9 @@ async def release_upload(
                 out.write(chunk)
         if not size:
             raise ValueError("更新包不能为空")
+        actual = installer_product_version(temp_path)
+        if version_tuple(actual) != version_tuple(version):
+            raise ValueError(f"版本号与安装包不符：填写 {version}，安装包实际为 {actual}")
         final_path = folder / f"{digest.hexdigest()}-{filename}"
         published = False
         with db.transaction(immediate=True) as con:

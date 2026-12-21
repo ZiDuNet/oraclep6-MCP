@@ -46,6 +46,33 @@ def _named_mutex(name: str):
     return ctypes.windll.kernel32.CreateMutexW(None, False, name)
 
 
+def acquire_instance_mutex(name: str = "P6MCP-Tray-Singleton", user: Optional[str] = None):
+    """Atomically claim the single tray instance. Return (handle, True) to the winner.
+
+    A local socket alone races when two starts overlap (for example setup's --after-setup start
+    and a user clicking the shortcut at the same moment). CreateMutexW + ERROR_ALREADY_EXISTS is
+    atomic, so one process always owns the tray and its server.
+    """
+    import sys
+    if sys.platform != "win32":
+        return None, True
+    import ctypes
+    from ctypes import wintypes
+    kernel32 = ctypes.WinDLL("kernel32", use_last_error=True)
+    kernel32.CreateMutexW.argtypes = (wintypes.LPVOID, wintypes.BOOL, wintypes.LPCWSTR)
+    kernel32.CreateMutexW.restype = wintypes.HANDLE
+    kernel32.CloseHandle.argtypes = (wintypes.HANDLE,)
+    kernel32.CloseHandle.restype = wintypes.BOOL
+    handle = kernel32.CreateMutexW(None, False, f"Local\\{name}-{user or getpass.getuser()}")
+    error = ctypes.get_last_error()
+    if not handle:
+        return None, False
+    if error == 183:  # ERROR_ALREADY_EXISTS: this handle refers to the winner's mutex
+        kernel32.CloseHandle(handle)
+        return None, False
+    return handle, True
+
+
 BRAND_SIZES = (16, 24, 32, 48, 64, 128, 256)  # assets/brand/png/p6mcp-icon-<size>.png (16 and 24 simplified)
 
 
@@ -337,5 +364,9 @@ class TrayApp(QObject):
         if self.tray is not None:
             self.tray.hide()
         self.server.close()
+        if self._mutex:
+            import ctypes
+            ctypes.windll.kernel32.CloseHandle(self._mutex)
+            self._mutex = None
         runtime.logging.getLogger("p6mcp.tray").info("tray app closed")
         self.app.quit()

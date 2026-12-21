@@ -4,6 +4,7 @@ import io
 import json
 import re
 import secrets
+import struct
 import zipfile
 from datetime import UTC, datetime, timedelta
 
@@ -15,6 +16,89 @@ VERSION = re.compile(
     r"^v?(\d+)\.(\d+)\.(\d+)(?:[-.]?(dev|a|alpha|b|beta|rc)\.?(\d+))?$",
     re.IGNORECASE,
 )
+
+
+def installer_product_version(path) -> str:
+    """Read ProductVersion from an Inno Setup EXE's version resource.
+
+    Publish validation must compare the operator's version field with the bytes being distributed. This
+    deliberately reads the PE resource without executing the uploaded file or adding a PE dependency.
+    """
+    raw = memoryview(path.read_bytes())
+    if len(raw) < 64 or raw[:2] != b"MZ":
+        raise ValueError("更新包不是有效的 Windows EXE")
+    pe_offset = struct.unpack_from("<I", raw, 0x3C)[0]
+    if pe_offset + 24 > len(raw) or raw[pe_offset:pe_offset + 4] != b"PE\0\0":
+        raise ValueError("更新包不是有效的 Windows PE 文件")
+    sections = struct.unpack_from("<H", raw, pe_offset + 6)[0]
+    optional_size = struct.unpack_from("<H", raw, pe_offset + 20)[0]
+    optional = pe_offset + 24
+    magic = struct.unpack_from("<H", raw, optional)[0]
+    if magic not in (0x10B, 0x20B):
+        raise ValueError("更新包缺少有效的 PE 可选头")
+    data_directories = optional + (96 if magic == 0x10B else 112)
+    resource_rva, resource_size = struct.unpack_from("<II", raw, data_directories + 2 * 8)
+    if not resource_rva or not resource_size:
+        raise ValueError("更新包没有版本资源")
+    section_table = optional + optional_size
+    for index in range(sections):
+        offset = section_table + index * 40
+        virtual_size, virtual_address, raw_size, raw_offset = struct.unpack_from("<IIII", raw, offset + 8)
+        if virtual_address <= resource_rva < virtual_address + max(virtual_size, raw_size):
+            resource_base = resource_rva - virtual_address + raw_offset
+            break
+    else:
+        raise ValueError("更新包版本资源不在任何 PE 节中")
+
+    def directory(relative):
+        # Resource directory entries are offsets from the resource root; the first one is zero.
+        base = resource_base if relative == 0 else resource_base + relative
+        if base + 16 > len(raw):
+            raise ValueError("更新包版本资源已损坏")
+        _characteristics, _timestamp, _major, _minor, named, ids = struct.unpack_from("<IIHHHH", raw, base + 8)
+        return base, (named, ids)
+
+    def entry(relative, wanted_id):
+        base, (named, ids) = directory(relative)
+        if relative and base + 16 + (named + ids) * 8 > len(raw):
+            raise ValueError("更新包版本资源已损坏")
+        for index in range(named + ids):
+            name, target = struct.unpack_from("<II", raw, base + 16 + index * 8)
+            if name & 0x80000000 == 0 and name == wanted_id:
+                # Resource offsets are relative to the resource root; directories and data entries
+                # both carry the high bit in their target field.
+                return target & 0x7FFFFFFF
+        raise ValueError("更新包缺少 ProductVersion 版本资源")
+
+    language_entry = entry(entry(entry(0, 16), 1), 1033)
+    data_entry = resource_base + language_entry
+    data_rva = struct.unpack_from("<I", raw, data_entry)[0]
+    for index in range(sections):
+        offset = section_table + index * 40
+        virtual_size, section_va, raw_size, section_raw = struct.unpack_from("<IIII", raw, offset + 8)
+        if section_va <= data_rva < section_va + max(virtual_size, raw_size):
+            data_offset = data_rva - section_va + section_raw
+            break
+    else:
+        raise ValueError("更新包版本资源不在任何 PE 节中")
+    data_length = struct.unpack_from("<I", raw, data_entry + 4)[0]
+    data = raw[data_offset:data_offset + data_length].tobytes()
+    if "VS_VERSION_INFO".encode("utf-16le") not in data[:64]:
+        raise ValueError("更新包版本资源格式无效")
+    marker = "ProductVersion".encode("utf-16le") + b"\0\0"
+    start = data.find(marker)
+    if start >= 0:
+        pos = start + len(marker)
+        while pos + 1 < len(data) and data[pos:pos + 2] == b"\0\0":
+            pos += 2
+        end = pos
+        while end + 1 < len(data) and data[end:end + 2] != b"\0\0":
+            end += 2
+        value = data[pos:end].decode("utf-16le", errors="ignore").strip()
+        if VERSION.fullmatch(value):
+            return value
+        raise ValueError(f"安装包 ProductVersion 无法识别：{value!r}")
+    raise ValueError("安装包缺少 ProductVersion")
 
 
 def parse_time(value: str) -> datetime:

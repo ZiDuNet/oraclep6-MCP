@@ -41,6 +41,13 @@ def installer_names(version: str) -> tuple[str, ...]:
     return installer_name(version), f"P6MCP-Setup-{version}.exe"
 
 
+def filename_matches_version(name: str, version: str) -> bool:
+    """An update filename may carry a product prefix but must contain the exact release version."""
+    wanted = parse(version)
+    found = re.findall(r"\d+\.\d+\.\d+(?:[.-]?(?:dev|a|alpha|b|beta|rc)\.?\d+)?", name)
+    return any(parse(token) == wanted for token in found)
+
+
 def parse(v: str) -> tuple:
     """'v1.2.3', '1.2.3', '1.2.3-rc.1', '1.2.3rc1', '1.2.3.dev1' -> sortable tuple (a pre-release sorts first)."""
     m = re.match(r"v?(\d+)\.(\d+)\.(\d+)(?:[.-]?(dev|a|alpha|b|beta|rc)\.?(\d+))?", v.strip())
@@ -196,6 +203,39 @@ def sha256_file(path: str) -> str:
     return h.hexdigest()
 
 
+def installer_version(path: str, expected: Optional[str] = None) -> str:
+    """Read ProductVersion from an Inno Setup installer's Windows version resource.
+
+    A signed manifest proves who published the manifest, not that its version label describes the bytes.
+    Parse the resource directly so checking does not execute the installer or depend on PowerShell.
+    """
+    try:
+        import pefile
+
+        pe = pefile.PE(path, fast_load=True)
+        pe.parse_data_directories(directories=[pefile.DIRECTORY_ENTRY["IMAGE_DIRECTORY_ENTRY_RESOURCE"]])
+        for file_info in getattr(pe, "FileInfo", []):
+            for item in file_info:
+                for table in getattr(item, "StringTable", []) or []:
+                    raw = table.entries.get(b"ProductVersion")
+                    if raw:
+                        value = raw.decode("utf-8", errors="ignore").strip()
+                        match = re.match(r"(\d+\.\d+\.\d+(?:[.-]?(?:dev|a|alpha|b|beta|rc)\.?\d+)?)", value)
+                        if match and (expected is None or parse(match.group(1)) == parse(expected)):
+                            return match.group(1)
+    except Exception as exc:
+        raise ValueError(f"无法读取安装包版本：{type(exc).__name__}: {exc}") from exc
+    raise ValueError("安装包缺少可识别的 ProductVersion")
+
+
+def _require_installer_version(path: str, expected: str, current: Optional[str] = None) -> None:
+    actual = installer_version(path, expected=expected)
+    if parse(actual) != parse(expected):
+        raise ValueError(f"安装包版本不符：清单为 {expected}，安装包实际为 {actual}")
+    if current and parse(actual) <= parse(current):
+        raise ValueError(f"拒绝降级或重复安装：当前 {current}，安装包 {actual}")
+
+
 def download(info: dict, folder: Optional[str] = None, opener=urllib.request.urlopen) -> str:
     """Installer of the release in info (a check() result), verified against the release's
     SHA256SUMS.txt; returns its path. A file already there with the right hash is reused; a
@@ -212,14 +252,31 @@ def download(info: dict, folder: Optional[str] = None, opener=urllib.request.url
         name, source = next(iter(assets.items()))
         if os.path.basename(name) != name or not name.lower().endswith(".exe"):
             raise ValueError("云端更新仅支持 EXE 安装包")
+        # The current cloud service may still hold the historical record that labeled
+        # PrimaPilot-Setup-4.4.6.exe as 4.6.0. Refuse that manifest before creating a file.
+        # Accept only installer filenames whose embedded version matches the signed manifest.
+        if not filename_matches_version(name, version):
+            raise ValueError(f"云端更新清单版本 {version} 与安装包文件名 {name} 不符，已拒绝下载")
         folder = folder or updates_dir()
         os.makedirs(folder, exist_ok=True)
         dest = os.path.join(folder, name)
-        got = _fetch_cloud(source, dest, opener, info.get("access_token"))
+        temporary = dest + f".{os.getpid()}.download"
+        got = _fetch_cloud(source, temporary, opener, info.get("access_token"))
         if got != info.get("sha256"):
-            if os.path.exists(dest):
-                os.remove(dest)
+            if os.path.exists(temporary):
+                os.remove(temporary)
             raise ValueError("云端安装包 SHA-256 不匹配，已删除")
+        try:
+            _require_installer_version(temporary, version, __version__)
+        except Exception:
+            os.remove(temporary)
+            raise
+        try:
+            os.replace(temporary, dest)
+        except BaseException:
+            if os.path.exists(temporary):
+                os.remove(temporary)
+            raise
         return dest
     assets = info.get("assets") or {}
     name = next((candidate for candidate in names if candidate in assets), None)
@@ -241,23 +298,32 @@ def download(info: dict, folder: Optional[str] = None, opener=urllib.request.url
         raise ValueError(f"{SUMS} of release {version} has no line for {name}")
     dest = os.path.join(folder, name)
     if os.path.isfile(dest) and sha256_file(dest) == want:
+        _require_installer_version(dest, version, __version__)
         return dest
     got = _fetch(assets[name], dest, opener)
     if got != want:
         os.remove(dest)
         raise ValueError(f"{name}: SHA256 {got} does not match {SUMS} ({want}); the file was deleted")
+    try:
+        _require_installer_version(dest, version, __version__)
+    except Exception:
+        os.remove(dest)
+        raise
     return dest
 
 
 def _fetch_cloud(url: str, dest: str, opener, access_token: Optional[str] = None) -> str:
-    """Download a signed-manifest asset. The payload hash is verified by download()."""
+    """Download a signed-manifest asset to the caller's private temporary path.
+
+    The caller verifies its hash and embedded version before atomically moving it to the final name.
+    """
     from p6mcp import commercial
     from urllib.parse import urlsplit
 
     asset, service = urlsplit(url), urlsplit(commercial.url())
     if (asset.scheme, asset.netloc) != (service.scheme, service.netloc):
         raise ValueError("更新包下载地址不属于已配置的云服务中心")
-    h, tmp = hashlib.sha256(), dest + ".part"
+    h, tmp = hashlib.sha256(), dest
     if not access_token:
         raise ValueError("云端更新需要有效的设备访问令牌")
     req = urllib.request.Request(url, headers={"User-Agent": f"p6mcp/{__version__}",
@@ -347,6 +413,8 @@ def load_pending(folder: Optional[str] = None, current: str = __version__) -> Op
             data = json.load(fh)
         ok = (isinstance(data, dict) and parse(str(data["version"])) > parse(current)
               and os.path.isfile(data["installer"]) and sha256_file(data["installer"]) == data["sha256"])
+        if ok:
+            _require_installer_version(data["installer"], str(data["version"]), current)
     except FileNotFoundError:
         return None
     except Exception:
@@ -362,6 +430,19 @@ def clear_pending(folder: Optional[str] = None) -> None:
         os.remove(os.path.join(folder or updates_dir(), PENDING))
     except OSError:
         pass
+
+
+def validate_pending_installer(data: dict, current: str = __version__) -> None:
+    """Refuse a pending installer that is not newer than this running version."""
+    path = data.get("installer")
+    if not isinstance(path, str) or not os.path.isfile(path):
+        raise ValueError("待安装的更新包不存在")
+    if sha256_file(path) != data.get("sha256"):
+        raise ValueError("待安装的更新包已发生变化")
+    version = str(data.get("version") or "")
+    if parse(version) <= parse(current):
+        raise ValueError(f"待安装版本 {version} 不高于当前版本 {current}")
+    _require_installer_version(path, version, current)
 
 
 # ----------------------------------------------------------------- servers started by MCP clients
