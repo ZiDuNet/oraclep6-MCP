@@ -5,6 +5,32 @@ All notable changes to MCP for Primavera P6 (called P6 MCP before 2.0). The form
 
 ## [Unreleased]
 
+### Added
+
+- Release 4.5.0 (2026-12-22) adds editable XER workspaces, P6 planning catalogs, calendar arithmetic, metadata lookup and Mermaid/Graphviz/iCalendar diagrams. See the 4.5.0 section below for details.
+
+## [4.5.0] - 2026-12-22
+
+4.5: P6 planning catalogs, calendar arithmetic, metadata lookup and schedule diagrams join the server, and XER files can now be edited, merged, filtered and split in a private workspace. Nothing is removed or renamed: 4.4 calls work as they did. 104 tools.
+
+### Added
+
+- Editable XER workspaces: `p6_xer_open`, `p6_xer_tables`, `p6_xer_validate`, `p6_xer_close`, `p6_xer_edit`, `p6_xer_write` and `p6_xer_transform`. Workspaces copy the source XER, keep unknown tables, validate before writing, preserve the source encoding when possible, and support activity, relationship and assignment edits, merge, filter and split. Source XER files are never changed in place.
+- Resource, cost, enterprise and activity-context catalogs: `p6_resource_catalog`, `p6_cost_catalog`, `p6_enterprise_catalog` and `p6_activity_context`.
+- Calendar arithmetic: `p6_calendar_workdays`, `p6_calendar_add_workdays`, `p6_calendar_is_working_day` and `p6_compare_calendars`.
+- Metadata lookup: `p6_explain_field`, `p6_enum_values` and `p6_data_dictionary`.
+- Schedule diagrams: `p6_render_diagram` and `p6_export_diagram` for Mermaid Gantt, Graphviz DOT and iCalendar output.
+- Settings includes an editable XER workspace section, and the new tools are available in the Full profile with remote access boundaries enforced by policy.
+
+### Fixed
+
+- XER filtering now removes unselected projects and WBS rows correctly, including WBS resource quantities, and handles real P6 6.1 gb18030 files with a standalone euro byte.
+- XER merging now remaps colliding primary keys consistently and renames duplicate project short names.
+- Diagram generation handles cyclic WBS parent data safely and emits combined Graphviz edge attributes.
+- Resource and role rate catalog queries use the correct P6 columns.
+
+## [Unreleased]
+
 ### Changed
 
 - Remote access now integrates the pinned Windows x64 NPC client from ZiDuNet/nps v1.1.61. The settings page

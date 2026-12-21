@@ -115,6 +115,7 @@ GROUP_ICONS = {
     "P6 Professional on SQL Server or Oracle": "database",
     "Edits (off by default)": "pencil",
     "Backups, log and diagnostics": "archive", "Skill shop": "store",
+    "Catalogs, dictionaries and diagrams": "layers",
 }
 
 

@@ -226,6 +226,9 @@ from p6mcp.tools.admin import (  # noqa: F401  (re-exported)
     p6_set_schedule_options, p6_create_baseline, p6_set_baseline,
 )
 from p6mcp.tools.xer import p6_export_xer, p6_import_xer, p6_inspect_xer  # noqa: F401  (re-exported)
+from p6mcp.tools.xer_workspace import (  # noqa: F401  (re-exported)
+    p6_xer_close, p6_xer_edit, p6_xer_open, p6_xer_tables, p6_xer_transform, p6_xer_validate, p6_xer_write,
+)
 from p6mcp.tools.export import (  # noqa: F401  (re-exported)
     p6_export_dashboard, p6_export_html_dashboard, p6_export_lookahead, p6_export_report,
 )
@@ -234,6 +237,14 @@ from p6mcp.tools.eppm import (  # noqa: F401  (re-exported)
     _eppm_schedule_lines, _eppm_scheduled, _eppm_secret, _eppm_session, _eppm_targets, p6_eppm_discard,
     p6_eppm_projects, p6_eppm_pull, p6_eppm_push, p6_eppm_schedule, p6_eppm_status, _srv_time,
 )
+from p6mcp.tools.catalog import (  # noqa: F401  (re-exported)
+    p6_activity_context, p6_cost_catalog, p6_enterprise_catalog, p6_resource_catalog,
+)
+from p6mcp.tools.calendar import (  # noqa: F401  (re-exported)
+    p6_calendar_add_workdays, p6_calendar_is_working_day, p6_calendar_workdays, p6_compare_calendars,
+)
+from p6mcp.tools.metadata import p6_data_dictionary, p6_enum_values, p6_explain_field  # noqa: F401  (re-exported)
+from p6mcp.tools.diagrams import p6_export_diagram, p6_render_diagram  # noqa: F401  (re-exported)
 from p6mcp.tools.shop import (  # noqa: F401  (re-exported)
     p6_shop_get, p6_shop_install, p6_shop_search, _shop_entry, SHOP_ROW, _shop_settings, _skill_clients,
 )

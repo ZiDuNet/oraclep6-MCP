@@ -355,6 +355,133 @@ def _cal_row(r: sqlite3.Row, cal: _Cal, win: Optional[tuple], span: Optional[tup
     return row
 
 
+def _resolve_calendar(con, selector: int | str) -> _Cal:
+    """Resolve a calendar by clndr_id or exact name (case-insensitive)."""
+    text = str(selector).strip()
+    if not text:
+        raise ValueError(_t("A calendar id or name is required."))
+    if text.isdigit():
+        cal = _calendars(con, int(text)).get(int(text))
+        if cal is not None:
+            return cal
+    matches = [c for c in _calendars(con).values() if c.name.casefold() == text.casefold()]
+    if len(matches) == 1:
+        return matches[0]
+    if len(matches) > 1:
+        raise ValueError(_t("Calendar name {name!r} is ambiguous; pass its numeric calendar id.",
+                            name=text))
+    raise ValueError(_t("Calendar not found: {value!r}", value=text))
+
+
+def calendar_workdays(con, calendar: int | str, start: str, end: str) -> dict:
+    """Inclusive working-day count and working hours between two dates."""
+    cal = _resolve_calendar(con, calendar)
+    if cal.error:
+        raise ValueError(_t("Calendar {name!r} has unreadable data: {error}", name=cal.name, error=cal.error))
+    a = _parse_dt(start, "start")[0]
+    b = _parse_dt(end, "end")[0]
+    da, db = a.date(), b.date()
+    if db < da:
+        raise ValueError(_t("end is before start."))
+    days = cal.count_workdays(da, db)
+    hours = cal.work_hours(datetime.combine(da, time()), datetime.combine(db + timedelta(days=1), time()))
+    total_calendar_days = (db - da).days + 1
+    return {"calendar": cal.name, "clndr_id": cal.clndr_id, "start": da.isoformat(), "end": db.isoformat(),
+            "working_days": days, "working_hours": round(hours, 4), "calendar_days": total_calendar_days,
+            "non_working_days": total_calendar_days - days}
+
+
+def calendar_add_workdays(con, calendar: int | str, start: str, days: int) -> dict:
+    """Return the end date after consuming working days, counting the start day when it works.
+
+    P6 convention: one working day starting on a working day finishes on that same day.
+    A non-working start advances to the first working day.  ``days`` must be positive;
+    zero returns the start date.  The result is a date, not an hour-by-hour finish time.
+    """
+    cal = _resolve_calendar(con, calendar)
+    if cal.error:
+        raise ValueError(_t("Calendar {name!r} has unreadable data: {error}", name=cal.name, error=cal.error))
+    n = int(days)
+    if n < 0:
+        raise ValueError(_t("days must be 0 or more."))
+    d = _parse_dt(start, "start")[0].date()
+    if n == 0:
+        return {"calendar": cal.name, "clndr_id": cal.clndr_id, "start": d.isoformat(), "working_days_added": 0,
+                "result_date": d.isoformat(), "start_was_working_day": cal.is_workday(d),
+                "calendar_days_elapsed": 0}
+    first_working = d
+    while not cal.is_workday(first_working):
+        first_working += timedelta(days=1)
+        if (first_working - d).days > CAL_SCAN_DAYS:
+            raise ValueError(_t("Calendar {name!r} has no working time within {days} days.",
+                                name=cal.name, days=CAL_SCAN_DAYS))
+    remaining = n - 1
+    result = first_working
+    while remaining:
+        result += timedelta(days=1)
+        if cal.is_workday(result):
+            remaining -= 1
+        if (result - d).days > CAL_SCAN_DAYS:
+            raise ValueError(_t("Calendar {name!r} has no working time within {days} days.",
+                                name=cal.name, days=CAL_SCAN_DAYS))
+    return {"calendar": cal.name, "clndr_id": cal.clndr_id, "start": d.isoformat(),
+            "working_days_added": n, "result_date": result.isoformat(),
+            "start_was_working_day": cal.is_workday(d), "first_working_day": first_working.isoformat(),
+            "calendar_days_elapsed": (result - d).days,
+            "semantics": "The start day counts when it is a working day; a non-working start moves to the first working day."}
+
+
+def calendar_is_working_day(con, calendar: int | str, date_value: str) -> dict:
+    """Whether a date is a working day, with shift hours and a plain reason."""
+    cal = _resolve_calendar(con, calendar)
+    d = _parse_dt(date_value, "date")[0].date()
+    shifts = cal.shifts(d)
+    hours = cal.day_hours(d)
+    is_work = bool(shifts)
+    inherited = d in cal.inherited
+    if is_work:
+        reason = _t("A working day on the calendar.")
+    elif d in cal.exc:
+        reason = _t("A non-working exception (holiday) on the calendar.")
+    else:
+        reason = _t("A non-working weekday in the calendar work week.")
+    if cal.error:
+        reason = _t("The calendar data is unreadable: {error}", error=cal.error)
+    return {"calendar": cal.name, "clndr_id": cal.clndr_id, "date": d.isoformat(),
+            "is_working_day": is_work, "hours": round(hours, 4), "is_exception": d in cal.exc,
+            "exception_inherited": inherited and d in cal.exc, "reason": reason,
+            "shifts": [{"start": _hhmm(s), "finish": _hhmm(f)} for s, f in shifts]}
+
+
+def compare_calendars(con, calendar_a: int | str, calendar_b: int | str) -> dict:
+    """Compare two calendars' work weeks, hours and exception dates."""
+    a = _resolve_calendar(con, calendar_a)
+    b = _resolve_calendar(con, calendar_b)
+    week_diff = {}
+    for i, label in enumerate(WEEKDAYS):
+        ha = sum(f - s for s, f in a.week[i]) / 60
+        hb = sum(f - s for s, f in b.week[i]) / 60
+        if abs(ha - hb) > 1e-6 or a.week[i] != b.week[i]:
+            week_diff[label] = {"a_hours": ha, "b_hours": hb,
+                                "a_shifts": _shift_txt(a.week[i]), "b_shifts": _shift_txt(b.week[i])}
+    exc_a, exc_b = set(a.exc), set(b.exc)
+    differing_exceptions = sorted(d.isoformat() for d in exc_a & exc_b if a.exc[d] != b.exc[d])
+    return {
+        "calendar_a": {"name": a.name, "clndr_id": a.clndr_id, "hours_per_day": a.hpd,
+                       "week_hours": sum(sum(f - s for s, f in sh) for sh in a.week) / 60,
+                       "exception_count": len(exc_a), "error": a.error},
+        "calendar_b": {"name": b.name, "clndr_id": b.clndr_id, "hours_per_day": b.hpd,
+                       "week_hours": sum(sum(f - s for s, f in sh) for sh in b.week) / 60,
+                       "exception_count": len(exc_b), "error": b.error},
+        "workweek_differences": week_diff,
+        "exceptions_only_in_a": sorted(d.isoformat() for d in exc_a - exc_b),
+        "exceptions_only_in_b": sorted(d.isoformat() for d in exc_b - exc_a),
+        "exceptions_differing_hours": differing_exceptions,
+        "shared_exceptions": len(exc_a & exc_b),
+        "identical": not week_diff and exc_a == exc_b and all(a.exc[d] == b.exc[d] for d in exc_a & exc_b),
+    }
+
+
 def _lag_cal_of(rule: str, p_cal, s_cal, proj_cal) -> Optional[_Cal]:
     """Calendar a lag is counted on under the lag rule (None: 24-hour days; default: the predecessor's)."""
     return {"rcal_Successor": s_cal, "rcal_24Hour": None, "rcal_ProjDefault": proj_cal}.get(rule, p_cal)

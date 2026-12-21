@@ -3,6 +3,16 @@
  "next": "4.5.0",
  "schema": 1,
  "tools": {
+  "p6_activity_context": {
+   "args": {
+    "limit": "4.5.0",
+    "offset": "4.5.0",
+    "project": "4.5.0",
+    "search": "4.5.0",
+    "subject": "4.5.0"
+   },
+   "since": "4.5.0"
+  },
   "p6_add_activities": {
    "args": {
     "items": "3.6.0",
@@ -31,6 +41,14 @@
    "args": {},
    "since": "1.0.0"
   },
+  "p6_calendar_add_workdays": {
+   "args": {
+    "calendar": "4.5.0",
+    "days": "4.5.0",
+    "start": "4.5.0"
+   },
+   "since": "4.5.0"
+  },
   "p6_calendar_check": {
    "args": {
     "from_year": "3.4.0",
@@ -41,6 +59,28 @@
     "to_year": "3.4.0"
    },
    "since": "3.4.0"
+  },
+  "p6_calendar_is_working_day": {
+   "args": {
+    "calendar": "4.5.0",
+    "date": "4.5.0"
+   },
+   "since": "4.5.0"
+  },
+  "p6_calendar_workdays": {
+   "args": {
+    "calendar": "4.5.0",
+    "end": "4.5.0",
+    "start": "4.5.0"
+   },
+   "since": "4.5.0"
+  },
+  "p6_compare_calendars": {
+   "args": {
+    "calendar_a": "4.5.0",
+    "calendar_b": "4.5.0"
+   },
+   "since": "4.5.0"
   },
   "p6_compare_projects": {
    "args": {
@@ -57,6 +97,16 @@
     "section": "1.0.0"
    },
    "since": "1.0.0"
+  },
+  "p6_cost_catalog": {
+   "args": {
+    "limit": "4.5.0",
+    "offset": "4.5.0",
+    "project": "4.5.0",
+    "search": "4.5.0",
+    "subject": "4.5.0"
+   },
+   "since": "4.5.0"
   },
   "p6_cpm_validate": {
    "args": {
@@ -125,6 +175,10 @@
    },
    "since": "1.0.0"
   },
+  "p6_data_dictionary": {
+   "args": {},
+   "since": "4.5.0"
+  },
   "p6_delete_activity": {
    "args": {
     "force": "1.0.0",
@@ -189,6 +243,22 @@
    },
    "since": "1.0.0"
   },
+  "p6_enterprise_catalog": {
+   "args": {
+    "limit": "4.5.0",
+    "offset": "4.5.0",
+    "project": "4.5.0",
+    "search": "4.5.0",
+    "subject": "4.5.0"
+   },
+   "since": "4.5.0"
+  },
+  "p6_enum_values": {
+   "args": {
+    "enum_name": "4.5.0"
+   },
+   "since": "4.5.0"
+  },
   "p6_eppm_discard": {
    "args": {
     "changes": "3.1.0"
@@ -234,6 +304,13 @@
    },
    "since": "3.0.0"
   },
+  "p6_explain_field": {
+   "args": {
+    "field": "4.5.0",
+    "table": "4.5.0"
+   },
+   "since": "4.5.0"
+  },
   "p6_export_dashboard": {
    "args": {
     "baseline": "1.6.0",
@@ -252,6 +329,19 @@
     "trend": "3.5.0"
    },
    "since": "1.6.0"
+  },
+  "p6_export_diagram": {
+   "args": {
+    "activities": "4.5.0",
+    "format": "4.5.0",
+    "group_by_wbs": "4.5.0",
+    "include_completed": "4.5.0",
+    "max_items": "4.5.0",
+    "overwrite": "4.5.0",
+    "path": "4.5.0",
+    "project": "4.5.0"
+   },
+   "since": "4.5.0"
   },
   "p6_export_html_dashboard": {
    "args": {
@@ -656,6 +746,28 @@
    },
    "since": "1.0.0"
   },
+  "p6_render_diagram": {
+   "args": {
+    "activities": "4.5.0",
+    "format": "4.5.0",
+    "group_by_wbs": "4.5.0",
+    "include_completed": "4.5.0",
+    "max_items": "4.5.0",
+    "project": "4.5.0"
+   },
+   "since": "4.5.0"
+  },
+  "p6_resource_catalog": {
+   "args": {
+    "active_only": "4.5.0",
+    "limit": "4.5.0",
+    "offset": "4.5.0",
+    "rsrc_type": "4.5.0",
+    "search": "4.5.0",
+    "subject": "4.5.0"
+   },
+   "since": "4.5.0"
+  },
   "p6_resource_loading": {
    "args": {
     "from_date": "3.5.0",
@@ -910,6 +1022,63 @@
     "source": "3.6.0"
    },
    "since": "3.6.0"
+  },
+  "p6_xer_close": {
+   "args": {
+    "workspace_id": "4.5.0"
+   },
+   "since": "4.5.0"
+  },
+  "p6_xer_edit": {
+   "args": {
+    "operations": "4.5.0",
+    "workspace_id": "4.5.0"
+   },
+   "since": "4.5.0"
+  },
+  "p6_xer_open": {
+   "args": {
+    "encoding": "4.5.0",
+    "path": "4.5.0"
+   },
+   "since": "4.5.0"
+  },
+  "p6_xer_tables": {
+   "args": {
+    "fields": "4.5.0",
+    "limit": "4.5.0",
+    "offset": "4.5.0",
+    "table": "4.5.0",
+    "workspace_id": "4.5.0"
+   },
+   "since": "4.5.0"
+  },
+  "p6_xer_transform": {
+   "args": {
+    "include_baselines": "4.5.0",
+    "mode": "4.5.0",
+    "output": "4.5.0",
+    "overwrite": "4.5.0",
+    "projects": "4.5.0",
+    "sources": "4.5.0",
+    "wbs_ids": "4.5.0"
+   },
+   "since": "4.5.0"
+  },
+  "p6_xer_validate": {
+   "args": {
+    "workspace_id": "4.5.0"
+   },
+   "since": "4.5.0"
+  },
+  "p6_xer_write": {
+   "args": {
+    "encoding": "4.5.0",
+    "overwrite": "4.5.0",
+    "path": "4.5.0",
+    "workspace_id": "4.5.0"
+   },
+   "since": "4.5.0"
   }
  }
 }

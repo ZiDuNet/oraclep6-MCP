@@ -6,9 +6,11 @@ import os
 from typing import Optional
 
 from PySide6.QtCore import Qt
-from PySide6.QtWidgets import QFileDialog, QHBoxLayout, QLabel, QListWidget, QListWidgetItem, QPushButton, QWidget
+from PySide6.QtWidgets import (
+    QFileDialog, QHBoxLayout, QLabel, QListWidget, QListWidgetItem, QPushButton, QVBoxLayout, QWidget,
+)
 
-from p6mcp import xerstore
+from p6mcp import xer_workspace, xerstore
 from p6mcp.i18n import tr
 from p6mcp.settings_app import a11y
 from p6mcp.settings_app.common import Job, group, note, pill, start
@@ -20,7 +22,6 @@ class XerPanel(QWidget):
         self.win = win
         self.job: Optional[Job] = None
         self.result: Optional[dict] = None  # last load: manifest, or {"error": ...}
-        from PySide6.QtWidgets import QVBoxLayout
         lay = QVBoxLayout(self)
         lay.setContentsMargins(0, 0, 0, 0)
         box, bl = group(tr("xer.box"))
@@ -53,10 +54,71 @@ class XerPanel(QWidget):
         self.details.setTextInteractionFlags(Qt.TextInteractionFlag.TextSelectableByMouse)
         bl.addWidget(self.details)
         lay.addWidget(box)
+        self._build_editor(lay)
         self.refresh()
 
+    def _build_editor(self, lay) -> None:
+        """An editable workspace: a private copy the tools can change without touching the source."""
+        self.workspace_id: Optional[str] = None
+        self._edit_tables = 0
+        self._edit_rows = 0
+        box, bl = group(tr("xer.edit_box"))
+        bl.addWidget(note(tr("xer.edit_intro")))
+        self.edit_state = a11y.live(QLabel())
+        self.edit_state.setWordWrap(True)
+        bl.addWidget(self.edit_state)
+        row = QHBoxLayout()
+        self.edit_btn = QPushButton(tr("xer.edit_open"))
+        self.edit_btn.clicked.connect(self._open_editor)
+        self.close_btn = QPushButton(tr("xer.edit_close"))
+        self.close_btn.clicked.connect(self._close_editor)
+        self.close_btn.setEnabled(False)
+        row.addWidget(self.edit_btn)
+        row.addWidget(self.close_btn)
+        row.addStretch(1)
+        bl.addLayout(row)
+        lay.addWidget(box)
+        self._show_editor()
+
+    def _show_editor(self) -> None:
+        if self.workspace_id:
+            pill(self.edit_state, "ok", tr("xer.edit_opened", id=self.workspace_id, tables=self._edit_tables,
+                                           rows=self._edit_rows))
+        else:
+            pill(self.edit_state, "idle", tr("xer.edit_none"))
+        self.close_btn.setEnabled(bool(self.workspace_id))
+
+    def _open_editor(self) -> None:
+        files = self.files()
+        start_dir = os.path.dirname(files[0]) if files else os.path.join(os.path.expanduser("~"), "Documents")
+        path, _ = QFileDialog.getOpenFileName(self, tr("xer.edit_pick"), start_dir, tr("xer.filter"))
+        if not path:
+            return
+        try:
+            opened = xer_workspace.open_workspace(path)
+        except Exception as e:  # the workspace refuses with a readable message
+            pill(self.edit_state, "error", tr("xer.edit_failed", err=str(e)))
+            return
+        self.workspace_id = opened["workspace_id"]
+        self._edit_tables = opened.get("table_count", 0)
+        self._edit_rows = sum((opened.get("tables") or {}).values())
+        self._show_editor()
+
+    def _close_editor(self) -> None:
+        if not self.workspace_id:
+            return
+        try:
+            xer_workspace.close_workspace(self.workspace_id)
+        except Exception as e:
+            pill(self.edit_state, "error", tr("xer.edit_failed", err=str(e)))
+            return
+        closed = self.workspace_id
+        self.workspace_id = None
+        self._show_editor()
+        pill(self.edit_state, "ok", tr("xer.edit_closed", id=closed))
+
     def access_keys(self) -> list:
-        return [self.add_btn, self.load_btn, self.remove_btn, self.up_btn]
+        return [self.add_btn, self.load_btn, self.remove_btn, self.up_btn, self.edit_btn, self.close_btn]
 
     def files(self) -> list[str]:
         return list(self.win.data.get("xer_files", []))

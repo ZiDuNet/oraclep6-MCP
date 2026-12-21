@@ -216,7 +216,7 @@ the [local HTTP transport](#local-http-transport). From the command line (the in
 ## Tools
 
 <!-- tools:start -->
-84 tools: 45 read-only (11 of them in the Basic profile), 7 that write a file, 30 write tools (off by default; a dry run, then your confirmation; a backup first) and 2 that changes the app's own settings. The Review profile offers 41 of them: the read and report tools and the Excel report exports. Generated from the code by `tools/gen_docs.py`.
+104 tools: 61 read-only (11 of them in the Basic profile), 8 that write a file, 33 write tools (off by default; a dry run, then your confirmation; a backup first) and 2 that changes the app's own settings. The Review profile offers 54 of them: the read and report tools and the Excel report exports. Generated from the code by `tools/gen_docs.py`.
 
 **Projects and structure**
 
@@ -231,6 +231,24 @@ the [local HTTP transport](#local-http-transport). From the command line (the in
 | `p6_calendar_check` | Checks the calendars a project uses: holidays one calendar works and another does not, years without holidays, stale hours per day or week, unreadable or missing calendars | Read |  | yes |
 | `p6_list_udfs` | User defined fields (UDF columns) with how much each one is used | Read |  | yes |
 | `p6_schedule_options` | Schedule options of a project, of an XER file, or both side by side | Read |  | yes |
+| `p6_calendar_workdays` | Count working days and hours on a P6 calendar between two dates | Read |  | yes |
+| `p6_calendar_add_workdays` | Add working days on a P6 calendar and return the resulting date | Read |  | yes |
+| `p6_calendar_is_working_day` | Check whether a date works on a calendar, with shifts and the reason | Read |  | yes |
+| `p6_compare_calendars` | Compare two calendars: work week, hours and exception dates | Read |  | yes |
+
+**Catalogs, dictionaries and diagrams**
+
+| Tool | What it does | Access | Basic | Review |
+|---|---|---|---|---|
+| `p6_resource_catalog` | Browse resource dictionaries: resources, roles, rates, curves, codes, limits and shifts | Read |  | yes |
+| `p6_cost_catalog` | Browse cost accounts, financial periods, stored actuals and cost by account | Read |  | yes |
+| `p6_enterprise_catalog` | Browse currencies, units, OBS, project codes and WBS budgets, notes and steps | Read |  | yes |
+| `p6_activity_context` | Documents, feedback and constraints attached to activities, with hard/stale flags | Read |  | yes |
+| `p6_explain_field` | Explain a P6 table column in plain language, with type and units | Read |  | yes |
+| `p6_enum_values` | P6 enum codes and labels, or every known vocabulary when no name is given | Read |  | yes |
+| `p6_data_dictionary` | Curated P6 data dictionary: table purposes, field meanings and enums | Read |  | yes |
+| `p6_render_diagram` | Render Mermaid Gantt, Graphviz DOT or iCalendar from the dates P6 stored | Read |  | yes |
+| `p6_export_diagram` | Write a Mermaid .mmd, Graphviz .dot or iCalendar .ics diagram to a file | Writes a file |  | yes |
 
 **Activities and relationships**
 
@@ -295,6 +313,13 @@ the [local HTTP transport](#local-http-transport). From the command line (the in
 | `p6_inspect_xer` | Reads an XER file without importing it and runs the import pre-flight checks | Read |  |  |
 | `p6_import_xer` | Imports an XER as a new project, a baseline or an update of an existing project | Write |  |  |
 | `p6_export_xer` | Exports a project to an XER file, schedule options included | Writes a file |  |  |
+| `p6_xer_open` | Open an XER in an editable workspace; the source file is copied and never changed | Read |  |  |
+| `p6_xer_tables` | List the tables of an XER workspace, or page raw rows from one table | Read |  |  |
+| `p6_xer_validate` | Validate an XER workspace: structure, duplicate primary keys and import pre-flight | Read |  |  |
+| `p6_xer_close` | Close an editable XER workspace and remove its private copy | Read |  |  |
+| `p6_xer_edit` | Edit activities, links and assignments in an XER workspace, all or nothing | Write |  |  |
+| `p6_xer_write` | Write an editable XER workspace to a new .xer file after validation | Write |  |  |
+| `p6_xer_transform` | Merge, filter or split XER files without importing them | Write |  |  |
 
 **P6 EPPM server**
 
@@ -408,7 +433,7 @@ back into P6. PrimaPilot works on the **P6 Professional database itself**, and r
 
 ![Settings: tools and safety](docs/images/settings-tools.png)
 
-- **Tool profiles**: Basic (11 read-only tools, suited to small local models) or Full (all 75).
+- **Tool profiles**: Basic (11 read-only tools, suited to small local models) or Full (all 104).
 - **Writes are off by default.** With the Full profile and "Allow write operations", every write takes two calls:
   a dry run that shows the plan and returns a single-use confirmation token, then, after your explicit yes, the
   same call with that token. Deleting a project or an activity and restoring a backup also need a confirmation
@@ -734,7 +759,7 @@ read-only source. Remote clients (claude.ai, ChatGPT) never get this tool.
 
 **What is an MCP server for Primavera P6?**
 MCP (Model Context Protocol) is the open standard AI assistants use to call tools. This server gives an assistant
-84 tools that read and analyse Primavera P6 schedules, so you can ask questions in plain language and get answers
+104 tools that read and analyse Primavera P6 schedules, so you can ask questions in plain language and get answers
 computed from the schedule rather than guessed by the model.
 
 **Can the AI change my schedule?**

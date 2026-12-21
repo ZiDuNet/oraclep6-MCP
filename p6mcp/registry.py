@@ -88,6 +88,52 @@ Measure = Literal["units", "cost"]
 Level = Annotated[int, Field(ge=1, description="Hierarchy level (1 = top).")]
 WindowDays = Annotated[int, Field(ge=1, le=366, description="Window length in calendar days (max 366).")]
 WindowWeeks = Annotated[int, Field(ge=1, le=52, description="Window length in weeks (max 52).")]
+XerWorkspaceId = Annotated[str, Field(pattern=r"^[a-f0-9]{16}$",
+                                      description="Editable XER workspace id returned by p6_xer_open.")]
+XerEncoding = Literal["auto", "utf-8", "utf-8-sig", "gb18030", "cp1252", "utf-16"]
+XerTransformMode = Literal["merge", "filter", "split"]
+XerEditAction = Literal["update_activity", "set_progress", "add_activity", "delete_activity",
+                        "add_relationship", "update_relationship", "delete_relationship",
+                        "update_assignment", "delete_assignment"]
+
+
+class _XerEditRequired(TypedDict):
+    action: XerEditAction
+
+
+class XerEdit(_XerEditRequired, total=False):
+    """One atomic XER edit. Fields used by each action are described in p6_xer_edit."""
+    project: str
+    task_code: str
+    task_name: str
+    changes: dict[str, Any]
+    status_code: str
+    act_start_date: str
+    act_end_date: str
+    remain_drtn_hr_cnt: float
+    phys_complete_pct: float
+    wbs_id: int
+    wbs: str
+    task_type: str
+    duration_hours: float
+    calendar_id: int
+    predecessor: str
+    successor: str
+    rel_type: str
+    new_type: str
+    lag_hours: float
+    resource: str
+
+
+XerEdits = Annotated[list[XerEdit], Field(description="Ordered XER edits, applied all or nothing.")]
+ResourceCatalogSubject = Literal["resources", "roles", "resource_rates", "role_rates", "resource_curves",
+                                 "resource_codes", "role_codes", "role_limits", "shifts"]
+CostCatalogSubject = Literal["cost_accounts", "financial_periods", "task_period_actuals",
+                             "assignment_period_actuals", "cost_by_account"]
+EnterpriseCatalogSubject = Literal["currencies", "units_of_measure", "obs", "shifts", "project_codes",
+                                   "wbs_budgets", "wbs_notes", "wbs_steps"]
+ActivityContextSubject = Literal["documents", "feedback", "constraints"]
+DiagramFormat = Literal["mermaid_gantt", "graphviz_dot", "icalendar"]
 CalCheckKind = Literal["calendar_missing", "unreadable", "base_missing", "no_working_time", "rsrc_dep_no_calendar",
                        "project_holiday_worked", "holiday_not_in_project", "no_exceptions_in_year", "day_hours_stale",
                        "week_hours_stale", "work_week_differs"]
@@ -225,11 +271,12 @@ def _before_call(tool: str) -> _config.Settings:
     from p6mcp import commercial
     source = "xer" if st.xer_files else "eppm" if st.eppm else "pmdb" if st.pmdb else "database"
     commercial.require_tool(tool, source)
-    if st.xer_files and _policy.is_write(tool):
+    standalone_xer = tool in _policy.XER_WORKSPACE_WRITE_TOOLS
+    if st.xer_files and _policy.is_write(tool) and not standalone_xer:
         raise ValueError(XER_READ_ONLY)
-    if st.pmdb and _policy.is_write(tool):
+    if st.pmdb and _policy.is_write(tool) and not standalone_xer:
         raise ValueError(PMDB_READ_ONLY)
-    if st.eppm and _policy.is_write(tool) and tool not in EPPM_EDIT_TOOLS:
+    if st.eppm and _policy.is_write(tool) and tool not in EPPM_EDIT_TOOLS and not standalone_xer:
         raise ValueError(_eppm_refusal(tool))
     why = _policy.refusal(tool, st.tool_profile, st.allow_writes, _shop_on(st))
     if why:

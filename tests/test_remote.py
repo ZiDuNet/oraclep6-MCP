@@ -56,11 +56,15 @@ class StubVerifier:
 
 EXPECTED_NEVER = {"p6_delete_activity", "p6_delete_project", "p6_eppm_push", "p6_restore_backup", "p6_shop_search",
                   "p6_shop_get", "p6_shop_install", "p6_use_database",
-                  "p6_import_progress"}  # reads a CSV or Excel file on the PC (the upload page takes an XER only)
+                  "p6_import_progress",  # reads a CSV or Excel file on the PC (the upload page takes an XER only)
+                  # 4.5.0: editable XER workspaces read and write files on this PC
+                  "p6_xer_open", "p6_xer_tables", "p6_xer_validate", "p6_xer_close", "p6_xer_edit",
+                  "p6_xer_write", "p6_xer_transform"}
 # file handoff (remote_allow_files, off by default): exports through a one-time download link, XER by upload_id
 EXPECTED_FILES = {"p6_export_xer", "p6_export_dashboard", "p6_export_lookahead", "p6_import_xer", "p6_inspect_xer",
                   "p6_export_report",  # 4.2.0 (F8): a Markdown report as a Word download
-                  "p6_export_html_dashboard"}  # 4.3.0: the interactive HTML dashboard
+                  "p6_export_html_dashboard",  # 4.3.0: the interactive HTML dashboard
+                  "p6_export_diagram"}  # 4.5.0: Mermaid, DOT or iCalendar download
 
 
 def test_every_tool_has_a_remote_decision(server):
@@ -105,6 +109,16 @@ def test_remote_listing():
     assert policy.remote_listed("p6_import_xer", **full, remote_writes=True, files=True)
     assert not policy.remote_listed("p6_inspect_xer", "basic", True, True, files=True)  # Full profile only
     assert not policy.remote_listed("p6_sql_select", "basic", True, True)  # Basic profile still applies
+    # New local-only XER workspace tools never cross the remote boundary, even in Full write mode.
+    for t in ("p6_xer_open", "p6_xer_tables", "p6_xer_validate", "p6_xer_close",
+              "p6_xer_edit", "p6_xer_write", "p6_xer_transform"):
+        assert policy.remote_kind(t) == "never"
+        assert not policy.remote_listed(t, **full, remote_writes=True, files=True)
+    # Catalog and calendar tools are read-only and available remotely; diagram export needs file handoff.
+    for t in ("p6_resource_catalog", "p6_cost_catalog", "p6_enterprise_catalog",
+              "p6_activity_context", "p6_calendar_workdays", "p6_render_diagram"):
+        assert policy.remote_listed(t, **full, remote_writes=False)
+    assert policy.remote_listed("p6_export_diagram", **full, remote_writes=False, files=True)
 
 
 def test_remote_refusal_rules():

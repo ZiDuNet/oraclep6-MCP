@@ -40,6 +40,22 @@ Facts an assistant should get right:
 - `p6_calendar_check`: Checks the calendars a project uses: holidays one calendar works and another does not, years without holidays, stale hours per day or week, unreadable or missing calendars (read)
 - `p6_list_udfs`: User defined fields (UDF columns) with how much each one is used (read)
 - `p6_schedule_options`: Schedule options of a project, of an XER file, or both side by side (read)
+- `p6_calendar_workdays`: Count working days and hours on a P6 calendar between two dates (read)
+- `p6_calendar_add_workdays`: Add working days on a P6 calendar and return the resulting date (read)
+- `p6_calendar_is_working_day`: Check whether a date works on a calendar, with shifts and the reason (read)
+- `p6_compare_calendars`: Compare two calendars: work week, hours and exception dates (read)
+
+### Catalogs, dictionaries and diagrams
+
+- `p6_resource_catalog`: Browse resource dictionaries: resources, roles, rates, curves, codes, limits and shifts (read)
+- `p6_cost_catalog`: Browse cost accounts, financial periods, stored actuals and cost by account (read)
+- `p6_enterprise_catalog`: Browse currencies, units, OBS, project codes and WBS budgets, notes and steps (read)
+- `p6_activity_context`: Documents, feedback and constraints attached to activities, with hard/stale flags (read)
+- `p6_explain_field`: Explain a P6 table column in plain language, with type and units (read)
+- `p6_enum_values`: P6 enum codes and labels, or every known vocabulary when no name is given (read)
+- `p6_data_dictionary`: Curated P6 data dictionary: table purposes, field meanings and enums (read)
+- `p6_render_diagram`: Render Mermaid Gantt, Graphviz DOT or iCalendar from the dates P6 stored (read)
+- `p6_export_diagram`: Write a Mermaid .mmd, Graphviz .dot or iCalendar .ics diagram to a file (writes a file)
 
 ### Activities and relationships
 
@@ -92,6 +108,13 @@ Facts an assistant should get right:
 - `p6_inspect_xer`: Reads an XER file without importing it and runs the import pre-flight checks (read)
 - `p6_import_xer`: Imports an XER as a new project, a baseline or an update of an existing project (write)
 - `p6_export_xer`: Exports a project to an XER file, schedule options included (writes a file)
+- `p6_xer_open`: Open an XER in an editable workspace; the source file is copied and never changed (read)
+- `p6_xer_tables`: List the tables of an XER workspace, or page raw rows from one table (read)
+- `p6_xer_validate`: Validate an XER workspace: structure, duplicate primary keys and import pre-flight (read)
+- `p6_xer_close`: Close an editable XER workspace and remove its private copy (read)
+- `p6_xer_edit`: Edit activities, links and assignments in an XER workspace, all or nothing (write)
+- `p6_xer_write`: Write an editable XER workspace to a new .xer file after validation (write)
+- `p6_xer_transform`: Merge, filter or split XER files without importing them (write)
 
 ### P6 EPPM server
 
