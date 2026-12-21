@@ -135,12 +135,15 @@ def test_installer_script_is_consistent():
     from p6mcp.clients import BY_ID
     for cid in BY_ID:  # every adapter is offered by the installer
         assert f"clients register {cid}" in text and f"ClientDetected('{cid}')" in text
-    from p6mcp.settings_app.tray import MUTEX
-    assert f"AppMutex={MUTEX}" in text and "PrivilegesRequired=lowest" in text
+    assert "PrivilegesRequired=lowest" in text
+    # An AppMutex check runs before PrepareToInstall and blocks manual installation with a "close PrimaPilot"
+    # prompt. Setup must end the old processes itself instead.
+    assert "AppMutex=" not in text
     from p6mcp.runtime import SETUP_MUTEX
     assert f"SetupMutex={SETUP_MUTEX}" in text
-    # servers started by MCP clients lock the files setup replaces: setup stops the ones of this installation
+    # The tray, services started by MCP clients and the NPS child can lock files setup replaces.
     assert "CloseApplications=force" in text and "function PrepareToInstall" in text
-    assert "Get-Process -Name p6mcp-server" in text and "ExpandConstant('{app}')" in text
+    assert "Get-Process -Name p6mcp-settings,p6mcp-server,npc" in text
+    assert "ExpandConstant('{app}')" in text and "Stop-Process -Force" in text
     # every install leaves a log (%TEMP%\Setup Log ...; automatic updates pass /LOG)
     assert "SetupLogging=yes" in text.splitlines()

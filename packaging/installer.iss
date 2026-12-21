@@ -37,7 +37,6 @@ UninstallDisplayName=PrimaPilot
 Compression=lzma2/max
 SolidCompression=yes
 WizardStyle=modern
-AppMutex=P6MCP-Tray
 ; held while setup runs: both programs exit at once when they see it (runtime.setup_running), so a start
 ; during an update cannot lock a file setup is replacing
 SetupMutex=P6MCP-Setup
@@ -162,13 +161,14 @@ function PrepareToInstall(var NeedsRestart: Boolean): String;
 var
   Code: Integer;
 begin
-  { MCP clients (Claude Desktop, Cursor, VS Code...) start p6mcp-server.exe themselves: the tray app's mutex does
-    not cover those servers, and a running one locks the files setup replaces ("DeleteFile failed; code 5", seen
-    on 3.0.0). Stop the ones run from this installation folder only; the clients start the new one on restart. }
+  { A manual install must not ask the user to close PrimaPilot first. SetupMutex above prevents the tray app or a
+    newly started service from coming back while files are replaced. End the tray app, MCP services started by
+    clients, and the bundled NPS client here, before Inno replaces any files. Match the executable path so another
+    PrimaPilot installation is never touched. }
   Exec(ExpandConstant('{sys}\WindowsPowerShell\v1.0\powershell.exe'),
-       '-NoProfile -NonInteractive -Command "Get-Process -Name p6mcp-server -ErrorAction SilentlyContinue | ' +
+       '-NoProfile -NonInteractive -Command "Get-Process -Name p6mcp-settings,p6mcp-server,npc -ErrorAction SilentlyContinue | ' +
        'Where-Object { $_.Path -like ''' + ExpandConstant('{app}') + '\*'' } | Stop-Process -Force"',
        '', SW_HIDE, ewWaitUntilTerminated, Code);
-  Sleep(500);  { let Windows release the files }
+  Sleep(1000);  { let Windows release the files }
   Result := '';
 end;
