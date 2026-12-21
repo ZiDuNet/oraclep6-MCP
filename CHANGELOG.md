@@ -7,7 +7,16 @@ All notable changes to MCP for Primavera P6 (called P6 MCP before 2.0). The form
 
 ### Added
 
-- Release 4.5.0 (2026-12-22) adds editable XER workspaces, P6 planning catalogs, calendar arithmetic, metadata lookup and Mermaid/Graphviz/iCalendar diagrams. See the 4.5.0 section below for details.
+- Release 4.5.1 fixes the Windows cloud updater so a verified installer can be moved to its final path after its version resource is read.
+
+## [4.5.1] - 2026-12-22
+
+4.5.1: the Windows cloud updater can install the verified download. Nothing else changes: 4.5.0 calls work as they did. 104 tools.
+
+### Fixed
+
+- `p6mcp.updates.installer_version` now closes the `pefile` mapping after reading the Windows version resource. Windows previously kept the verified temporary installer locked, so `os.replace()` failed with `WinError 32` when the cloud download was promoted to its final filename.
+- Added a Windows regression test that reads a real executable's version resource and then atomically renames the file.
 
 ## [4.5.0] - 2026-12-22
 

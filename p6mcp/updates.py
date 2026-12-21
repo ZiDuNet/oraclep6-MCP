@@ -219,16 +219,23 @@ def installer_version(path: str, expected: Optional[str] = None) -> str:
         import pefile
 
         pe = pefile.PE(path, fast_load=True)
-        pe.parse_data_directories(directories=[pefile.DIRECTORY_ENTRY["IMAGE_DIRECTORY_ENTRY_RESOURCE"]])
-        for file_info in getattr(pe, "FileInfo", []):
-            for item in file_info:
-                for table in getattr(item, "StringTable", []) or []:
-                    raw = table.entries.get(b"ProductVersion")
-                    if raw:
-                        value = raw.decode("utf-8", errors="ignore").strip()
-                        match = re.match(r"(\d+\.\d+\.\d+(?:[.-]?(?:dev|a|alpha|b|beta|rc)\.?\d+)?)", value)
-                        if match and (expected is None or parse(match.group(1)) == parse(expected)):
-                            return match.group(1)
+        try:
+            pe.parse_data_directories(directories=[pefile.DIRECTORY_ENTRY["IMAGE_DIRECTORY_ENTRY_RESOURCE"]])
+            for file_info in getattr(pe, "FileInfo", []):
+                for item in file_info:
+                    for table in getattr(item, "StringTable", []) or []:
+                        raw = table.entries.get(b"ProductVersion")
+                        if raw:
+                            value = raw.decode("utf-8", errors="ignore").strip()
+                            match = re.match(
+                                r"(\d+\.\d+\.\d+(?:[.-]?(?:dev|a|alpha|b|beta|rc)\.?\d+)?)", value
+                            )
+                            if match and (expected is None or parse(match.group(1)) == parse(expected)):
+                                return match.group(1)
+        finally:
+            # pefile keeps the mapped file open. Windows refuses os.replace() on
+            # the verified update until that mapping is released.
+            pe.close()
     except Exception as exc:
         raise ValueError(f"无法读取安装包版本：{type(exc).__name__}: {exc}") from exc
     raise ValueError("安装包缺少可识别的 ProductVersion")

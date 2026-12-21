@@ -6,11 +6,13 @@ import hashlib
 import io
 import os
 import sys
+from pathlib import Path
 
 import pytest
 
 from p6mcp import config, updates
 
+REAL_INSTALLER_VERSION = updates.installer_version
 BASE = updates.DOWNLOAD_PREFIX + "v9.9.9/"
 EXE = updates.installer_name("9.9.9")
 PAYLOAD = b"MZ fake installer bytes" * 100
@@ -194,6 +196,16 @@ def test_cloud_download_rejects_a_mislabeled_filename_before_network(tmp_path):
     with pytest.raises(ValueError, match="已拒绝下载"):
         updates.download(info, str(tmp_path), opener)
     assert not list(tmp_path.iterdir())
+
+
+@pytest.mark.skipif(sys.platform != "win32", reason="Windows file sharing")
+def test_installer_version_releases_the_file_for_atomic_replace(tmp_path):
+    executable = tmp_path / "installer.exe"
+    executable.write_bytes(Path(sys.executable).read_bytes())
+    assert REAL_INSTALLER_VERSION(str(executable)) is not None
+    replacement = executable.with_suffix(".download")
+    os.replace(executable, replacement)
+    assert replacement.is_file()
 
 
 def test_cloud_check_hides_a_mislabeled_release(monkeypatch):
