@@ -7,7 +7,8 @@
 # Needs: the dev environment (pip install -e .[dev] pyinstaller) and Inno Setup 6.
 param(
     [ValidateSet("none", "pfx")][string]$Sign = $(if ($env:P6MCP_SIGN) { $env:P6MCP_SIGN } else { "none" }),
-    [switch]$SkipInstaller
+    [switch]$SkipInstaller,
+    [switch]$Commercial
 )
 $ErrorActionPreference = "Stop"
 $root = Split-Path -Parent $PSScriptRoot
@@ -16,6 +17,17 @@ $py = if (Test-Path ".venv\Scripts\python.exe") { ".venv\Scripts\python.exe" } e
 
 function Step($text) { Write-Host "== $text" -ForegroundColor Cyan }
 function Check($what) { if ($LASTEXITCODE -ne 0) { throw "$what failed (exit $LASTEXITCODE)" } }
+
+if ($Commercial) {
+    $env:P6MCP_COMMERCIAL_BUILD = "1"
+    if (-not $env:P6MCP_CLOUD_URL) { throw "Commercial build requires P6MCP_CLOUD_URL" }
+    if (-not $env:P6MCP_CLOUD_PUBLIC_KEY) { throw "Commercial build requires P6MCP_CLOUD_PUBLIC_KEY" }
+}
+if ($env:P6MCP_COMMERCIAL_BUILD -eq "1") {
+    if (-not $env:P6MCP_CLOUD_URL) { throw "P6MCP_COMMERCIAL_BUILD=1 requires P6MCP_CLOUD_URL" }
+    if (-not $env:P6MCP_CLOUD_PUBLIC_KEY) { throw "P6MCP_COMMERCIAL_BUILD=1 requires P6MCP_CLOUD_PUBLIC_KEY" }
+    Step "commercial profile ($($env:P6MCP_CLOUD_URL))"
+}
 
 Step "clean"
 Remove-Item -Recurse -Force packaging\dist -ErrorAction SilentlyContinue
