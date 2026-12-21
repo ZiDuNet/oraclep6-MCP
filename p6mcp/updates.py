@@ -117,9 +117,11 @@ def _cloud_check(current: str, opener) -> dict:
         if (asset_url.scheme, asset_url.netloc) != (service_url.scheme, service_url.netloc):
             raise ValueError("更新包下载地址不属于已配置的云服务中心")
         name = data["file_name"]
-        if not filename_matches_version(name, data["version"]):
-            # An old cloud record advertised 4.6.0 but stored the 4.4.6 installer. Treat a
-            # mismatched release as unavailable, rather than showing a bogus update prompt.
+        # A cloud record can carry a plausible filename while describing a version that is
+        # not newer than the running client (or contains a different installer version).
+        # Recheck both values locally before trusting any update prompt.
+        if parse(data["version"]) <= parse(current) or not filename_matches_version(name, data["version"]):
+            # Treat a stale or mismatched release as unavailable instead of prompting a downgrade.
             return out
         out.update(latest=data["version"], newer=True, mandatory=bool(data["mandatory"]),
                    url=data["url"], assets={name: data["url"]}, cloud=True, sha256=data["sha256"])

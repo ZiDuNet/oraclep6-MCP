@@ -3,7 +3,7 @@
   "name": "io.github.nizarhamza/p6-mcp",
   "title": "PrimaPilot",
   "description": "AI toolkit for Primavera P6 planning, analysis, progress updates and reporting.",
-  "version": "4.4.10",
+  "version": "4.4.14",
   "websiteUrl": "https://mcp-for-primavera-p6.pages.dev/",
   "repository": {
     "url": "https://github.com/nizarhamza/p6-mcp",
@@ -13,14 +13,16 @@
     {
       "src": "https://mcp-for-primavera-p6.pages.dev/icon-256.png",
       "mimeType": "image/png",
-      "sizes": ["256x256"]
+      "sizes": [
+        "256x256"
+      ]
     }
   ],
   "packages": [
     {
       "registryType": "mcpb",
-      "identifier": "https://github.com/nizarhamza/p6-mcp/releases/download/v4.4.10/p6mcp-4.4.10.mcpb",
-      "version": "4.4.10",
+      "identifier": "https://github.com/nizarhamza/p6-mcp/releases/download/v4.4.14/p6mcp-4.4.14.mcpb",
+      "version": "4.4.14",
       "transport": {
         "type": "stdio"
       }

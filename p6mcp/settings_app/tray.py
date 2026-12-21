@@ -187,6 +187,23 @@ class TrayApp(QObject):
         return tr("tray.status.stopped")
 
     def tick(self) -> supervisor.State:
+        from p6mcp import commercial
+
+        if (commercial.required() and not self._auth_approved and self._auth_gate is None
+                and (self.window is None or self.window.isHidden())):
+            # The account service is a prerequisite for the workspace, including
+            # after a cold start. Do not start HTTP/NPC and expose MCP before the
+            # signed entitlement has been checked; retry in case a previous
+            # failed refresh has since been renewed in another process.
+            try:
+                auth_state = commercial.status()
+            except Exception:
+                auth_state = {}
+            if auth_state.get("valid"):
+                self._auth_approved = True
+            else:
+                self.show_window()
+                return self.supervisor.state
         try:
             st = self.supervisor.tick()
         except Exception as e:  # a supervisor bug must not kill the tray app

@@ -37,6 +37,9 @@ REMOTE_MODES = ("relay", "domain")
 NPS_URL = "https://nps.bj.pagep.cn/"
 # Legacy default for old configuration files; new setup uses the NPS quick command.
 NPS_BRIDGE = "tcp://nps.bj.pagep.cn:8024"
+# The domain where the operator's NPS reverse proxy publishes the MCP route. It is separate
+# from the tunnel server address carried by the NPC quick command.
+NPS_PUBLIC_HOST = "nps.bj.pagep.cn"
 LOG_LEVELS = ("DEBUG", "INFO", "WARNING", "ERROR")
 # databases entries are SQLite files. P6 Professional on SQL Server or Oracle is the data source pmdb (pmdb_profiles,
 # p6mcp.pmdb): a server connection and a selection of projects copied into a local read-only copy, not a file path.

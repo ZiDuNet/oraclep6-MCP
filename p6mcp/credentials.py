@@ -25,7 +25,13 @@ class SecretStoreError(RuntimeError):
 
 
 def _service() -> str:
-    return os.environ.get("P6MCP_SECRET_SERVICE") or SERVICE
+    explicit = os.environ.get("P6MCP_SECRET_SERVICE")
+    if explicit:
+        return explicit
+    if os.environ.get("P6MCP_COMMERCIAL_BUILD") == "1":
+        # Both executables of the installed commercial build must see the same tokens.
+        return "P6MCP-Commercial"
+    return SERVICE
 
 
 def _keyring():

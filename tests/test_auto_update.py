@@ -220,6 +220,29 @@ def test_cloud_check_hides_a_mislabeled_release(monkeypatch):
     assert result["newer"] is False and result["error"] is None
 
 
+def test_cloud_check_hides_a_release_that_is_not_newer_than_the_running_client(monkeypatch):
+    import base64
+    import json
+
+    from p6mcp import commercial
+    monkeypatch.setenv("P6MCP_CLOUD_URL", "https://cloud.test")
+    monkeypatch.setattr(commercial, "device_id", lambda: "test-device")
+    manifest = {
+        "newer": True, "version": "4.4.10", "file_name": "PrimaPilot-Setup-4.4.10.exe",
+        "sha256": "x", "size": 1, "url": "https://cloud.test/download", "mandatory": False,
+    }
+    encoded = json.dumps({key: manifest[key] for key in
+                          ("version", "file_name", "sha256", "size", "url", "mandatory")}).encode()
+    manifest["manifest_signature"] = {
+        "payload": base64.urlsafe_b64encode(encoded).decode().rstrip("="),
+        "signature": "unused", "algorithm": "Ed25519",
+    }
+    monkeypatch.setattr(commercial, "request_authorized", lambda *a, **k: manifest)
+    monkeypatch.setattr(commercial, "verify_envelope", lambda *a, **k: {})
+    result = updates.check("4.4.11")
+    assert result["newer"] is False and result["latest"] == "4.4.11" and result["error"] is None
+
+
 def test_parse_sums():
     h = "a" * 64
     assert updates.parse_sums(f"{h}  P6MCP-Setup-1.0.0.exe\n{h.upper()} *x.zip\nnoise") == {

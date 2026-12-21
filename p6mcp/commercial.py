@@ -50,15 +50,50 @@ def _session_lock():
         if os.name != "nt":
             yield
             return
+        import ctypes
         import msvcrt
+        from ctypes import wintypes
         folder = os.path.dirname(_entitlement_path())
         os.makedirs(folder, exist_ok=True)
-        with open(os.path.join(folder, "session.lock"), "a+b") as lock:
-            lock.seek(0)
-            msvcrt.locking(lock.fileno(), msvcrt.LK_LOCK, 1)
+        path = os.path.join(folder, "session.lock")
+        # Python's default Windows file sharing excludes FILE_SHARE_DELETE and
+        # can make a waiter fail before it reaches the byte-range lock. Open
+        # with full sharing; msvcrt.locking supplies the mutual exclusion.
+        kernel32 = ctypes.WinDLL("kernel32", use_last_error=True)
+        kernel32.CreateFileW.argtypes = (wintypes.LPCWSTR, wintypes.DWORD, wintypes.DWORD,
+                                         wintypes.LPVOID, wintypes.DWORD, wintypes.DWORD,
+                                         wintypes.HANDLE)
+        kernel32.CreateFileW.restype = wintypes.HANDLE
+        handle = kernel32.CreateFileW(path, 0xC0000000, 7, None, 4, 0x80, None)
+        if handle == wintypes.HANDLE(-1).value:
+            raise OSError(ctypes.get_last_error(), "无法打开授权刷新锁文件", path)
+        try:
+            fd = msvcrt.open_osfhandle(handle, os.O_RDWR | getattr(os, "O_BINARY", 0)
+                                       | getattr(os, "O_NOINHERIT", 0))
+        except BaseException:
+            kernel32.CloseHandle(handle)
+            raise
+        with os.fdopen(fd, "r+b", buffering=0) as lock:
+            # msvcrt locks a byte range. Locking an empty file does not reserve
+            # a byte for another process, so make the lock file non-empty first.
+            if os.fstat(lock.fileno()).st_size == 0:
+                lock.seek(0)
+                lock.write(b"\0")
+                lock.flush()
+            deadline = time.monotonic() + 30
+            while True:
+                lock.seek(0)
+                try:
+                    msvcrt.locking(lock.fileno(), msvcrt.LK_NBLCK, 1)
+                    break
+                except OSError:
+                    if time.monotonic() >= deadline:
+                        raise TimeoutError("等待本机授权刷新锁超时，请稍后重试") from None
+                    time.sleep(0.02)
             try:
                 yield
             finally:
+                lock.seek(0)
                 msvcrt.locking(lock.fileno(), msvcrt.LK_UNLCK, 1)
 
 
@@ -280,16 +315,18 @@ def _remember(result: dict) -> dict:
     return claims
 
 
-def _refresh_session() -> tuple[Optional[str], Optional[dict]]:
+def _refresh_session(force: bool = False) -> tuple[Optional[str], Optional[dict]]:
     with _session_lock():
         refresh = credentials.get(REFRESH_KEY)
         if not refresh:
             return None, None
         cached = _ACCESS.get(url())
-        if cached and cached[0] > time.monotonic() and cached[1] == refresh:
+        if not force and cached and cached[0] > time.monotonic() and cached[1] == refresh:
             with open(_entitlement_path(), encoding="utf-8") as source:
                 claims = verify_envelope(json.load(source))
-            if _claim_time(claims, "subscription_expires_at") > datetime.now(UTC):
+            stamp = datetime.now(UTC)
+            if (_claim_time(claims, "subscription_expires_at") > stamp
+                    and _claim_time(claims, "offline_until") > stamp):
                 return cached[2], claims
         result = request("/api/v1/auth/refresh", {"refresh_token": refresh})
         claims = _remember(result)
@@ -336,8 +373,13 @@ def access_token_if_valid() -> Optional[str]:
     return None
 
 
-def status() -> dict:
-    """Refresh when possible; use a verified, unexpired offline entitlement otherwise."""
+def status(refresh: bool = False) -> dict:
+    """Verify the local signed entitlement without rotating a single-use refresh token.
+
+    Startup and ordinary tool calls must work while the signed offline window is
+    valid. ``refresh=True`` is reserved for an explicit account check and always
+    asks the service for authoritative state before considering offline fallback.
+    """
     if not url():
         return {"enabled": False, "required": False, "valid": True, "mode": "open_source"}
     try:
@@ -349,21 +391,47 @@ def status() -> dict:
         _ACCESS.pop(url(), None)
         return {"enabled": True, "required": required(), "valid": False, "mode": "login"}
     cached = _STATUS_CACHE.get(url())
-    if cached and cached[0] > time.monotonic():
+    if not refresh and cached and cached[0] > time.monotonic():
         return cached[1]
     with _STATUS_LOCK:
         cached = _STATUS_CACHE.get(url())
-        if cached and cached[0] > time.monotonic():
+        if not refresh and cached and cached[0] > time.monotonic():
             return cached[1]
-        state = _status_online()
+        if not refresh:
+            local = _local_status()
+            if local is not None:
+                _STATUS_CACHE[url()] = (time.monotonic() + 300, local)
+                return local
+        state = _status_online(refresh=refresh)
         if state.get("mode") in ("online", "offline"):
             _STATUS_CACHE[url()] = (time.monotonic() + 300, state)
         return state
 
 
-def _status_online() -> dict:
+def _local_status() -> Optional[dict]:
+    """Return a currently usable verified entitlement, or None when a refresh is needed."""
+    path = _entitlement_path()
     try:
-        _, claims = _refresh_session()
+        with open(path, encoding="utf-8") as source:
+            claims = verify_envelope(json.load(source))
+    except FileNotFoundError:
+        return None
+    except (OSError, ValueError, KeyError, PermissionError):
+        # A corrupt, forged, or obsolete local cache is not authoritative.
+        # An online refresh may replace it with a newly verified entitlement.
+        return None
+    stamp = datetime.now(UTC)
+    if _claim_time(claims, "subscription_expires_at") <= stamp:
+        return {"enabled": True, "required": required(), "valid": False, "mode": "expired",
+                "claims": claims, "error": "订阅已到期，当前仅允许只读查询，请续费"}
+    if _claim_time(claims, "offline_until") <= stamp:
+        return None
+    return {"enabled": True, "required": required(), "valid": True, "mode": "offline", "claims": claims}
+
+
+def _status_online(refresh: bool = False) -> dict:
+    try:
+        _, claims = _refresh_session(force=refresh)
         if claims:
             return {"enabled": True, "required": required(), "valid": True, "mode": "online", "claims": claims}
     except credentials.SecretStoreError as e:
@@ -408,6 +476,15 @@ def _rejected_status(error: str) -> dict:
         if _claim_time(claims, "subscription_expires_at") <= datetime.now(UTC):
             return {"enabled": True, "required": required(), "valid": False, "mode": "expired",
                     "claims": claims, "error": "订阅已到期，当前仅允许只读查询，请续费"}
+        # An authoritative service rejection overrides the offline window.
+        # Remove the cached entitlement so a later startup or stdio process
+        # cannot silently fall back to it after this process has seen the denial.
+        try:
+            os.remove(_entitlement_path())
+        except FileNotFoundError:
+            pass
+        _STATUS_CACHE.pop(url(), None)
+        _ACCESS.pop(url(), None)
     except (FileNotFoundError, OSError, ValueError, KeyError, PermissionError):
         pass
     return {"enabled": True, "required": required(), "valid": False, "mode": "login", "error": error}

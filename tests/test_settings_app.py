@@ -439,6 +439,21 @@ def test_server_status_from_the_supervisor(qtbot, env):
     assert "already in use" in srv.status.text()
 
 
+def test_saving_a_skill_restarts_the_managed_http_server(qtbot, env):
+    from p6mcp import supervisor
+    sup = FakeSupervisor(supervisor.State(supervisor.RUNNING, 40100, 123))
+    config.save({"language": "en", "transport": "http", "http_port": 40100, "core_skills_installed": True})
+    w = SettingsWindow(supervisor=sup)
+    qtbot.addWidget(w)
+    qtbot.waitUntil(lambda: w.page(ClientsPage).job is None, timeout=15000)
+    w.set_data(dict(w.data, custom_skills=[{
+        "name": "new-skill", "title": "New", "description": "New skill. Use when asked.",
+        "args": [], "template": "Inspect the project.", "files": [], "enabled": True,
+    }]))
+    assert w.save()
+    assert sup.restarts == 1
+
+
 def test_server_status_without_tray(win):
     srv = win.page(ServerPage)
     srv.http.click()

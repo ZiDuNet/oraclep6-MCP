@@ -547,7 +547,8 @@ class SettingsWindow(QMainWindow):
         if failed:
             self.error(tr("app.skills_refresh_failed", err="; ".join(f"{r['client']}: {r['error']}" for r in failed)))
         before = self.saved or {}
-        self.restart_keys = sorted(set(self.restart_keys) | set(settings_logic.restart_needed(before, self.data)),
+        changed_restart_keys = settings_logic.restart_needed(before, self.data)
+        self.restart_keys = sorted(set(self.restart_keys) | set(changed_restart_keys),
                                    key=settings_logic.RESTART_KEYS.index)
         self.saved = copy.deepcopy(self.data)
         self.disk = settings_logic.file_stamp()
@@ -555,6 +556,13 @@ class SettingsWindow(QMainWindow):
         self.page(ServerPage).after_save()
         if any(before.get(k) != self.data.get(k) for k in ("transport", "http_port")):
             self.page(ClientsPage).rescan()
+        # In HTTP mode the tray owns the long-running server, so restarting an AI client alone
+        # does not rebuild its tool and prompt registries. Restart the managed server after the
+        # save; stdio clients still read the saved file on their next start.
+        if self.supervisor is not None and any(
+                key in changed_restart_keys for key in ("tool_profile", "allow_writes", "custom_instructions",
+                                                        "custom_skills", "shop_enabled")):
+            self.supervisor.restart()
         self.page_changed()
         self.flash(tr("app.saved"))
         return True

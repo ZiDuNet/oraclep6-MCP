@@ -131,40 +131,64 @@ def share_url(item: dict) -> tuple[str, str]:
 
 # ----------------------------------------------------------------- catalog reads
 
+def _cloud_api(path: str, opener, token: str) -> bytes:
+    """Read one cloud catalog response; refresh a rejected access token once."""
+    req = urllib.request.Request(path, headers={"User-Agent": f"p6mcp/{__version__}",
+                                                 "Authorization": f"Bearer {token}"})
+    with opener(req, timeout=TIMEOUT) as resp:
+        data = resp.read(MAX_BYTES + 1)
+    if len(data) > MAX_BYTES:
+        raise ValueError(_t("{path} of the catalog is larger than {kb} KB", path=path, kb=MAX_BYTES // 1024))
+    return data
+
+
+def _cloud_get(path: str, opener) -> bytes:
+    """Read a skill or catalog from the commercial service's versioned API.
+
+    The service requires a short-lived access token and restricts each catalog to the
+    authenticated account. Its public skill endpoint signs name/version/content hash;
+    fetch_skill verifies that signature against the key pinned by the commercial build.
+    """
+    from p6mcp import commercial
+    cloud = commercial.url().rstrip("/")
+    if not cloud or not path.startswith("/api/v1/skills"):
+        raise ValueError(_t("refusing to read {path!r}: not a file of the catalog {repo}", path=path, repo=REPO))
+    state = commercial.status()
+    if not state.get("valid") or not state.get("claims"):
+        raise ValueError("请先登录云服务中心并验证订阅，再读取技能商店")
+    token = commercial.access_token()
+    try:
+        return _cloud_api(cloud + path, opener, token)
+    except urllib.error.HTTPError as error:
+        if error.code != 401:
+            raise
+        commercial.invalidate_access()
+        return _cloud_api(cloud + path, opener, commercial.access_token())
+
+
 def _get(path: str, opener) -> bytes:
     from p6mcp import commercial
     cloud = commercial.url()
-    prefix = cloud + "/" if cloud else RAW_PREFIX
-    url = prefix + path
-    if not url.startswith(prefix) or ".." in path or "\\" in path:
+    if cloud:
+        if path == INDEX:
+            return _cloud_get("/api/v1/skills?app_version=" + urllib.parse.quote(__version__), opener)
+        prefix = SKILLS + "/"
+        if path.startswith(prefix) and path.endswith("/" + META):
+            name = path[len(prefix):-len("/" + META)]
+            if not skills.NAME_RE.match(name):
+                raise ValueError(_t("bad skill name {name!r} in the catalog", name=name))
+            return _cloud_get("/api/v1/skills/" + urllib.parse.quote(name, safe=""), opener)
+        raise ValueError(_t("refusing to read {path!r}: not a file of the catalog {repo}", path=path, repo=REPO))
+    url = RAW_PREFIX + path
+    if not url.startswith(RAW_PREFIX) or ".." in path or "\\" in path:
         raise ValueError(_t("refusing to read {path!r}: not a file of the catalog {repo}", path=path, repo=REPO))
     headers = {"User-Agent": f"p6mcp/{__version__}"}
-    if cloud:
-        state = commercial.status()
-        if not state.get("valid") or not state.get("claims"):
-            raise ValueError("请先登录云服务中心并验证订阅，再读取技能商店")
-        try:
-            token = commercial.access_token()
-            req = urllib.request.Request(url, headers={**headers, "Authorization": f"Bearer {token}"})
-            with opener(req, timeout=TIMEOUT) as resp:
-                data = resp.read(MAX_BYTES + 1)
-        except urllib.error.HTTPError as error:
-            if error.code != 401:
-                raise
-            commercial.invalidate_access()
-            token = commercial.access_token()
-            req = urllib.request.Request(url, headers={**headers, "Authorization": f"Bearer {token}"})
-            with opener(req, timeout=TIMEOUT) as resp:
-                data = resp.read(MAX_BYTES + 1)
-    else:
-        req = urllib.request.Request(url, headers=headers)
-        with opener(req, timeout=TIMEOUT) as resp:
-            data = resp.read(MAX_BYTES + 1)
+    req = urllib.request.Request(url, headers=headers)
+    with opener(req, timeout=TIMEOUT) as resp:
+        data = resp.read(MAX_BYTES + 1)
     if len(data) > MAX_BYTES:
-        raise ValueError(_t("{path} of the catalog is larger than {kb} KB",
-                            path=path, kb=MAX_BYTES // 1024))
+        raise ValueError(_t("{path} of the catalog is larger than {kb} KB", path=path, kb=MAX_BYTES // 1024))
     return data
-
 
 def fetch_index(opener=urllib.request.urlopen) -> dict:
     """{skills: [catalog entries], error}. Never raises (offline, catalog missing...)."""
@@ -193,23 +217,45 @@ def fetch_skill(entry: dict, opener=urllib.request.urlopen) -> dict:
         raise ValueError(_t("{name} is a built-in skill of PrimaPilot: it is never installed from the shop",
                             name=name))
     path = f"{SKILLS}/{name}/{META}"
+    from p6mcp import commercial
+    cloud = bool(commercial.url())
     data = _get(path, opener)
-    if hashlib.sha256(data).hexdigest() != entry.get("sha256"):
+    payload = json.loads(data.decode("utf-8")) if cloud else None
+    if cloud:
+        # The cloud response includes a server signature beside the skill content.
+        # Verify the signed name/version/content hash before accepting any skill data.
+        if not isinstance(payload, dict):
+            raise ValueError(_t("The cloud catalog returned an invalid skill"))
+        signature = payload.pop("signature", None)
+        if not isinstance(signature, dict):
+            raise ValueError(_t("The cloud catalog did not sign this skill; installation was refused"))
+        claims = commercial.verify_envelope(signature, expected_device=False)
+        if (claims.get("name") != name or claims.get("version") != entry.get("version")
+                or claims.get("sha256") != entry.get("sha256")):
+            raise ValueError(_t("The skill signature does not match the shop catalog; installation was refused"))
+        data = json.dumps(payload, ensure_ascii=False, sort_keys=True, separators=(",", ":")).encode("utf-8")
+    actual_sha = hashlib.sha256(data).hexdigest()
+    if payload is None and actual_sha != entry.get("sha256"):
         fresh = next((e for e in fetch_index(opener)["skills"] if e["name"] == name), None)
-        if not fresh or hashlib.sha256(data).hexdigest() != fresh.get("sha256"):
+        if not fresh or actual_sha != fresh.get("sha256"):
             raise ValueError(_t("{path} does not match the catalog index (it may be updating: try again in a few "
                                 "minutes)", path=path))
         entry = fresh
-    try:
-        item = json.loads(data.decode("utf-8"))
-    except ValueError as e:
-        raise ValueError(_t("{path} is not valid JSON: {error}", path=path, error=e)) from e
+    if payload is not None:
+        item = payload
+    else:
+        try:
+            item = json.loads(data.decode("utf-8"))
+        except ValueError as e:
+            raise ValueError(_t("{path} is not valid JSON: {error}", path=path, error=e)) from e
     errs = check_shared(item)
     if errs:
         raise ValueError(_t("{name} from the shop: {errors}", name=name, errors=_join("; ", errs)))
     if item.get("name") != name:
         raise ValueError(_t("{path} holds the skill {name!r}", path=path, name=item.get("name")))
     item["sha256"] = entry.get("sha256")
+    if payload is not None:
+        item["content_sha256"] = actual_sha
     return item
 
 

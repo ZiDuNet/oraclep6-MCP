@@ -223,7 +223,7 @@ class AccountPage(QWidget):
     def check_status(self):
         if self.job is None and not self.pending:
             self.login_btn.setEnabled(False)
-            self.job = start(Job(commercial.status, self._status))
+            self.job = start(Job(lambda: commercial.status(refresh=True), self._status))
 
     def showEvent(self, event):
         super().showEvent(event)

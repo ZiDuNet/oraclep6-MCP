@@ -51,6 +51,22 @@ def test_quickcommand_connection_writes_exact_tcp_parameters(child_env, monkeypa
     assert vkey in text
 
 
+def test_quickcommand_uses_the_operator_public_host_not_the_tunnel_host(tmp_path, monkeypatch):
+    from p6mcp import config, credentials
+    monkeypatch.setenv("P6MCP_CONFIG", str(tmp_path / "config.json"))
+    monkeypatch.setenv("P6MCP_SECRET_SERVICE", "PrimaPilot-test-quickcommand")
+    vault = {}
+    monkeypatch.setattr(credentials, "get", lambda name: vault.get(name))
+    monkeypatch.setattr(credentials, "set", lambda name, value: vault.__setitem__(name, value))
+    monkeypatch.setattr(credentials, "delete", lambda name: vault.pop(name, None) is not None)
+    encoded = "bnBzOuWNjuS4uuacrHxucHMuYmoucGFnZXAuY246ODAyNHx0ZXN0LWtleS1mb3ItdGVzdHxmYWxzZQ=="
+    data = manage.apply_quickcommand({"schema_version": 4}, encoded, save=lambda value: config.save(value))
+    assert data["remote_public_host"] == config.NPS_PUBLIC_HOST
+    assert data["remote_nps_server"] == "tcp://nps.bj.pagep.cn:8024"
+    assert data["remote_nps_connection"] and "test-key-for-test" not in str(data["remote_nps_connection"])
+    assert vault["remote:npc_vkey"] == "test-key-for-test"
+
+
 def test_reverse_proxy_host_and_forwarded_ip():
     from p6mcp.remote.server import RemoteGuard
 

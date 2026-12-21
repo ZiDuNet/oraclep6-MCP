@@ -25,7 +25,7 @@ BRAND = ROOT / "assets" / "brand"
 SOURCE = BRAND / "source" / "image-1.svg"
 FONT_NAMES = {700: "IBMPlexSans-Bold.ttf", 500: "IBMPlexSans-Medium.ttf", 400: "IBMPlexSans-Regular.ttf"}
 NAVY, BLUE, CYAN, SLATE, MIST = "#174A83", "#1689D5", "#42D5F5", "#55718D", "#B8CCE2"
-DESCRIPTOR = "Local MCP server for P6 schedules"
+DESCRIPTOR = "One AI suite for Primavera P6"
 PILLS = ("Runs locally", "Any MCP client", "DCMA 14-point check", "Safe write-back")
 
 
@@ -158,14 +158,11 @@ def text_width(font: QFont, text: str) -> float:
 def wordmark(fonts: Type, x: float, baseline: float, size: float, dark: bool,
              monochrome: str | None = None) -> tuple[str, float]:
     name_color = monochrome or ("#FFFFFF" if dark else NAVY)
-    tag_color = monochrome or (CYAN if dark else BLUE)
     large = fonts.font(700, size, -0.03)
-    small = fonts.font(500, size * 0.5, -0.01)
-    gap = size * 0.22
-    second_x = x + text_width(large, "MCP") + gap
-    text = (f'<path d="{text_path("MCP", large, x, baseline)}" fill="{name_color}"/>'
-            f'<path d="{text_path("for Primavera P6", small, second_x, baseline)}" fill="{tag_color}"/>')
-    return text, second_x + text_width(small, "for Primavera P6")
+    # Keep the supplied brand name as one unbroken word. The optional P6 descriptor sits on its own
+    # line in the lockup, so narrow headers never squeeze it against the product name.
+    text = f'<path d="{text_path("PrimaPilot", large, x, baseline)}" fill="{name_color}"/>'
+    return text, x + text_width(large, "PrimaPilot")
 
 
 def placed_mark(scale: float, center_x: float, center_y: float, dark: bool = False) -> str:

@@ -79,8 +79,11 @@ def apply_quickcommand(data: dict, encoded: str, *, save: Optional[Callable[[dic
     """Parse an NPS quick command and save only its non-secret connection intent."""
     conn, vkey = quickcommand.decode(encoded)
     out = copy.deepcopy(data)
-    out.update(remote_mode="domain", remote_nps_server=conn.uri, remote_public_host=urlsplit(conn.uri).hostname,
-               remote_public_url=config.NPS_URL.rstrip("/"), remote_cf=None,
+    # The quick command defines the tunnel client connection. The public MCP hostname is
+    # configured on the NPS/reverse-proxy side. For this deployment the operator publishes
+    # the MCP route on NPS_PUBLIC_HOST; it is not derived from the tunnel server address.
+    out.update(remote_mode="domain", remote_nps_server=conn.uri, remote_public_host=config.NPS_PUBLIC_HOST,
+               remote_public_url=None, remote_cf=None,
                remote_nps_connection=quickcommand.dump_public(conn))
     previous = credentials.get(NPC_VKEY_KEY) if save else None
     credentials.set(NPC_VKEY_KEY, vkey)

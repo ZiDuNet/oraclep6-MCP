@@ -5,6 +5,8 @@ from __future__ import annotations
 import base64
 import json
 import os
+import subprocess
+import sys
 from datetime import UTC, datetime, timedelta
 
 import pytest
@@ -155,22 +157,25 @@ def test_commercial_build_pins_cloud_and_requires_login(cloud_env, monkeypatch):
 def test_explicit_service_rejection_does_not_fall_back_to_offline_entitlement(cloud_env, monkeypatch):
     claims = entitlement_claims(days=30)
     commercial.save_session({"refresh_token": "refresh", "entitlement": envelope(cloud_env, claims)})
-    monkeypatch.setattr(commercial, "_refresh_session", lambda: (_ for _ in ()).throw(
+    monkeypatch.setattr(commercial, "_refresh_session", lambda *args, **kwargs: (_ for _ in ()).throw(
         PermissionError("设备已解绑，请重新登录")))
     commercial._STATUS_CACHE.clear()
-    state = commercial.status()
+    state = commercial.status(refresh=True)
     assert state["valid"] is False
     assert state["mode"] == "login"
     assert "解绑" in state["error"]
+    # A subsequent stdio process or ordinary tool call must not regain access
+    # from the entitlement cache that the service just rejected.
+    assert commercial.status()["valid"] is False
 
 
 def test_real_network_failure_keeps_a_verified_offline_window(cloud_env, monkeypatch):
     claims = entitlement_claims(days=30)
     commercial.save_session({"refresh_token": "refresh", "entitlement": envelope(cloud_env, claims)})
-    monkeypatch.setattr(commercial, "_refresh_session", lambda: (_ for _ in ()).throw(
+    monkeypatch.setattr(commercial, "_refresh_session", lambda *args, **kwargs: (_ for _ in ()).throw(
         ConnectionError("network unavailable")))
     commercial._STATUS_CACHE.clear()
-    state = commercial.status()
+    state = commercial.status(refresh=True)
     assert state["valid"] is True
     assert state["mode"] == "offline"
 
@@ -180,11 +185,58 @@ def test_transient_service_failure_keeps_a_verified_offline_window(cloud_env, mo
     claims = entitlement_claims(days=30)
     commercial.save_session({"refresh_token": "refresh", "entitlement": envelope(cloud_env, claims)})
     error = commercial.ServiceResponseError(status_code, "service unavailable")
-    monkeypatch.setattr(commercial, "_refresh_session", lambda: (_ for _ in ()).throw(error))
+    monkeypatch.setattr(commercial, "_refresh_session", lambda *args, **kwargs: (_ for _ in ()).throw(error))
     commercial._STATUS_CACHE.clear()
+    state = commercial.status(refresh=True)
+    assert state["valid"] is True
+    assert state["mode"] == "offline"
+
+
+def test_startup_uses_a_verified_offline_entitlement_without_rotating_refresh(cloud_env, monkeypatch):
+    claims = entitlement_claims(days=30)
+    commercial.save_session({"refresh_token": "refresh", "entitlement": envelope(cloud_env, claims)})
+    commercial._STATUS_CACHE.clear()
+    monkeypatch.setattr(commercial, "_refresh_session",
+                        lambda *args, **kwargs: pytest.fail("startup must not rotate the refresh token"))
     state = commercial.status()
     assert state["valid"] is True
     assert state["mode"] == "offline"
+    assert state["claims"]["sub"] == "2"
+
+
+def test_explicit_account_check_rotates_the_refresh_token(cloud_env, monkeypatch):
+    claims = entitlement_claims(days=30)
+    commercial.save_session({"refresh_token": "old-refresh", "entitlement": envelope(cloud_env, claims)})
+    commercial._STATUS_CACHE.clear()
+    calls = []
+
+    def fake_refresh(force=False):
+        calls.append(force)
+        commercial.save_session({"refresh_token": "new-refresh",
+                                 "entitlement": envelope(cloud_env, entitlement_claims(days=31))})
+        return "access", claims
+
+    monkeypatch.setattr(commercial, "_refresh_session", fake_refresh)
+    state = commercial.status(refresh=True)
+    assert state["mode"] == "online" and calls == [True]
+
+
+def test_expired_offline_window_requires_a_refresh(cloud_env, monkeypatch):
+    monkeypatch.setenv("P6MCP_CLOUD_LOGIN_REQUIRED", "1")
+    claims = entitlement_claims(days=30)
+    claims["offline_until"] = (datetime.now(UTC) - timedelta(seconds=1)).isoformat()
+    commercial.save_session({"refresh_token": "refresh", "entitlement": envelope(cloud_env, claims)})
+    commercial._STATUS_CACHE.clear()
+    calls = []
+
+    def fake_refresh(force=False):
+        calls.append(force)
+        return None, None
+
+    monkeypatch.setattr(commercial, "_refresh_session", fake_refresh)
+    state = commercial.status()
+    assert not state["valid"] and state["mode"] == "login"
+    assert calls == [False]
 
 
 @pytest.mark.parametrize("status_code", [401, 403])
@@ -193,9 +245,9 @@ def test_authoritative_http_rejection_does_not_fall_back_to_offline_entitlement(
     claims = entitlement_claims(days=30)
     commercial.save_session({"refresh_token": "refresh", "entitlement": envelope(cloud_env, claims)})
     error = commercial.ServiceResponseError(status_code, "access denied")
-    monkeypatch.setattr(commercial, "_refresh_session", lambda: (_ for _ in ()).throw(error))
+    monkeypatch.setattr(commercial, "_refresh_session", lambda *args, **kwargs: (_ for _ in ()).throw(error))
     commercial._STATUS_CACHE.clear()
-    state = commercial.status()
+    state = commercial.status(refresh=True)
     assert state["valid"] is False
     assert state["mode"] == "login"
 
@@ -243,6 +295,53 @@ def test_authorized_request_does_not_loop_when_refresh_cannot_replace_the_token(
     with pytest.raises(commercial.ServiceResponseError, match="expired"):
         commercial.request_authorized("/api/v1/updates/check", {})
     assert calls == ["request", "invalidate", "request"]
+
+
+def test_refresh_reloads_the_latest_token_after_waiting_for_the_session_lock(cloud_env, monkeypatch):
+    saved = {"cloud:refresh": "initial"}
+    monkeypatch.setattr(commercial.credentials, "get",
+                        lambda name: "device-test" if name == commercial.DEVICE_KEY else saved.get(name))
+    monkeypatch.setattr(commercial.credentials, "set", lambda name, value: saved.__setitem__(name, value))
+    seen = []
+
+    def fake_request(path, payload):
+        seen.append(payload["refresh_token"])
+        return {"refresh_token": "rotated", "entitlement": envelope(cloud_env, entitlement_claims())}
+
+    monkeypatch.setattr(commercial, "request", fake_request)
+    first = commercial._refresh_session()
+    saved["cloud:refresh"] = "rotated"
+    second = commercial._refresh_session(force=True)
+    assert seen == ["initial", "rotated"]
+    assert first[1]["sub"] == second[1]["sub"] == "2"
+
+
+@pytest.mark.skipif(os.name != "nt", reason="The tray and stdio processes share this Windows file lock.")
+def test_session_lock_serializes_windows_processes(tmp_path):
+    counter = tmp_path / "counter.txt"
+    env = dict(os.environ, LOCALAPPDATA=str(tmp_path / "local"), LOCK_COUNTER=str(counter))
+    code = (
+        "import os, time\n"
+        "from p6mcp import commercial\n"
+        "with commercial._session_lock():\n"
+        "    p = os.environ['LOCK_COUNTER']\n"
+        "    try:\n"
+        "        n = int(open(p, encoding='utf-8').read())\n"
+        "    except FileNotFoundError:\n"
+        "        n = 0\n"
+        "    time.sleep(0.3)\n"
+        "    open(p, 'w', encoding='utf-8').write(str(n + 1))\n"
+    )
+    first = subprocess.Popen([sys.executable, "-c", code], env=env)
+    try:
+        second = subprocess.Popen([sys.executable, "-c", code], env=env)
+        assert first.wait(timeout=15) == 0
+        assert second.wait(timeout=15) == 0
+    finally:
+        for process in (first,):
+            if process.poll() is None:
+                process.kill()
+    assert counter.read_text(encoding="utf-8") == "2"
 
 
 def test_logout_revokes_the_remote_session_before_deleting_credentials(cloud_env, monkeypatch):
@@ -461,6 +560,46 @@ def test_authorization_restarts_a_failed_http_supervisor():
     assert tray._auth_approved is True
 
 
+def test_cold_start_checks_authorization_before_starting_http_or_npc(monkeypatch):
+    from p6mcp import commercial
+    from p6mcp.settings_app.tray import TrayApp
+
+    calls = []
+    tray = TrayApp.__new__(TrayApp)
+    tray._auth_approved = False
+    tray._auth_gate = None
+    tray.window = None
+    tray.supervisor = type("Sup", (), {"state": "disabled", "tick": lambda self: calls.append("http")})()
+    tray.remote = type("Remote", (), {"tick": lambda self: calls.append("npc")})()
+    tray.show_window = lambda: calls.append("gate")
+    monkeypatch.setattr(commercial, "required", lambda: True)
+    monkeypatch.setattr(commercial, "status", lambda: {"valid": False})
+    tray.tick()
+    assert calls == ["gate"]
+
+
+def test_cold_start_with_verified_entitlement_starts_http(monkeypatch):
+    from p6mcp import commercial, supervisor
+    from p6mcp.settings_app.tray import TrayApp
+
+    calls = []
+    tray = TrayApp.__new__(TrayApp)
+    tray._auth_approved = False
+    tray._auth_gate = None
+    tray.window = None
+    tray.tray = None
+    tray.remote = type("Remote", (), {"tick": lambda self: calls.append("npc") or None})()
+    tray.supervisor = type("Sup", (), {
+        "state": supervisor.State(supervisor.DISABLED),
+        "tick": lambda self: calls.append("http") or supervisor.State(supervisor.DISABLED),
+    })()
+    tray.show_window = lambda: calls.append("gate")
+    monkeypatch.setattr(commercial, "required", lambda: True)
+    monkeypatch.setattr(commercial, "status", lambda: {"valid": True})
+    tray.tick()
+    assert tray._auth_approved is True and calls == ["http", "npc"]
+
+
 class _StubAccountPage:
     def __init__(self):
         class Signal:
@@ -589,6 +728,42 @@ def test_cloud_shop_login_gate_keeps_login_action_available(qtbot, monkeypatch):
     i18n.set_language("en")
 
 
+def test_commercial_shop_install_uses_signed_skill_endpoint(cloud_env, monkeypatch):
+    from p6mcp import config, shop
+
+    monkeypatch.setattr(commercial, "status", lambda: {"enabled": True, "valid": True, "claims": {"sub": "2"}})
+    monkeypatch.setattr(commercial, "access_token", lambda: "access")
+    item = {"schema": 1, "kind": "p6mcp-skill", "name": "cloud-skill", "title": "云端技能",
+            "description": "云端目录", "version": 1, "template": "只读检查 p6_list_projects",
+            "files": [], "args": [], "tools": ["p6_list_projects"], "writes": False}
+    body = json.dumps(item, ensure_ascii=False, sort_keys=True, separators=(",", ":")).encode()
+    digest = __import__("hashlib").sha256(body).hexdigest()
+    signed = envelope(cloud_env, {"name": "cloud-skill", "version": 1, "sha256": digest})
+
+    class Response:
+        def __init__(self, payload):
+            self.data = payload
+
+        def read(self, _limit):
+            return self.data
+
+        def __enter__(self):
+            return self
+
+        def __exit__(self, *_args):
+            return False
+
+    def opener(req, timeout):
+        assert req.full_url == "https://cloud.test/api/v1/skills/cloud-skill"
+        assert req.headers.get("Authorization") == "Bearer access"
+        return Response(json.dumps(dict(item, signature=signed)).encode())
+
+    config.save({})
+    result = shop.install(config.read_file()[0], shop.fetch_skill({"name": "cloud-skill", "version": 1,
+                                                                   "sha256": digest}, opener))
+    assert result["custom_skills"][0]["source"]["sha256"] == digest
+
+
 def test_shop_only_shows_account_catalog_and_library_keeps_local_skills(qtbot, monkeypatch):
     from p6mcp.settings_app.guidance_pages import SkillsPage
     from p6mcp.settings_app.shop_page import ShopPage
@@ -637,6 +812,52 @@ def test_shop_merges_renamed_install_and_keeps_same_name_conflict(qtbot, monkeyp
     assert [row["name"] for row in page.rows] == ["cloud-skill"]
     page.filter.buttons["available"].click()
     assert [row["name"] for row in page.rows] == ["other-skill"]
+
+
+def test_cloud_shop_uses_versioned_api_and_verifies_signed_skill(cloud_env, monkeypatch):
+    from p6mcp import shop
+
+    monkeypatch.setattr(commercial, "status", lambda: {"enabled": True, "valid": True, "claims": {"sub": "2"}})
+    monkeypatch.setattr(commercial, "access_token", lambda: "access")
+    item = {"schema": 1, "kind": "p6mcp-skill", "name": "cloud-skill", "title": "云端技能",
+            "description": "云端目录", "version": 1, "template": "只读检查 p6_list_projects",
+            "files": [], "args": [], "tools": ["p6_list_projects"], "writes": False}
+    body = json.dumps(item, ensure_ascii=False, sort_keys=True, separators=(",", ":")).encode()
+    digest = __import__("hashlib").sha256(body).hexdigest()
+    signed = envelope(cloud_env, {"name": "cloud-skill", "version": 1, "sha256": digest})
+    calls = []
+
+    class Response:
+        def __init__(self, payload):
+            self.data = payload
+
+        def read(self, _limit):
+            return self.data
+
+        def __enter__(self):
+            return self
+
+        def __exit__(self, *_args):
+            return False
+
+    def opener(req, timeout):
+        calls.append((req.full_url, req.headers.get("Authorization")))
+        if req.full_url.endswith("/api/v1/skills?app_version=" + __import__("p6mcp").__version__):
+            return Response(json.dumps({"skills": [{"name": "cloud-skill", "version": 1,
+                                                      "sha256": digest, "title": "云端技能"}]}).encode())
+        if req.full_url == "https://cloud.test/api/v1/skills/cloud-skill":
+            return Response(json.dumps(dict(item, signature=signed)).encode())
+        raise AssertionError(req.full_url)
+
+    index = shop.fetch_index(opener)
+    assert index["error"] is None and index["skills"][0]["name"] == "cloud-skill"
+    loaded = shop.fetch_skill(index["skills"][0], opener)
+    assert loaded["name"] == "cloud-skill" and loaded["sha256"] == digest
+    assert all(url.startswith("https://cloud.test/api/v1/skills") and auth == "Bearer access"
+               for url, auth in calls)
+    signed["signature"] = base64.b64encode(b"0" * 64).decode()
+    with pytest.raises(PermissionError):
+        commercial.verify_envelope(signed, expected_device=False)
 
 
 def test_shop_tools_report_the_cloud_catalog_when_one_is_configured(monkeypatch):

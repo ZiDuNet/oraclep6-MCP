@@ -60,6 +60,7 @@ class RemotePage(QWidget):
         lay.addLayout(switches)
 
         box, sl = group(tr("remote.setup"))
+        sl.addWidget(note(tr("remote.nps.proxy", port=win.data.get("http_port", 39217))))
         form = QFormLayout()
         self.token = QLineEdit()
         self.token.setEchoMode(QLineEdit.EchoMode.Password)
