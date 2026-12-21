@@ -370,8 +370,10 @@ def test_account_maps_legacy_plan_code_to_chinese(qtbot, monkeypatch):
     assert page.plan_value.text() == "测试版"
 
 
-def test_account_shortcut_buttons_never_become_top_level_windows(qtbot, monkeypatch):
+def test_account_has_no_stray_shortcut_buttons(qtbot, monkeypatch):
     from types import SimpleNamespace
+
+    from PySide6.QtWidgets import QPushButton
 
     from p6mcp.settings_app.account_page import AccountPage
 
@@ -381,10 +383,11 @@ def test_account_shortcut_buttons_never_become_top_level_windows(qtbot, monkeypa
     page = AccountPage(SimpleNamespace(data={}, error=lambda *_args: None))
     qtbot.addWidget(page)
 
-    assert not page.database.isWindow()
-    assert not page.clients.isWindow()
-    assert page.database.parent() is page
-    assert page.clients.parent() is page
+    assert not hasattr(page, "database")
+    assert not hasattr(page, "clients")
+    texts = {button.text() for button in page.findChildren(QPushButton)}
+    assert "连接 P6 数据" not in texts
+    assert "安装到 AI 客户端" not in texts
 
 
 def test_navigation_shows_all_destinations_without_scrolling(qtbot, cloud_env, monkeypatch):

@@ -147,16 +147,6 @@ class AccountPage(QWidget):
             metrics.addWidget(card, 1)
         root.addLayout(metrics)
 
-        # These are shortcut actions on the account page. Give them an
-        # explicit parent so Qt never promotes the hidden buttons to
-        # top-level windows before they are added to the page layout.
-        self.database = QPushButton("连接 P6 数据", self)
-        self.database.clicked.connect(lambda: self.win.open_page("nav.database"))
-        self.clients = QPushButton("安装到 AI 客户端", self)
-        self.clients.clicked.connect(lambda: self.win.open_page("nav.clients"))
-        self.database.hide()
-        self.clients.hide()
-
         privacy = note("P6 数据库、XER 文件和计划计算保留在本机。云端仅用于账号、订阅、技能和软件更新。")
         privacy.setObjectName("accountLocalNote")
         privacy.setMaximumWidth(1080)
@@ -195,7 +185,7 @@ class AccountPage(QWidget):
 
     def access_keys(self):
         return [[self.login_btn, self.account_btn, self.logout_btn, self.reopen, self.copy_link, self.cancel,
-                 self.advanced_btn, self.database, self.clients]]
+                 self.advanced_btn]]
 
     def _show_advanced(self, visible):
         self.advanced.setVisible(visible)
@@ -252,8 +242,6 @@ class AccountPage(QWidget):
         self.login_btn.setVisible(not logged_in and (result.get("enabled", True) or commercial.managed()))
         self.logout_btn.setVisible(logged_in)
         self.account_btn.setVisible(logged_in)
-        self.clients.setVisible(logged_in and hasattr(self.win, "open_page"))
-        self.database.setVisible(logged_in and hasattr(self.win, "open_page"))
         if commercial.required() and hasattr(self.win, "status"):
             if logged_in and result.get("valid"):
                 pill(self.win.status, "ok", "账号已登录")
