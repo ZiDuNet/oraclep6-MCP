@@ -76,7 +76,7 @@ def p6_shop_search(query: str = "", offset: int = 0, limit: int = 50) -> dict:
     _path, data = _shop_settings()
     rows = [dict({k: e.get(k) for k in SHOP_ROW}, status=_shop.status(data, e))
             for e in _shop.search(idx["skills"], query)]
-    return dict(_slice(rows, offset, min(limit, MAX_ROWS)), catalog=_shop.REPO_URL)
+    return dict(_slice(rows, offset, min(limit, MAX_ROWS)), catalog=_shop.catalog_url())
 
 
 @_tool(annotations={"readOnlyHint": True, "destructiveHint": False, "idempotentHint": True, "openWorldHint": True})

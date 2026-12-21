@@ -639,6 +639,26 @@ def test_shop_merges_renamed_install_and_keeps_same_name_conflict(qtbot, monkeyp
     assert [row["name"] for row in page.rows] == ["other-skill"]
 
 
+def test_shop_tools_report_the_cloud_catalog_when_one_is_configured(monkeypatch):
+    """p6_diagnose and p6_shop_search must not send a commercial user to GitHub."""
+    from p6mcp import commercial, shop
+
+    monkeypatch.setattr(commercial, "url", lambda: "https://cloud.test")
+    assert shop.catalog_url() == "https://cloud.test/skills"
+    monkeypatch.setattr(commercial, "url", lambda: "")
+    assert shop.catalog_url() == shop.REPO_URL
+    # The MCP tools and the diagnose report use the same helper, so neither can drift back to GitHub.
+    from p6mcp.tools import database as db_tools, shop as shop_tools
+
+    monkeypatch.setattr(commercial, "url", lambda: "https://cloud.test")
+    monkeypatch.setattr(shop, "fetch_index", lambda opener=None: {"skills": [], "error": None, "url": "x"})
+    monkeypatch.setattr(shop_tools, "_shop_settings", lambda: ("/tmp/config.json", {"custom_skills": []}))
+    assert shop_tools.p6_shop_search(query="")["catalog"] == "https://cloud.test/skills"
+    monkeypatch.setattr(db_tools, "_shop_on", lambda st: True)
+    monkeypatch.setattr(db_tools, "_p6_running", lambda: False)
+    assert db_tools.p6_diagnose()["shop"]["catalog"] == "https://cloud.test/skills"
+
+
 def test_cloud_shop_reports_service_address_and_hides_github_links(cloud_env):
     from p6mcp import shop
 

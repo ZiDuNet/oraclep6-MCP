@@ -455,7 +455,7 @@ def p6_diagnose() -> dict:
         "p6_running": _p6_running(),
         "openpyxl": _openpyxl_version(),  # p6_export_dashboard needs it (None: not installed)
         "python_docx": _docx_version(),  # the Word exports need it (None: not installed)
-        "shop": {"enabled": _shop_on(st), "catalog": _shop.REPO_URL},
+        "shop": {"enabled": _shop_on(st), "catalog": _shop.catalog_url()},
         "engine_cache": _engine_cache_info(),
     }
     if ov:

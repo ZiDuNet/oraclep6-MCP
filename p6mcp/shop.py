@@ -32,6 +32,12 @@ from p6mcp.messages import _join, _t
 
 REPO = "nizarhamza/p6-mcp-shop"
 REPO_URL = f"https://github.com/{REPO}"
+
+def catalog_url() -> str:
+    """The address the shop tools report: the account service when one is configured, else GitHub."""
+    from p6mcp import commercial
+
+    return commercial.url() + "/skills" if commercial.url() else REPO_URL
 RAW_PREFIX = f"https://raw.githubusercontent.com/{REPO}/main/"  # every read is under this prefix
 INDEX = "v4/index.json"  # the 4.0 catalog (3.x apps read the root index.json)
 SKILLS = "v4/skills"  # its skill folders
