@@ -370,6 +370,23 @@ def test_account_maps_legacy_plan_code_to_chinese(qtbot, monkeypatch):
     assert page.plan_value.text() == "测试版"
 
 
+def test_account_shortcut_buttons_never_become_top_level_windows(qtbot, monkeypatch):
+    from types import SimpleNamespace
+
+    from p6mcp.settings_app.account_page import AccountPage
+
+    monkeypatch.setattr(commercial, "managed", lambda: True)
+    monkeypatch.setattr(commercial, "status", lambda: {"enabled": True, "valid": False, "mode": "login",
+                                                       "claims": {}})
+    page = AccountPage(SimpleNamespace(data={}, error=lambda *_args: None))
+    qtbot.addWidget(page)
+
+    assert not page.database.isWindow()
+    assert not page.clients.isWindow()
+    assert page.database.parent() is page
+    assert page.clients.parent() is page
+
+
 def test_navigation_shows_all_destinations_without_scrolling(qtbot, cloud_env, monkeypatch):
     from test_settings_app import make
 

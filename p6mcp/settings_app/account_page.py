@@ -147,9 +147,12 @@ class AccountPage(QWidget):
             metrics.addWidget(card, 1)
         root.addLayout(metrics)
 
-        self.database = QPushButton("连接 P6 数据")
+        # These are shortcut actions on the account page. Give them an
+        # explicit parent so Qt never promotes the hidden buttons to
+        # top-level windows before they are added to the page layout.
+        self.database = QPushButton("连接 P6 数据", self)
         self.database.clicked.connect(lambda: self.win.open_page("nav.database"))
-        self.clients = QPushButton("安装到 AI 客户端")
+        self.clients = QPushButton("安装到 AI 客户端", self)
         self.clients.clicked.connect(lambda: self.win.open_page("nav.clients"))
         self.database.hide()
         self.clients.hide()
