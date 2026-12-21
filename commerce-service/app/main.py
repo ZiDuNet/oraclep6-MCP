@@ -230,8 +230,9 @@ async def security_headers(request: Request, call_next):
     response.headers["X-Frame-Options"] = "DENY"
     response.headers["Content-Security-Policy"] = (
         "default-src 'self'; img-src 'self' data:; style-src 'self'; script-src 'self'; "
-        "frame-ancestors 'none'; base-uri 'self'; form-action 'self' https:"
+        "media-src 'self'; frame-ancestors 'none'; base-uri 'self'; form-action 'self' https:"
     )
+    response.headers["Permissions-Policy"] = "camera=(), microphone=(), geolocation=()"
     if settings.public_url.startswith("https://") and request.url.path != "/api/health":
         response.headers["Strict-Transport-Security"] = "max-age=31536000; includeSubDomains"
     if is_api_request(request):
@@ -253,9 +254,7 @@ async def http_error(request: Request, exc: HTTPException):
 
 @app.get("/", response_class=HTMLResponse)
 def home(request: Request):
-    if current_user(request):
-        return RedirectResponse("/account", 303)
-    return render(request, "home.html")
+    return render(request, "home.html", version=__version__)
 
 
 @app.get("/skills", response_class=HTMLResponse)

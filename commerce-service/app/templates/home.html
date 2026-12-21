@@ -1,6 +1,243 @@
-{% extends "base.html" %}
-{% block content %}
-<section class="hero"><div><span class="eyebrow">PRIMAVERA P6 · AI WORKSPACE</span><h1>让计划工作，<br>更清晰、更可靠。</h1><p>连接本地 P6、EPPM 和 XER 文件，在熟悉的 AI 客户端中完成计划编制、分析与交付。这里统一管理您的技能、设备和服务权益。</p><div class="inline"><a class="btn primary large" href="/skills">浏览技能广场 <span class="arrow" aria-hidden="true">→</span></a><a class="btn secondary large" href="/login">登录服务中心</a></div></div><div class="hero-visual" aria-label="PrimaPilot 工作流程"><div class="hero-visual-top"><span>PrimaPilot 工作流程</span><span>本地数据 · 云端权益</span></div><div class="hero-workflow"><div class="workflow-item"><span class="workflow-number">1</span><div><strong>连接计划数据</strong><small>本地 SQLite、EPPM、PMDB 或 XER</small></div></div><div class="workflow-item"><span class="workflow-number">2</span><div><strong>接入 AI 客户端</strong><small>通过标准 MCP 使用 P6 专业工具</small></div></div><div class="workflow-item"><span class="workflow-number">3</span><div><strong>应用行业技能</strong><small>计划编制、质量审计、周计划与交付</small></div></div></div></div></section>
-<section class="feature-grid"><article><span class="feature-no">01</span><h2>账号与设备</h2><p>浏览器安全授权，设备席位管理，订阅到期时间清晰可见。</p></article><article><span class="feature-no">02</span><h2>技能与工作流</h2><p>按用户分组获取精选技能，将计划编制、检查和交付沉淀为可复用的方法。</p></article><article><span class="feature-no">03</span><h2>持续更新</h2><p>签名更新清单，分渠道发布与灰度推送，软件版本始终可控。</p></article></section>
-{% endblock %}
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#f3f6fa">
+  <meta name="description" content="任意 Agent，接上 P6 的下一步。84 个 P6 工具、33 项行业技能，让计划编制、进度更新、赢得值分析与工期推演真正落到 Primavera P6。">
+  <title>PrimaPilot × P6｜任意 Agent，接上 P6 的下一步</title>
+  <link rel="icon" href="/static/favicon.svg" type="image/svg+xml">
+  <link rel="preload" href="/static/home/cover.jpg" as="image">
+  <link rel="stylesheet" href="/static/home/home.css?v={{ version }}">
+</head>
+<body>
+  <a class="skip" href="#main">跳到主要内容</a>
+  <header class="site-head" id="top">
+    <div class="wrap head-inner">
+      <a class="brand" href="/" aria-label="PrimaPilot 首页">
+        <img class="brand-mark" src="/static/brand.svg" alt="" width="36" height="36">
+        <span class="brand-name">PrimaPilot</span>
+        <span class="brand-x">× P6</span>
+      </a>
+      <nav class="nav" id="home-nav" aria-label="主导航">
+        <a href="#workflow">工作流</a>
+        <a href="#demo">真实演示</a>
+        <a href="#tools">工具</a>
+        <a href="#skills">技能商店</a>
+        <a href="/skills">技能广场</a>
+        {% if user %}
+        <a href="/account">个人中心</a>
+        {% if user.role == 'admin' %}<a href="/admin">管理后台</a>{% endif %}
+        {% endif %}
+      </nav>
+      {% if user %}
+      <a class="head-cta" href="/account">{{ user.name or user.email }} <span>→</span></a>
+      {% else %}
+      <a class="head-cta" href="/login?next=%2Faccount">登录服务中心 <span>→</span></a>
+      {% endif %}
+      <button class="menu-btn" type="button" aria-label="打开导航" aria-expanded="false" aria-controls="home-nav"><span></span><span></span></button>
+    </div>
+  </header>
 
+  <main id="main">
+    <section class="hero">
+      <div class="hero-grid"></div>
+      <div class="wrap hero-inner">
+        <div class="hero-copy">
+          <div class="eyebrow"><i></i> ANY AGENT · ONE TOOL LAYER</div>
+          <h1>软件可以复杂，<br><em>使用不必复杂。</em></h1>
+          <p class="hero-lead">不绑定某一个 Agent。能调用工具，就能让 P6 接上你的工作流。<br>从计划编制，到进度分析与调整。</p>
+          <div class="hero-actions">
+            <a class="btn btn-dark" href="#demo"><span class="play">▶</span> 看 83 秒真实演示</a>
+            <a class="btn btn-quiet" href="#tools">浏览 84 个工具 <span>→</span></a>
+          </div>
+          <div class="hero-proof">
+            <span><b>84</b> 个 P6 工具</span>
+            <span><b>33</b> 项 P6 技能</span>
+            <span><b>1</b> 套熟悉的 P6</span>
+          </div>
+        </div>
+        <div class="hero-visual">
+          <div class="hero-card">
+            <div class="card-bar"><span></span><span></span><span></span><b>PrimaPilot / P6 Professional</b><small>真实录屏</small></div>
+            <img src="/static/home/p6-wbs.jpg" alt="PrimaPilot 编制后的 Primavera P6 WBS 与横道图界面" width="1600" height="900">
+            <div class="float-note note-one"><i></i>作业与逻辑关系已写入</div>
+            <div class="float-note note-two"><i></i>执行 F9，重新计算</div>
+          </div>
+          <div class="hero-caption"><span class="dot"></span> 不是另一个系统，是你熟悉的 P6。</div>
+        </div>
+      </div>
+      <div class="wrap hero-foot">
+        <span>01 / 计划编制</span><span>02 / 资源与权重</span><span>03 / 进度更新</span><span>04 / 赢得值</span><span>05 / 工期推演</span>
+      </div>
+    </section>
+
+    <section class="problem" id="workflow">
+      <div class="wrap">
+        <div class="section-head">
+          <div><div class="kicker">从繁琐操作，到一句话</div><h2>一份计划，要在太多界面之间来回切换。</h2></div>
+          <p>WBS、作业、逻辑关系、资源、权重和基准，每一个字段都有门槛。现在，把一句话交给任意 Agent，让它先理解，再执行。</p>
+        </div>
+        <div class="flow">
+          <article class="flow-card">
+            <div class="num">01</div><div class="flow-icon">⌘</div>
+            <h3>说清目标</h3>
+            <p>上传模板、知识库和项目要求。先分清任务作业与里程碑，再形成可审阅的编制计划。</p>
+            <span class="flow-tag">任意 Agent</span>
+          </article>
+          <div class="flow-arrow" aria-hidden="true">→</div>
+          <article class="flow-card">
+            <div class="num">02</div><div class="flow-icon blue">P</div>
+            <h3>工具层执行</h3>
+            <p>预览变更，确认后写入。作业、逻辑、资源与目标计划，真正落在 P6 数据库里。</p>
+            <span class="flow-tag">84 个工具</span>
+          </article>
+          <div class="flow-arrow" aria-hidden="true">→</div>
+          <article class="flow-card">
+            <div class="num">03</div><div class="flow-icon teal">↗</div>
+            <h3>回到 P6 验收</h3>
+            <p>打开熟悉的 P6，执行 F9。让计划重新计算，关键路径、浮时和后续工作一起刷新。</p>
+            <span class="flow-tag">真实 P6</span>
+          </article>
+        </div>
+      </div>
+    </section>
+
+    <section class="capabilities">
+      <div class="wrap">
+        <div class="section-head center">
+          <div><div class="kicker">一条完整的工作流</div><h2>从输入，到下一步。</h2></div>
+          <p>不是单点问答，而是贯穿计划生命周期的执行能力。</p>
+        </div>
+        <div class="cap-grid">
+          <article class="cap-card span-2">
+            <div class="cap-top"><span class="cap-no">A</span><span class="cap-label">计划编制</span></div>
+            <h3>把项目要求，<br>变成可计算的计划。</h3>
+            <p>区分任务作业与里程碑作业，创建 WBS、作业和逻辑关系。先预览，确认后再写入。</p>
+            <img src="/static/home/p6-wbs.jpg" alt="P6 中的 WBS 层级与横道图" loading="lazy">
+          </article>
+          <article class="cap-card span-2 warm">
+            <div class="cap-top"><span class="cap-no">B</span><span class="cap-label">资源与权重</span></div>
+            <h3>从估算权重，<br>到资源预算。</h3>
+            <p>创建技术工程师，分配至任务作业。导出 P6 作业窗口格式的 Excel，再按权重自上而下分配一亿点资源预算。</p>
+            <div class="metric-row"><div><b>1 亿</b><span>资源预算点数</span></div><div><b>1 : 1</b><span>P6 作业窗口字段</span></div><div><b>0</b><span>脱离原有软件</span></div></div>
+          </article>
+          <article class="cap-card">
+            <div class="cap-top"><span class="cap-no teal">C</span><span class="cap-label">进度更新</span></div>
+            <h3>实际进度回来了，<br>重新计算。</h3>
+            <p>把现场完成情况交给 Agent，先预览，再更新。回到 P6 执行 F9，实际进度、剩余工期与后续计划一起刷新。</p>
+            <div class="mini-ui"><div><span>实际完成</span><b>20 / 142</b></div><div><span>进度计算</span><b>F9</b></div><div><span>计划状态</span><b>已刷新</b></div></div>
+          </article>
+          <article class="cap-card accent">
+            <div class="cap-top"><span class="cap-no">D</span><span class="cap-label">赢得值分析</span></div>
+            <h3>不只看结论，<br>也看依据。</h3>
+            <p>PV、EV、AC，进度偏差、关键路径，还有数据口径里的风险。把依据、风险和下一步行动一起交给你。</p>
+            <div class="chart" aria-hidden="true"><i></i><i></i><i></i><i></i><i class="hot"></i><i></i><i class="blue"></i></div>
+          </article>
+        </div>
+      </div>
+    </section>
+
+    <section class="demo" id="demo">
+      <div class="wrap">
+        <div class="section-head light">
+          <div><div class="kicker">真实录屏 · 83 秒节选</div><h2>看见一句话，<br>变成一套可计算的计划。</h2></div>
+          <p>不是概念动画。作业、逻辑关系、资源分配、Excel 导出、进度更新和赢得值，都在真实软件里发生。</p>
+        </div>
+        <div class="video-shell">
+          <video id="demoVideo" controls preload="metadata" playsinline poster="/static/home/cover.jpg">
+            <source src="/static/home/demo.mp4" type="video/mp4">
+            您的浏览器不支持视频播放，可<a href="/static/home/demo.mp4">下载演示视频</a>。
+          </video>
+          <button class="video-play" id="videoPlay" type="button" aria-label="播放演示视频"><span>▶</span><small>播放真实演示</small></button>
+          <div class="video-meta"><span>PrimaPilot × P6</span><span>计划编制 · 资源 · 进度 · 赢得值</span></div>
+        </div>
+        <div class="demo-steps">
+          <div><span>01</span><b>输入指令</b><small>模板 + 知识库 + 项目要求</small></div>
+          <div><span>02</span><b>计划生成</b><small>WBS、作业、逻辑、资源</small></div>
+          <div><span>03</span><b>P6 验收</b><small>F9 排程，关键路径刷新</small></div>
+          <div><span>04</span><b>进度与偏差</b><small>实际进度、赢得值、调整</small></div>
+        </div>
+      </div>
+    </section>
+
+    <section class="tools" id="tools">
+      <div class="wrap">
+        <div class="section-head">
+          <div><div class="kicker">TOOL LAYER · 84 TOOLS</div><h2>84 个工具，<span>一张能力地图。</span></h2></div>
+          <p>从读取、编制到分析、治理和平台连接。按能力域筛选，快速找到当前工作需要的那一个。</p>
+        </div>
+        <div class="browser">
+          <div class="browser-head">
+            <div class="search"><span aria-hidden="true">⌕</span><input id="toolSearch" type="search" placeholder="搜索工具，例如：关键路径、资源、赢得值…" aria-label="搜索工具"></div>
+            <span class="result-count" id="toolCount">84 / 84</span>
+          </div>
+          <div class="chips" id="toolFilters" aria-label="工具能力域"></div>
+          <div class="card-grid tools-grid" id="toolGrid"></div>
+          <div class="empty" id="toolEmpty" hidden>没有找到对应工具，试试其他关键词。</div>
+        </div>
+      </div>
+    </section>
+
+    <section class="skills" id="skills">
+      <div class="wrap">
+        <div class="section-head">
+          <div><div class="kicker">SKILL SHOP · 33 SKILLS</div><h2>成熟流程，<span>直接交给 Agent。</span></h2></div>
+          <p>计划编制、质量审计、周进度和交付报告，都已整理为可复用的工作方法。在桌面端按账号权限安装，再交给 Agent 执行。</p>
+        </div>
+        <div class="browser skill-browser">
+          <div class="browser-head">
+            <div class="search"><span aria-hidden="true">⌕</span><input id="skillSearch" type="search" placeholder="搜索技能，例如：赢得值、风险、周报…" aria-label="搜索技能"></div>
+            <span class="result-count" id="skillCount">33 / 33</span>
+          </div>
+          <div class="chips" id="skillFilters" aria-label="技能类别"></div>
+          <div class="card-grid skills-grid" id="skillGrid"></div>
+          <div class="empty" id="skillEmpty" hidden>没有找到对应技能，试试其他关键词。</div>
+          <div class="browser-foot"><a class="btn btn-quiet" href="/skills">进入技能广场，查看全部技能介绍 <span>→</span></a></div>
+        </div>
+      </div>
+    </section>
+
+    <section class="trust">
+      <div class="wrap">
+        <div class="trust-grid">
+          <div class="trust-copy"><div class="kicker">每一步都可追溯</div><h2>不是替你做决定，<br>是让决定有依据。</h2><p>写前备份、编辑日志、先预览再写入。Agent 可以帮你完成繁琐操作，但重要变更始终由你确认。</p></div>
+          <div class="trust-list">
+            <div><span>01</span><b>先预览，再写入</b><small>变更前看清将影响哪些作业与关系。</small></div>
+            <div><span>02</span><b>写前备份，事后可查</b><small>每次确认写入，都有备份与编辑日志。</small></div>
+            <div><span>03</span><b>不绑定某一个 Agent</b><small>能调用工具，就能接上同一套 P6 能力。</small></div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <section class="cta">
+      <div class="cta-grid"></div>
+      <div class="wrap cta-inner">
+        <img class="brand-mark large" src="/static/brand.svg" alt="" width="66" height="66">
+        <div class="eyebrow"><i></i> ANY AGENT · ONE TOOL LAYER</div>
+        <h2>从一句话，<em>到下一步。</em></h2>
+        <p>不绑定某一个 Agent。能调用工具，就能让 P6 接上你的工作流。</p>
+        <div class="cta-chips"><span>84 个工具</span><span>33 项技能</span><span>先预览，再写入</span><span>写前备份 · 编辑日志</span></div>
+        <div class="cta-actions">
+          <a class="btn btn-dark" href="/skills">浏览技能广场 <span>→</span></a>
+          {% if user %}
+          <a class="btn btn-quiet" href="/account">进入个人中心</a>
+          {% else %}
+          <a class="btn btn-quiet" href="/login?next=%2Faccount">登录服务中心</a>
+          {% endif %}
+        </div>
+      </div>
+    </section>
+  </main>
+
+  <footer class="site-foot">
+    <div class="wrap">
+      <span>PrimaPilot · 本地 MCP Server for Oracle Primavera P6</span>
+      <span class="foot-links"><a href="/skills">技能广场</a>{% if user %}<a href="/account">个人中心</a>{% else %}<a href="/login?next=%2Faccount">登录</a>{% endif %}<a href="#top">回到顶部 ↑</a></span>
+    </div>
+  </footer>
+  <script src="/static/home/data.js?v={{ version }}"></script>
+  <script src="/static/home/home.js?v={{ version }}"></script>
+</body>
+</html>
