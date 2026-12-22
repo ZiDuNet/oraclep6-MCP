@@ -7,7 +7,7 @@
   #define AppVersion "0.0.0"
 #endif
 #ifndef RepoUrl
-  #define RepoUrl "https://github.com/nizarhamza/p6-mcp"
+  #define RepoUrl "https://p6c.pagep.cn"
 #endif
 
 [Setup]
@@ -17,8 +17,8 @@ AppVersion={#AppVersion}
 AppVerName=PrimaPilot {#AppVersion}
 AppPublisher=ZiDuNet
 AppPublisherURL={#RepoUrl}
-AppSupportURL={#RepoUrl}/issues
-AppUpdatesURL={#RepoUrl}/releases
+AppSupportURL={#RepoUrl}
+AppUpdatesURL={#RepoUrl}/download
 AppComments=PrimaPilot：面向 Oracle Primavera P6 的一体化 AI 工具套件。保留上游 Apache-2.0 版权，不隶属于 Oracle。
 ; the folder keeps the name of versions 1.x (P6 MCP): client entries and automatic updates point at it
 DefaultDirName={localappdata}\Programs\P6 MCP

@@ -5,6 +5,21 @@ All notable changes to MCP for Primavera P6 (called P6 MCP before 2.0). The form
 
 ## [Unreleased]
 
+## [4.5.5] - 2026-12-22
+
+4.5.5: the Windows build now ships all 33 skills and matches the cloud skill shop. All 4.5.4 calls work as they did. 104 tools.
+
+### Changed
+
+- Bundled skills now match the cloud shop: 28 core skills (10 of them were shop-only before) and 5 local skills, each with a Chinese title and description and author 武硕. A first start installs all 33, and the shop lists every entry as installed.
+- The service centre admin can edit the complete skill metadata including the author, configure Epay payment settings, record manual renewals with scheduled plan changes, unbind a member's devices, and open or close public download for each release. The public /download page lists the opened releases with their SHA-256.
+- Landing-site download buttons point to the official site download page, and repository links point to our branch. The Windows installer metadata (publisher, support and update URLs) now points to the official site instead of the upstream repository.
+
+### Fixed
+
+- p6_skill_prompt no longer fails in commercial builds: the entitlement gate treats skill prompts as read-only calls instead of looking them up as MCP tools, and the plan data-source restriction only applies to calls that read P6 data.
+- Desktop browser sign-in no longer asks for the password again when the browser session is already signed in (service centre change; needs the updated server).
+
 ## [4.5.4] - 2026-12-22
 
 4.5.4: the Windows installer no longer shows a license agreement page, and the service center admin adds edit flows for existing records. All 4.5.3 calls work as they did. 104 tools.
