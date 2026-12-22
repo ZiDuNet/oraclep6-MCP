@@ -53,5 +53,6 @@
     "p6_trend"
   ],
   "writes": false,
-  "min_app_version": "4.4.1"
+  "min_app_version": "4.4.1",
+  "author": "武硕"
 }

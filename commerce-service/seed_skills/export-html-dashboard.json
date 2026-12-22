@@ -1,32 +1,28 @@
 {
-  "schema": 1,
-  "kind": "p6mcp-skill",
-  "name": "export-html-dashboard",
-  "title": "HTML dashboard",
-  "description": "Interactive HTML performance dashboard of a P6 project (one self-contained page that opens offline in any browser and can be shared as a file; the database is never written), then a short summary of its headline figures, contents, notes and warnings. Use when the user asks for an interactive dashboard, an HTML or web dashboard, or a dashboard to share as a file.",
   "args": [
     {
-      "name": "project",
+      "default": null,
       "description": "Project ID as shown in P6",
-      "default": null
+      "name": "project"
     },
     {
-      "name": "path",
+      "default": null,
       "description": "Full path of the .html file to write",
-      "default": null
+      "name": "path"
     },
     {
-      "name": "baseline",
+      "default": "",
       "description": "Project ID of the baseline (empty = the project baseline)",
-      "default": ""
+      "name": "baseline"
     },
     {
-      "name": "weight",
+      "default": "auto",
       "description": "What the progress percentages weigh: auto (budgeted units, else cost), units, cost, duration, equal or resource:<Resource ID>",
-      "default": "auto"
+      "name": "weight"
     }
   ],
-  "template": "Interactive HTML dashboard of project {project}, written to {path}, then a short summary of its headline figures, contents, notes and warnings. The P6 database is never written.\n\nThis skill gives you every figure: you copy fields, you never compute them.\n- reference/spec.json: the calls, the slots (each a field of one call) and the tables.\n- reference/fields.md: for every slot and table column, its field, unit, format and meaning.\n- reference/report.md: the report to fill.\n- reference/checks.md: stop rules and checks to run before answering.\n- reference/example.md: the report filled on a demo project (an example of the format, not of the figures).\n\nCalls, in this order:\n1. sum = p6_project_summary(project=\"{project}\", baseline=\"{baseline}\"): data date, last F9, schedule state and the baseline used, before the file is written.\n2. dash = p6_export_html_dashboard(project=\"{project}\", path=\"{path}\", baseline=\"{baseline}\", weight=\"{weight}\"): writes the page (never the database): headline figures as the page shows them, counts, notes, warnings.\nLeave out an argument whose value is empty (baseline).\n\nBetween the two calls and around call 2:\n- After call 1, if sum.schedule_state.stale is true or edited_since_last_schedule is not null, say so and\n  ask the user whether to export anyway or to press F9 in P6 first; wait for the answer. If\n  sum.baseline.used is null, say that the planned curve, the SPI and the baseline variances will stay empty.\n- If a file already exists at <path>, call 2 is refused: ask the user whether to replace it, and only on\n  a yes repeat call 2 with the same arguments and overwrite=true.\n- If the file is open and cannot be replaced, call 2 is refused: ask the user to close it, then run call 2 again.\n\nWrite the report:\n1. Start from reference/report.md. Replace each slot placeholder (a slot name in curly braces) by the field\n   named in spec.json slots (call and path), written in the slot's format (reference/fields.md). An argument\n   written <name> in these instructions is the placeholder of that name in curly braces in report.md and\n   checks.md: the value given (an empty optional argument is left out of the calls).\n2. Replace each line [table: name] by that table: one row per item of its list, in the order returned, at\n   most its cap, every cell in its column's format, the heads as in spec.json. A table with a totals entry\n   ends with its Total row, taken from the totals of its call, never from adding the rows. Only a table\n   built from the rows list of its call ends, when that call has more pages (next_offset not null), with\n   the line \"Showing the first <returned> of <total> <noun>.\" (returned and total of that call). A table\n   built from another list or dict of the call (weeks, paths, roots, causes, counts...) ends with \"Only the\n   first <cap> <noun> are shown.\" when that list is longer than the cap, and never with a Showing line. An\n   empty list gives the table's empty text; a call that failed or was skipped gives no table, and so does a\n   list under a part of the result that holds only an error.\n3. Keep the lines between [if: slot] and [end if] only when the slot is true (true, a number other than 0,\n   a text or list that is not empty, an ID - name whose ID is not null), the lines between [if not: slot]\n   and [end if] only when it is not; remove the markers.\n4. Numbers: take the number as written in the result and round it, halves away from zero, to the decimals\n   of its format (-104274.95 in n1 is -104,275.0); whole numbers and counts take a comma between thousands\n   (1,227), also in the Showing lines. A null value is written as the slot's or column's none text, and so\n   is an ID - name whose ID is null. A field that a result or a row leaves out is null (the app leaves null\n   values out of its rows).\n5. Never add, subtract, divide, count rows or match rows of two results: a figure that is not a slot or a\n   table cell is left out. Ignore the note fields of the tools unless a slot names them.\n6. Write the headings and sentences in the user's language; keep values, IDs, names and number formats\n   exactly as formatted.\n7. Run reference/checks.md before answering. Report a failed cross-check, never hide it; say nothing about\n   the checks that pass.\n\nFor this skill:\n- The notes and warnings are copied as returned; a | inside a cell is written /.\n- File paths are written exactly as returned.",
+  "author": "武硕",
+  "description": "生成可用浏览器打开的交互式进度仪表板，方便跨团队查阅。",
   "files": [
     {
       "path": "reference/report.md",
@@ -49,15 +45,20 @@
       "text": "# HTML dashboard of DEMO-SS225\n\nFile written: C:\\P6\\demo\\DEMO-SS225.html. The P6 database was not changed. Open it in any browser, offline too, or share the file.\n\nData date 2026-10-26, last schedule run (F9) 2026-10-26 17:30. Baseline: DEMO-SS225_BL. Progress weighted by Budgeted units (labor and nonlabor).\n\n## Headline (as the page shows it)\n\n- Planned 54.1%, earned 45.7%, SPI 0.85.\n- Forecast finish 2027-10-05; baseline finish 2027-08-16, variance 36.0 working days of the project calendar.\n- Must finish by 2027-08-16, variance 36.0 working days of the project calendar.\n- Cost (USD): budget at completion 4,095,060, CPI 0.84, estimate at completion 4,485,491.\n\n## Contents\n\n- Activities: 214; WBS nodes: 35; relationships: 332; activity code types: 0; resources: 15.\n\n## Notes\n\nNo note.\n\n## Warnings\n\nNo warning.\n\n## How to use the page\n\n- Tabs: overview, progress, cost (when the project has costs), resources, critical path, WBS, activity codes, activities and milestones.\n- The filters (WBS, activity codes, status, criticality, float path, text) recompute every figure for the activities kept; the link in the address bar keeps the view and the filters.\n- Click an activity for its dates, float, cost, resources and links. The theme button switches light and dark; print gives an A3 landscape page.\n- Every figure comes from the last F9: after changes in P6, press F9 and export again.\n"
     }
   ],
+  "kind": "p6mcp-skill",
+  "license": "Apache-2.0",
+  "min_app_version": "4.3.0",
+  "name": "export-html-dashboard",
+  "published_at": "2026-12-03T16:43:09Z",
+  "schema": 1,
+  "template": "Interactive HTML dashboard of project {project}, written to {path}, then a short summary of its headline figures, contents, notes and warnings. The P6 database is never written.\n\nThis skill gives you every figure: you copy fields, you never compute them.\n- reference/spec.json: the calls, the slots (each a field of one call) and the tables.\n- reference/fields.md: for every slot and table column, its field, unit, format and meaning.\n- reference/report.md: the report to fill.\n- reference/checks.md: stop rules and checks to run before answering.\n- reference/example.md: the report filled on a demo project (an example of the format, not of the figures).\n\nCalls, in this order:\n1. sum = p6_project_summary(project=\"{project}\", baseline=\"{baseline}\"): data date, last F9, schedule state and the baseline used, before the file is written.\n2. dash = p6_export_html_dashboard(project=\"{project}\", path=\"{path}\", baseline=\"{baseline}\", weight=\"{weight}\"): writes the page (never the database): headline figures as the page shows them, counts, notes, warnings.\nLeave out an argument whose value is empty (baseline).\n\nBetween the two calls and around call 2:\n- After call 1, if sum.schedule_state.stale is true or edited_since_last_schedule is not null, say so and\n  ask the user whether to export anyway or to press F9 in P6 first; wait for the answer. If\n  sum.baseline.used is null, say that the planned curve, the SPI and the baseline variances will stay empty.\n- If a file already exists at <path>, call 2 is refused: ask the user whether to replace it, and only on\n  a yes repeat call 2 with the same arguments and overwrite=true.\n- If the file is open and cannot be replaced, call 2 is refused: ask the user to close it, then run call 2 again.\n\nWrite the report:\n1. Start from reference/report.md. Replace each slot placeholder (a slot name in curly braces) by the field\n   named in spec.json slots (call and path), written in the slot's format (reference/fields.md). An argument\n   written <name> in these instructions is the placeholder of that name in curly braces in report.md and\n   checks.md: the value given (an empty optional argument is left out of the calls).\n2. Replace each line [table: name] by that table: one row per item of its list, in the order returned, at\n   most its cap, every cell in its column's format, the heads as in spec.json. A table with a totals entry\n   ends with its Total row, taken from the totals of its call, never from adding the rows. Only a table\n   built from the rows list of its call ends, when that call has more pages (next_offset not null), with\n   the line \"Showing the first <returned> of <total> <noun>.\" (returned and total of that call). A table\n   built from another list or dict of the call (weeks, paths, roots, causes, counts...) ends with \"Only the\n   first <cap> <noun> are shown.\" when that list is longer than the cap, and never with a Showing line. An\n   empty list gives the table's empty text; a call that failed or was skipped gives no table, and so does a\n   list under a part of the result that holds only an error.\n3. Keep the lines between [if: slot] and [end if] only when the slot is true (true, a number other than 0,\n   a text or list that is not empty, an ID - name whose ID is not null), the lines between [if not: slot]\n   and [end if] only when it is not; remove the markers.\n4. Numbers: take the number as written in the result and round it, halves away from zero, to the decimals\n   of its format (-104274.95 in n1 is -104,275.0); whole numbers and counts take a comma between thousands\n   (1,227), also in the Showing lines. A null value is written as the slot's or column's none text, and so\n   is an ID - name whose ID is null. A field that a result or a row leaves out is null (the app leaves null\n   values out of its rows).\n5. Never add, subtract, divide, count rows or match rows of two results: a figure that is not a slot or a\n   table cell is left out. Ignore the note fields of the tools unless a slot names them.\n6. Write the headings and sentences in the user's language; keep values, IDs, names and number formats\n   exactly as formatted.\n7. Run reference/checks.md before answering. Report a failed cross-check, never hide it; say nothing about\n   the checks that pass.\n\nFor this skill:\n- The notes and warnings are copied as returned; a | inside a cell is written /.\n- File paths are written exactly as returned.",
+  "title": "导出 HTML 仪表板",
   "tools": [
     "p6_export_html_dashboard",
     "p6_list_projects",
     "p6_project_summary"
   ],
+  "version": 2,
   "writes": false,
-  "min_app_version": "4.3.0",
-  "author": "nizarhamza",
-  "license": "Apache-2.0",
-  "version": 1,
-  "published_at": "2026-12-03T16:43:09Z"
+  "max_app_version": null
 }

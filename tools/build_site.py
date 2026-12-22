@@ -187,6 +187,48 @@ SKILL_TEXT = {
     "trend-report": "Finish, progress, SPI, float, DCMA grade and milestone slips across a series of updates.",
     "resource-loading-review": "Units per resource and period against their limits: peaks and over-allocated periods.",
     "time-impact-analysis": "A delay event as a fragnet, in memory: the delay to the finish and milestones, the driving path.",
+    "activity-logic-trace": "Trace an activity's logic: driving predecessors, successors, late-date constraints and where its dates and float come from.",
+    "calendar-review": "Project, activity and resource calendars: work weeks, holidays, exceptions and the risks they pose to dates.",
+    "coding-and-wbs-restructure": "Activity code values and WBS moves: preview the affected activities, then apply after your confirmation.",
+    "edit-audit-trail": "What PrimaPilot changed in a project and when, from the edit log, with the execution result of every write.",
+    "export-html-dashboard": "A self-contained interactive HTML dashboard of a project's progress, float, S-curve and DCMA checks.",
+    "fragnet-insert": "Turn an approved fragnet into new activities and logic links, with a preview before inserting.",
+    "lookahead-export": "A printable Excel look-ahead workbook grouped by WBS, with day or week bar grids.",
+    "monthly-progress-report": "A monthly progress report: percent complete, earned value, milestones, variances and next month's focus.",
+    "portfolio-review": "A portfolio review of an EPS: each project's finish against baseline, delay, DCMA and attention list.",
+    "schedule-fix-apply": "Apply the fixes a schedule audit proposes (dangling ends, redundant links), with a preview and confirmation.",
+}
+
+# English titles for the English landing page and search index (the skills themselves carry Chinese titles).
+SKILL_TITLE = {
+    "weekly-update-review": "Weekly update review",
+    "schedule-quality-audit": "Schedule quality audit",
+    "update-import-safely": "Update import (safe)",
+    "delay-whatif": "Delay what-if",
+    "baseline-variance": "Baseline variance",
+    "export-dashboard": "Excel dashboard",
+    "list": "List projects by EPS",
+    "lookahead-brief": "Look-ahead brief",
+    "progress-earned-value": "Progress and earned value",
+    "float-near-critical": "Float and near-critical",
+    "milestone-tracker": "Milestone tracker",
+    "resource-wbs-summary": "Resource and WBS summary",
+    "update-integrity-audit": "Update integrity audit",
+    "schedule-risk": "Schedule risk (Monte Carlo)",
+    "logic-date-integrity": "Logic and date integrity",
+    "trend-report": "Trend across updates",
+    "resource-loading-review": "Resource loading review",
+    "time-impact-analysis": "Time impact analysis (fragnet)",
+    "activity-logic-trace": "Activity logic trace",
+    "calendar-review": "Calendar review",
+    "coding-and-wbs-restructure": "Coding and WBS restructure",
+    "edit-audit-trail": "Edit audit trail",
+    "export-html-dashboard": "HTML dashboard",
+    "fragnet-insert": "Fragnet insert",
+    "lookahead-export": "Look-ahead workbook",
+    "monthly-progress-report": "Monthly progress report",
+    "portfolio-review": "Portfolio review",
+    "schedule-fix-apply": "Schedule fix apply",
 }
 
 
@@ -203,7 +245,8 @@ def read_skills():
         for st in spec.get("steps", []):
             if st.get("tool") and st["tool"] not in chain:
                 chain.append(st["tool"])
-        out.append({"name": name, "title": sk["title"], "text": SKILL_TEXT[name], "chain": chain, "writes": bool(sk["writes"])})
+        out.append({"name": name, "title": SKILL_TITLE.get(name, sk["title"]), "text": SKILL_TEXT[name],
+                    "chain": chain, "writes": bool(sk["writes"])})
     return out
 
 

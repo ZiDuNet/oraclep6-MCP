@@ -44,7 +44,7 @@ def test_cloud_catalog_recognizes_bundles_without_hiding_real_updates():
 def test_local_bundle_is_valid_and_uses_real_tool_signatures(server):
     head = json.loads(open(os.path.join(local_skills.BUNDLE_DIR, local_skills.INDEX), encoding="utf-8").read())
     assert [row["name"] for row in head["skills"]] == local_skills.names()
-    assert len(local_skills.names()) == 4
+    assert len(local_skills.names()) == 5  # four Chinese workflow extensions + plan-cn
     for item in local_skills.items():
         raw = open(os.path.join(local_skills.BUNDLE_DIR, item["name"] + ".json"), "rb").read()
         row = next(row for row in head["skills"] if row["name"] == item["name"])
@@ -152,7 +152,9 @@ def test_xer_handover_read_only_path_and_option_import(p6, tmp_path):
 
 def test_writes_off_hides_only_the_xer_extension():
     data, _rep = local_skills.install(config.validate({"core_skills_installed": True, "custom_skills": []}))
-    assert {s.name for s in skills.offered("full", False, data)} == set(local_skills.names()) - {"xer-handover"}
+    # xer-handover imports an XER and plan-cn adds activities/pushes to EPPM: both need writes on.
+    assert {s.name for s in skills.offered("full", False, data)} == set(local_skills.names()) - {
+        "xer-handover", "plan-cn"}
     assert {s.name for s in skills.offered("full", True, data)} == set(local_skills.names())
 
 

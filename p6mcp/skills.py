@@ -379,14 +379,17 @@ def removed_note(tool: str) -> str:
 def house_problems(skill: Skill, params=None) -> list[str]:
     """Problems of a core skill in its SKILL.md (the app's own comments and the frontmatter fences left out) and
     in every reference file:
-    text not ASCII, a double hyphen, an unknown p6_* tool, a name= inside a p6_x(...) call that is not a
+    instruction text not ASCII (title, description and argument labels are display text the distribution may
+    localize), a double hyphen, an unknown p6_* tool, a name= inside a p6_x(...) call that is not a
     parameter of that tool. params: tool -> its parameter names (the server's signatures; None skips that
     check). Quoted strings in a call are not read for name= (SQL in p6_sql_select)."""
     out = []
     for path, text in skill_files(skill).items():
+        body = text
         if path == "SKILL.md":
             text = OUR_COMMENTS_RE.sub("", text)
-        if not text.isascii():
+            body = skill.template  # not the generated frontmatter, title heading and input labels
+        if not body.isascii():
             out.append(f"{path}: not ASCII")
         if "--" in text:
             out.append(f"{path}: a double hyphen")

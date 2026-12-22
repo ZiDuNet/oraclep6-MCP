@@ -1,467 +1,558 @@
 {
-  "skill_count": 29,
-  "bundled_core_count": 18,
-  "configured_skill_count": 28,
-  "project_skill_count": 1,
+  "schema": 1,
+  "skill_count": 33,
+  "core_bundle_count": 28,
+  "local_bundle_count": 5,
+  "author": "武硕",
   "skills": [
     {
-      "name": "activity-logic-trace",
-      "folder": "p6-activity-logic-trace",
-      "title": "Activity logic trace",
-      "bundled_core": false,
-      "shop": "activity-logic-trace",
-      "files": {
-        "SKILL.md": "7f008b495d7ea1e49c73e7bbf2fcb6b6e067032933d90c45bc72dc8673013046",
-        "reference/report.md": "13e7162ffd5b2901695cd3effc920391252689a9b730f7415bbffa59b3081639",
-        "reference/checks.md": "f68345b6459dd961fc384e94dee3cd8e8f3d18c5d85d5056f3ec1f09d7514349",
-        "reference/spec.json": "45407287c7980f7cc9f8966721c36dd40a458207a6c166c99f0b80debdcbdc1b",
-        "reference/fields.md": "d1e68830cc21e5484cb150074e1c5296042bafa7016f63e517258f575b64fc1f",
-        "reference/example.md": "de6bf463f6ba77e8d7c35e411019c160933cf952c05868bf742e855f2b76f73c",
-        "p6mcp.json": "124cb34ff441c76987b8dc8c5297e95e9b70cf0b736e09aa7f8f51dc9f2334cc"
-      }
-    },
-    {
       "name": "baseline-variance",
+      "title": "基线偏差分析",
+      "version": 6,
+      "author": "武硕",
+      "bundle": "core",
+      "json_sha256": "ae7e540d9770b14455b3892925aa75aa5218c3085041003e65e69dec7ade814f",
       "folder": "p6-baseline-variance",
-      "title": "Baseline variance",
-      "bundled_core": true,
-      "shop": "baseline-variance",
       "files": {
-        "SKILL.md": "7b42c668d20c9edfbe2615be0158e089b0da21daa0891fd7247730c4ea1498a3",
-        "reference/report.md": "32c7b48d27f3d4d54e55ee6b252386352f35fe0c8fd7c65f745a92f52fdd07c3",
+        "p6mcp.json": "060ac495a53d0bbe727c5f7502e6824e938835bcc365ea747a561097a02be371",
         "reference/checks.md": "5e551efc7405019b9170bacdf2adcf7b56f43be965230fd79f4cfc0954b9b4e7",
-        "reference/spec.json": "dbf0f6ad735edb3b8a263adf0017365ab23638d617b776cf211806bcfad256d1",
-        "reference/fields.md": "c984d8f9f2480535bbf3c38570979bff57c73ce76bfd225105357cbf0c7f73b9",
         "reference/example.md": "a07529edfa806814e3ab5e22581fe8bee152778077ab2fd61e2d9e86375ea1ac",
-        "p6mcp.json": "140245c5530836cbef9769a7fc2fbe0e6a6f1c6e9f9684070c8ac71e4f0e5d4c"
-      }
-    },
-    {
-      "name": "calendar-review",
-      "folder": "p6-calendar-review",
-      "title": "Calendar review",
-      "bundled_core": false,
-      "shop": "calendar-review",
-      "files": {
-        "SKILL.md": "f73b7965f454e894d455cb14f79239071e5a45e45089e59aa7f906f8cb7814ff",
-        "reference/report.md": "8874fd30d2d779aae5fcb5993d30a4af691c514a1352f4b98aad47e77b552431",
-        "reference/checks.md": "07508729d85c18565e33fec21b9025ebfa6ee34184f553ce1dc76af634c304b7",
-        "reference/spec.json": "21a63906071016ef7809ed3742db358e667fc772d0f92bcfb0a085782a39d6cf",
-        "reference/fields.md": "8983eda76cd8d6f3faa5f997e02856fa405126feb26eb6dfb6306a00a9e443fa",
-        "reference/example.md": "a46e75b81a446ba1eed2cc0005f1b95ad9a0f68eda2d54cd9006608c7c3dcd8d",
-        "p6mcp.json": "f39032022e412f4b3dc76cec29aeb27a4c7dc7e429cfd375898c723b9cc5f5a2"
-      }
-    },
-    {
-      "name": "coding-and-wbs-restructure",
-      "folder": "p6-coding-and-wbs-restructure",
-      "title": "Coding and WBS restructure",
-      "bundled_core": false,
-      "shop": "coding-and-wbs-restructure",
-      "files": {
-        "SKILL.md": "edacf262bc8cdb9e75cca03befaacfa0e84fd7f8f610b7a17d1c3a86e192dd15",
-        "reference/report.md": "d3587e11320b58dc1898caf96617cdd247244c4e92582554d637ffec8f1d964b",
-        "reference/checks.md": "6232d57f78e03161e3a1735ba80887430ed0f4f49788478b59758d972b95654b",
-        "reference/spec.json": "60c15447527e05823cf8345d1019e94b52bc783b1b8be48090ba64b244d95055",
-        "reference/fields.md": "d44217ef4108a59d8be06f9429742dcc6a339cf6193e1333816fa2b80d1866ac",
-        "reference/example.md": "3c0cf3e5a51f74c16e987fd104fdc7f788be31e7c3618b44f018b774daea004c",
-        "p6mcp.json": "ff67d84cdb3a11d9be972ad0cb8d053b505763aee1821efdb6664defd76076f5"
+        "reference/fields.md": "c984d8f9f2480535bbf3c38570979bff57c73ce76bfd225105357cbf0c7f73b9",
+        "reference/report.md": "32c7b48d27f3d4d54e55ee6b252386352f35fe0c8fd7c65f745a92f52fdd07c3",
+        "reference/spec.json": "dbf0f6ad735edb3b8a263adf0017365ab23638d617b776cf211806bcfad256d1",
+        "SKILL.md": "7b42c668d20c9edfbe2615be0158e089b0da21daa0891fd7247730c4ea1498a3"
       }
     },
     {
       "name": "delay-whatif",
+      "title": "延误情景推演",
+      "version": 7,
+      "author": "武硕",
+      "bundle": "core",
+      "json_sha256": "36bda4d72f754f7c0f7c42d32b6bdddd7e62e6af36c4310ec7ce5817a28dcf83",
       "folder": "p6-delay-whatif",
-      "title": "Delay what-if",
-      "bundled_core": true,
-      "shop": "delay-whatif",
       "files": {
-        "SKILL.md": "308055a8a3fe1d2a58c756f62364728fbbb9dd49fdb1b831900dd11d6dee5c6f",
-        "reference/report.md": "7a8ad91474c8ba293c5ee22f17a99303a62b7bf72d1692172019ee2fd4a794a3",
+        "p6mcp.json": "7209dc0a2283bf49a0e5d1b62d87f58a4d6b78d944c395f11fe7d20074059faa",
         "reference/checks.md": "af79224de0c0d04c02766b6bf1455c8e3407d086ca00994512995066c008f604",
-        "reference/spec.json": "7da08831526d3558417de3a6118614a1d026aca2b19d8d1af91ebaac344af4c2",
-        "reference/fields.md": "d14322498e386c818993e142ddae39b7b5d1e2534614d5d1dd84b2cadcfd2e78",
         "reference/example.md": "317b8c5790a652563aa3ea84f58f709aeb50da3d6c2dd0ceda93eff5a381f205",
-        "p6mcp.json": "cf6887321d73e5df69a4e130467962e69610debdf49317646f19db13dff3fffc"
-      }
-    },
-    {
-      "name": "edit-audit-trail",
-      "folder": "p6-edit-audit-trail",
-      "title": "Edit audit trail",
-      "bundled_core": false,
-      "shop": "edit-audit-trail",
-      "files": {
-        "SKILL.md": "c1b91fc746b436705c9f2dc6684204603514128c47b060d3465054f6c7b6041d",
-        "reference/report.md": "89a4102c9499697915eb5fcc74b161e3d90dcb3087fe184bb9e8aaa5438525ae",
-        "reference/checks.md": "4697d5c580d3a950b28c47920126d543024a3fdcaede74a31d72997a265ca628",
-        "reference/spec.json": "cc37941c2be9f0f69a8e8f4c0b2cf45f068779461a7be5d9f8c18f1961dcc9dd",
-        "reference/fields.md": "da2fa6052826789110b23de0e06c199d87a402cf048ac2a12e62e83d5029b511",
-        "reference/example.md": "5b2f8dcd9cca17fffa1caee0f17fea0f201e2a2b5b12e61e54b427afb8dd40a6",
-        "p6mcp.json": "a423196cc2326f58523320104e59e37440b7937f74dbb00d12011aee949ca38d"
+        "reference/fields.md": "d14322498e386c818993e142ddae39b7b5d1e2534614d5d1dd84b2cadcfd2e78",
+        "reference/report.md": "7a8ad91474c8ba293c5ee22f17a99303a62b7bf72d1692172019ee2fd4a794a3",
+        "reference/spec.json": "7da08831526d3558417de3a6118614a1d026aca2b19d8d1af91ebaac344af4c2",
+        "SKILL.md": "308055a8a3fe1d2a58c756f62364728fbbb9dd49fdb1b831900dd11d6dee5c6f"
       }
     },
     {
       "name": "export-dashboard",
+      "title": "导出项目仪表板",
+      "version": 5,
+      "author": "武硕",
+      "bundle": "core",
+      "json_sha256": "c43e72ff5c2bac7a180fcd1ec9a094edf114c7d0ff38645e34ee23e02185768e",
       "folder": "p6-export-dashboard",
-      "title": "Excel dashboard",
-      "bundled_core": true,
-      "shop": "export-dashboard",
       "files": {
-        "SKILL.md": "50b58b5b986456044c8e16feed7c8e0ce82d58a358e0e1ae45457fdc67bf202b",
-        "reference/report.md": "c5b98e69417eb15d6a8f8d1a6c4cec69df9bcbf2554c2dd8ad2b62d37f560e62",
+        "p6mcp.json": "1ccb709d1ad78ed3db74429f0da6a9f3c8c4fcf730b1223ca8ae78e5d1c8d4e5",
         "reference/checks.md": "b83886d5c8dc53c2d45a0b6e2f8f6acac3db3691c6d3aefd733ea52430698a23",
-        "reference/spec.json": "2251f635b58e3cd6ebd605de97a46a3e3b04b9f16b61ca3ab2f1c78442861749",
-        "reference/fields.md": "2d4effdc6c3fb69e55769a0ce7d89184a36c0530d7424b0e9c3410a260b1486d",
         "reference/example.md": "d5fa23ef74a4639b060640797f39c306d73e995eeab0b4d3f0463127dfb82ca0",
-        "p6mcp.json": "aef441b1d1c9ee125e57bf10ef8fb9f7af1050ded1719593e3e5a0785978385a"
-      }
-    },
-    {
-      "name": "export-html-dashboard",
-      "folder": "p6-export-html-dashboard",
-      "title": "HTML dashboard",
-      "bundled_core": false,
-      "shop": "export-html-dashboard",
-      "files": {
-        "SKILL.md": "35029621efe8f7d81b8767d69024a67a0b0c0ccf947aad6e4046c3976363bef6",
-        "reference/report.md": "f3cb3e044096c72a1a83a536bc5009a9e5df7c5f564912f118aa08a5ac1f7fc6",
-        "reference/checks.md": "62cd927d2788172338a91e9e39c7827c514c1b82bd32e2616b1e9e9e55d7490c",
-        "reference/spec.json": "0792fad372d5384796d395bda527b931d17669825a6e15cb523bc339b26c01bb",
-        "reference/fields.md": "2843e17834ff08348e9723173cf37596571df309f91a5f2fdfa555b6be1dedbb",
-        "reference/example.md": "2cbc171dafae81a289722f523c615cf2efdb5328d8611a3539f0beda72817282",
-        "p6mcp.json": "d10e46d229438ce69569b26b86f7a86ec7717236523d8e4df0b69f8809c36331"
+        "reference/fields.md": "2d4effdc6c3fb69e55769a0ce7d89184a36c0530d7424b0e9c3410a260b1486d",
+        "reference/report.md": "c5b98e69417eb15d6a8f8d1a6c4cec69df9bcbf2554c2dd8ad2b62d37f560e62",
+        "reference/spec.json": "2251f635b58e3cd6ebd605de97a46a3e3b04b9f16b61ca3ab2f1c78442861749",
+        "SKILL.md": "50b58b5b986456044c8e16feed7c8e0ce82d58a358e0e1ae45457fdc67bf202b"
       }
     },
     {
       "name": "float-near-critical",
+      "title": "浮时与次关键作业",
+      "version": 6,
+      "author": "武硕",
+      "bundle": "core",
+      "json_sha256": "9a48b8ee34eb8a981dc11289518e1fd15ea933dffa197163e5b097196c0b62fa",
       "folder": "p6-float-near-critical",
-      "title": "Float and near-critical",
-      "bundled_core": true,
-      "shop": "float-near-critical",
       "files": {
-        "SKILL.md": "6843ef0573d023c670cb882877a9d569e8f5630aae13fe76f7edb214873a94b8",
-        "reference/report.md": "7baa44c195a65abd2e2e818fe7cdd9d3ff60e7b0921493ede8b0bd57086924d3",
+        "p6mcp.json": "d6781bd50bcec6eb3568f1b6275ed0e0a9b89a92f206add6992822bfaf29f3cf",
         "reference/checks.md": "171e51d81dfc551722d93bda70468e21aa61b15138ec67e4c9f512ec25f24dd1",
-        "reference/spec.json": "58b856aa73a6e46d3a0cb925961a604da5bff15b68c94200745b5fec857634f8",
-        "reference/fields.md": "6c0806fbfdf1d9249196dd06e27053c5a1e7379d4d2b162a210b607b0a232b78",
         "reference/example.md": "d608c7bc48a5ccdb9253b329f13c097d837fa4ec69b6cf7f40ae167c661f71f1",
-        "p6mcp.json": "2eab624e6b04235d4fcc514fdf0cf9d42b6b7b4f86fda6c1b8052cd483828e17"
-      }
-    },
-    {
-      "name": "fragnet-insert",
-      "folder": "p6-fragnet-insert",
-      "title": "Fragnet insert",
-      "bundled_core": false,
-      "shop": "fragnet-insert",
-      "files": {
-        "SKILL.md": "c414a730b1c4de781a5a4e8ce86314e977786242786db7809cbc64d84b148c2b",
-        "reference/report.md": "a3009710721aa05fb5b77292c1692818d56e7862bea478cefd0ed07e965f0cc7",
-        "reference/checks.md": "8846899f321b741f3b5050445f2df97fdf3aaff6657bf40bad74a2cda4d618ef",
-        "reference/spec.json": "9753d89a55b37d27e8de341eb03f40a3b803bb7cfa9ee6edebd8241100c54ea0",
-        "reference/fields.md": "96b07a56b64031d10017cbf08571f163f03739b3ad1db5190af39e52a049ac8a",
-        "reference/example.md": "4587e8c33dd418a11e0809256b2e549e02ca241da8be0d39ac31d73dbf8b034c",
-        "p6mcp.json": "63bdb229630043d58a63c3888c3d1349c2e90ce1b7c498bfa78e89890d5d8bdf"
+        "reference/fields.md": "6c0806fbfdf1d9249196dd06e27053c5a1e7379d4d2b162a210b607b0a232b78",
+        "reference/report.md": "7baa44c195a65abd2e2e818fe7cdd9d3ff60e7b0921493ede8b0bd57086924d3",
+        "reference/spec.json": "58b856aa73a6e46d3a0cb925961a604da5bff15b68c94200745b5fec857634f8",
+        "SKILL.md": "6843ef0573d023c670cb882877a9d569e8f5630aae13fe76f7edb214873a94b8"
       }
     },
     {
       "name": "list",
+      "title": "按 EPS 浏览项目",
+      "version": 6,
+      "author": "武硕",
+      "bundle": "core",
+      "json_sha256": "69257343ffd6c5222a12d6d8b55c024130519cd497a5e43a83bfab089eea36e9",
       "folder": "p6-list",
-      "title": "List projects by EPS",
-      "bundled_core": true,
-      "shop": "list",
       "files": {
-        "SKILL.md": "bfaca5fa842475bff5207a9e7177bd7cc5276a09b3c194698a05f49ec90e001e",
-        "reference/report.md": "1c6e98404c0568721eca83f3af09cecfd3cdab03b55af35cf6bd802673a98356",
+        "p6mcp.json": "8509dff312d35c8745ec9dcfef15354c2fde8667a3a7a21de3d4b281020f4853",
         "reference/checks.md": "804469374c26576dc6cac382fbf65bec2e500cf629ef9a1c3769e161143f4dab",
-        "reference/spec.json": "39e7c59efff8acb03a6d3079e9d3bddd64c666383495c41e7353d6b359636b5c",
-        "reference/fields.md": "b7a2fc47fd9f353f570d473a274faadd74d07ed1443156dade2448d496152fa0",
         "reference/example.md": "140593130a4b7fdbf6c8f5935f89b12fd2a0f1cfc2530674a4d61d38de7d56f9",
-        "p6mcp.json": "cd430ee571560c3e89212c27531ba4e5d0fcd348dcc57b35c169c075de4441f9"
+        "reference/fields.md": "b7a2fc47fd9f353f570d473a274faadd74d07ed1443156dade2448d496152fa0",
+        "reference/report.md": "1c6e98404c0568721eca83f3af09cecfd3cdab03b55af35cf6bd802673a98356",
+        "reference/spec.json": "39e7c59efff8acb03a6d3079e9d3bddd64c666383495c41e7353d6b359636b5c",
+        "SKILL.md": "bfaca5fa842475bff5207a9e7177bd7cc5276a09b3c194698a05f49ec90e001e"
       }
     },
     {
       "name": "logic-date-integrity",
+      "title": "逻辑与日期一致性检查",
+      "version": 7,
+      "author": "武硕",
+      "bundle": "core",
+      "json_sha256": "8f79b090c943439176bf5d6ec00a83ab41edf6de9f256eafc8f3eab9a0d9e340",
       "folder": "p6-logic-date-integrity",
-      "title": "Logic and date integrity",
-      "bundled_core": true,
-      "shop": "logic-date-integrity",
       "files": {
-        "SKILL.md": "77129a6879753c1d25227c513c488681af7aa73bc7d22d298176fd25261ca794",
-        "reference/report.md": "8c82e2c29c10397dedee72c4175b8b33e602a8bc95f12c6e7288453768d85f5c",
+        "p6mcp.json": "3aa6e1b40d4621eac864766891b198ee7adf3e48606b3f26066145b3f0890147",
         "reference/checks.md": "e289b67832db529a70a96b512e3e5c016c62fbf37dd718382fd3c3317b9be9ad",
-        "reference/spec.json": "7b492231e99ccd3477a09fc3944c3d623d358d5c93ea04528594dc53bd2170ef",
-        "reference/fields.md": "6dfabac2426b61d195d7ee17decf7c21426eb8b7210b1a74ee303fe28062714f",
         "reference/example.md": "1fe0135ccfdabbf1971d6f35cf58089b99abb50bd2a7f10666a02a0d853013b2",
-        "p6mcp.json": "80827c4919a3a5d6812684b65bfd4a5b261231eb2f16861aa967cac4ccb5e31d"
+        "reference/fields.md": "6dfabac2426b61d195d7ee17decf7c21426eb8b7210b1a74ee303fe28062714f",
+        "reference/report.md": "8c82e2c29c10397dedee72c4175b8b33e602a8bc95f12c6e7288453768d85f5c",
+        "reference/spec.json": "7b492231e99ccd3477a09fc3944c3d623d358d5c93ea04528594dc53bd2170ef",
+        "SKILL.md": "77129a6879753c1d25227c513c488681af7aa73bc7d22d298176fd25261ca794"
       }
     },
     {
       "name": "lookahead-brief",
+      "title": "近期施工安排简报",
+      "version": 8,
+      "author": "武硕",
+      "bundle": "core",
+      "json_sha256": "38f420305a2edd418ebce9d9c6754c096294dce8735262624d064f0f21f55602",
       "folder": "p6-lookahead-brief",
-      "title": "Look-ahead brief",
-      "bundled_core": true,
-      "shop": "lookahead-brief",
       "files": {
-        "SKILL.md": "428af6200983ea17e1f2ae5d4ad37b7033e0a3710bbbbf457b34f641faa36666",
-        "reference/report.md": "04adee09743bf937bf79ed5b694412f246acf459d9f1509ae73969d111c1d81b",
+        "p6mcp.json": "3378a45605379fe1b31838a8f0b3a8037f3c6c64bfff991e641f4dbd8a5bb2aa",
         "reference/checks.md": "48abbb36ce8c25b7218aee94e0bf5f7f20aef799074cd4279016b83a33e7ca37",
-        "reference/spec.json": "0efbc2d5002e0529c26ac5f35ec7f0eee6c30d26c8e43e8ef8082f8e3383113a",
-        "reference/fields.md": "9fac41395146ce36cd79f001113f75fdd70494ae888b6d867d3df732771dffbe",
         "reference/example.md": "b7b2b8eced535c225a45ae7f308f622eb4277dbb4b41de25bb5c87e9254ee309",
-        "p6mcp.json": "5f5c3b3ac8a8e097fd7c5be5c899bb39bf83ec0e0a01ec459fff41de58132e5e"
-      }
-    },
-    {
-      "name": "lookahead-export",
-      "folder": "p6-lookahead-export",
-      "title": "Look-ahead workbook",
-      "bundled_core": false,
-      "shop": "lookahead-export",
-      "files": {
-        "SKILL.md": "c516b4d907d8572da281896a026003da0b96f0192c6f5e8894bfe888c19437fb",
-        "reference/report.md": "9c725497da481772bef23cb4a71c9990e254f6052431001dc06ab2b83e7246bb",
-        "reference/checks.md": "57bd4216164a256c280622e100cd562822bf19b160f4eedff2fdc41f1577ea8d",
-        "reference/spec.json": "8d700b10dcb3cd7401007e77af4985a6e1536029773833340f290b26c383623b",
-        "reference/fields.md": "c848d4b129f98cbe4679730338fc4adfdc65eea34eb0c58155c1fe49f16f37a4",
-        "reference/example.md": "823e0303c138f6c573df98b24dfa580a5cad3dce02a6d3222f3b61198f0c5847",
-        "p6mcp.json": "4db088d4f704708ceebb40375ea4bb00a544bf2f6cafb297794be13d24e4a4b7"
+        "reference/fields.md": "9fac41395146ce36cd79f001113f75fdd70494ae888b6d867d3df732771dffbe",
+        "reference/report.md": "04adee09743bf937bf79ed5b694412f246acf459d9f1509ae73969d111c1d81b",
+        "reference/spec.json": "0efbc2d5002e0529c26ac5f35ec7f0eee6c30d26c8e43e8ef8082f8e3383113a",
+        "SKILL.md": "428af6200983ea17e1f2ae5d4ad37b7033e0a3710bbbbf457b34f641faa36666"
       }
     },
     {
       "name": "milestone-tracker",
+      "title": "里程碑追踪",
+      "version": 6,
+      "author": "武硕",
+      "bundle": "core",
+      "json_sha256": "836f579f178c0d5f936a67d6f0807d31ad5ebe791986b1f1bd9f7e8cfa58463b",
       "folder": "p6-milestone-tracker",
-      "title": "Milestone tracker",
-      "bundled_core": true,
-      "shop": "milestone-tracker",
       "files": {
-        "SKILL.md": "5bd535fd7abba412667811863041822ae405e768b91d3b782082132da66247dc",
-        "reference/report.md": "9a6b725ff4234c7cd633d578b29e2d20815f18b07e1a2513cbdda0f94d64eac8",
+        "p6mcp.json": "2f4c110cd3659021ae3e139ef61305dd1170faab51db6641e9496bc9e64e889f",
         "reference/checks.md": "d195f23f0497f7d6fee2f62fdb7fe3d2610f269b32f858d02a27e6c44d5a491b",
-        "reference/spec.json": "d84a395ec48d54d535f1acdab234c9378b19493d03cd729ed5dc716b1c746d51",
-        "reference/fields.md": "2053441f2f9244ea635f5fce4f691e5126e6bf238cbde208b08483b73c5b85df",
         "reference/example.md": "971c8d9f281891475f3150978d9fb35b3c56b002220ca8acc001b11e53b756ab",
-        "p6mcp.json": "8855900f930f832d37102e0af4ea3af79a26c7c5fc1db322d411966e713d8e09"
-      }
-    },
-    {
-      "name": "monthly-progress-report",
-      "folder": "p6-monthly-progress-report",
-      "title": "Monthly progress report",
-      "bundled_core": false,
-      "shop": "monthly-progress-report",
-      "files": {
-        "SKILL.md": "59f2bc8ab97e44a19bcdf9196526551648acd3d476f149697196f683dc1fccba",
-        "reference/report.md": "afdd3a02079539467e9e7395092f565c6fd93fcc4d88f3089db8db78791a94df",
-        "reference/checks.md": "ae59921009680fb534adf711638c25450bdeb701a130f70c9433c4f739f215fe",
-        "reference/spec.json": "c19a4cd0b926068570846901479a7986234d815aaddea3691515c87e38b8e187",
-        "reference/fields.md": "0fc5e1776ac019dad901bf807f08eafc7ee32a190d1ccae62783c0b6c594a016",
-        "reference/example.md": "d98186f479fdf8ecfa6057a878dad8f10a294a22eb140bda9e4f1ebc051bbc2e",
-        "p6mcp.json": "1fde8454bf1c55d9eac3e199c06663783f7df4aecc1b73b3bbf44d2651e6990f"
-      }
-    },
-    {
-      "name": "portfolio-review",
-      "folder": "p6-portfolio-review",
-      "title": "Portfolio review",
-      "bundled_core": false,
-      "shop": "portfolio-review",
-      "files": {
-        "SKILL.md": "7058f2f767bffaba709a10b027f376133bfcc37711a89628441cd325e4bdab77",
-        "reference/report.md": "209b7b7090e8da51c7457f0ed7ca2f7856ea09cfe4aa379c35ba95d54360bffe",
-        "reference/checks.md": "805dc097d96884909c2c020beb61981b043410189fe3467da0481c3e9a2c07e9",
-        "reference/spec.json": "6c74a2e99f8276dd855430f3388498239803e436668b0ffc5eee8f1c24469870",
-        "reference/fields.md": "1c7a8e369a8630a4145deb6ff59417bef09e513b57563875319f81bbfcd3ac66",
-        "reference/example.md": "b2a8b539cff399894656c6b68449b41f69fe6af3663c593abfc638c8b756208f",
-        "p6mcp.json": "12a004a9cf1d505f926ce75f902ad595da73c77ec6fdf7f7e3b892e462c3f4e5"
+        "reference/fields.md": "2053441f2f9244ea635f5fce4f691e5126e6bf238cbde208b08483b73c5b85df",
+        "reference/report.md": "9a6b725ff4234c7cd633d578b29e2d20815f18b07e1a2513cbdda0f94d64eac8",
+        "reference/spec.json": "d84a395ec48d54d535f1acdab234c9378b19493d03cd729ed5dc716b1c746d51",
+        "SKILL.md": "5bd535fd7abba412667811863041822ae405e768b91d3b782082132da66247dc"
       }
     },
     {
       "name": "progress-earned-value",
+      "title": "挣值与进展分析",
+      "version": 7,
+      "author": "武硕",
+      "bundle": "core",
+      "json_sha256": "da010df25b404954123daf44677d7f536e64560bfaa0e66612f70a34e935c190",
       "folder": "p6-progress-earned-value",
-      "title": "Progress and earned value",
-      "bundled_core": true,
-      "shop": "progress-earned-value",
       "files": {
-        "SKILL.md": "1209519396edb205cb759b7c7bb871b3c611f4ee6ec9264aad1d6613c37065da",
-        "reference/report.md": "302ebe0586de992d84b892b2933fb827f7c73e490daf0e0c77576ed91e0284fe",
+        "p6mcp.json": "7a0f777c462725e449da6b341ca93212d9fcc906aca6fc56d71c5e9b5a78bc7f",
         "reference/checks.md": "f6a80b50afe2fd306d0cda3d26465cd3de32a6939d7dd1715f0bea1ad47e9937",
-        "reference/spec.json": "202b83079f4b1f86af2a8f6764acb8d73cc2d0465c82cc179123275188ac23cc",
-        "reference/fields.md": "dbd25aca36a295da9a90277b5a7681f18bce2bd6f063d7031f6e0008ee7c5c9b",
         "reference/example.md": "a7b6f28c66e66430822e4e2c197a4d47d7aaec12b7f7091953fe5e394e939a1e",
-        "p6mcp.json": "e8e6d800e19c1bacee33d0e2f903cfb96cf4f1debf45bf9fd0afbde87251f09b"
+        "reference/fields.md": "dbd25aca36a295da9a90277b5a7681f18bce2bd6f063d7031f6e0008ee7c5c9b",
+        "reference/report.md": "302ebe0586de992d84b892b2933fb827f7c73e490daf0e0c77576ed91e0284fe",
+        "reference/spec.json": "202b83079f4b1f86af2a8f6764acb8d73cc2d0465c82cc179123275188ac23cc",
+        "SKILL.md": "1209519396edb205cb759b7c7bb871b3c611f4ee6ec9264aad1d6613c37065da"
       }
     },
     {
       "name": "resource-loading-review",
+      "title": "资源负荷审查",
+      "version": 6,
+      "author": "武硕",
+      "bundle": "core",
+      "json_sha256": "0249b774b5817b2ea731f2fe1a7d71b6a9386cf3637f4900fcea937c53af54ca",
       "folder": "p6-resource-loading-review",
-      "title": "Resource loading review",
-      "bundled_core": true,
-      "shop": "resource-loading-review",
       "files": {
-        "SKILL.md": "fdf0c659de0f3f9e3b0ffae12c26aa97796a09b99dd54e5cd2a79b6b9981a678",
-        "reference/report.md": "a54c886196f602a88148396bc88510e8f3759c28bc372a8f9d4dae8ec52070d0",
+        "p6mcp.json": "db65ae431ef6fa15a143731f29307e0e1960dcca32bbe43aebe38836a5ebdba5",
         "reference/checks.md": "eebe0ca36bdd45abdefb95ec58d0c3748092e909db3b51121a14825955142af7",
-        "reference/spec.json": "099ab7d9d3402e80da8e88205a7af61c822a3c245271864baa40eea7f1d1d371",
-        "reference/fields.md": "d7e508cbcf5bc43fbef9c9d6e435b332054aef9c46f7648f46f410ddf61cc50e",
         "reference/example.md": "6c2f33404351bc273d8a6aa835ecc815e5fd5a873ebb3fdc0ddcba5893296b89",
-        "p6mcp.json": "d9d2a4031dc40506b4e12503324d76da2096cebedc06188f3cba405f11a88b33"
+        "reference/fields.md": "d7e508cbcf5bc43fbef9c9d6e435b332054aef9c46f7648f46f410ddf61cc50e",
+        "reference/report.md": "a54c886196f602a88148396bc88510e8f3759c28bc372a8f9d4dae8ec52070d0",
+        "reference/spec.json": "099ab7d9d3402e80da8e88205a7af61c822a3c245271864baa40eea7f1d1d371",
+        "SKILL.md": "fdf0c659de0f3f9e3b0ffae12c26aa97796a09b99dd54e5cd2a79b6b9981a678"
       }
     },
     {
       "name": "resource-wbs-summary",
+      "title": "按 WBS 汇总资源",
+      "version": 5,
+      "author": "武硕",
+      "bundle": "core",
+      "json_sha256": "509fbb3700c0c15640ff3c5d2bd44b284939ee3ea84ef8edfa9924ad64083f7c",
       "folder": "p6-resource-wbs-summary",
-      "title": "Resource and WBS summary",
-      "bundled_core": true,
-      "shop": "resource-wbs-summary",
       "files": {
-        "SKILL.md": "6bf3dffc45955d590741da763e91f737e2e66aa3ed24a40daa9af0939f563997",
-        "reference/report.md": "86d0da8aee2cb701afd8c0b18954a2a011e90b5fa9d0299d60ae4a5d9310e0f5",
+        "p6mcp.json": "c96997358fa68a23b13b24ad469927fb4c05f2b17f8bc676893243a65e2718c4",
         "reference/checks.md": "c3b26f027c0964a90d90433f36b937e7e9f64e7795f3796224537d3bf6b5eb50",
-        "reference/spec.json": "3caad408408caefe21a5a37021759bddc6027bcec28947d8b698ea1454149ac8",
-        "reference/fields.md": "0487bab72c7ba6b12326c88b5e9912c29a56a87b0d48f7acc232634e2cedb2f0",
         "reference/example.md": "aa0e0275e8711009caea30b59391d898d6b21873383396761d0e19cc57c0083d",
-        "p6mcp.json": "571dbe5f3342c53cafc36a696e48ff133d6bf3d2aa89f725bd5501453efd3a78"
-      }
-    },
-    {
-      "name": "schedule-fix-apply",
-      "folder": "p6-schedule-fix-apply",
-      "title": "Schedule fix apply",
-      "bundled_core": false,
-      "shop": "schedule-fix-apply",
-      "files": {
-        "SKILL.md": "fdcb2c683096f378fde08b373ab0f86d14cd69c073745c015aaa19ce4b9fc61c",
-        "reference/report.md": "38e3d621f0c7a3b72a211adf3d27e3db358c8e008b184e8b8b292f331e881a8d",
-        "reference/checks.md": "09cda044e2fc57d1d5c934c80468d2711fef9bd0e5df9f374af93a5338129462",
-        "reference/spec.json": "c367dbc1c49c127e1a81039051a7d9b1029f99148aaa7a45843206327e990a8e",
-        "reference/fields.md": "63b64a98134ba9cef1ebbd5810da728062dfa4abf0dcb709172772ad215f6f66",
-        "reference/example.md": "8e4fafa84fd298162cc1031647458ccaa0baed036da6ad2a347ba16e72a52d6a",
-        "p6mcp.json": "fb410ad63273741e6d326969a7def98ec58a251fafd4cc2fce064d8847b4e945"
+        "reference/fields.md": "0487bab72c7ba6b12326c88b5e9912c29a56a87b0d48f7acc232634e2cedb2f0",
+        "reference/report.md": "86d0da8aee2cb701afd8c0b18954a2a011e90b5fa9d0299d60ae4a5d9310e0f5",
+        "reference/spec.json": "3caad408408caefe21a5a37021759bddc6027bcec28947d8b698ea1454149ac8",
+        "SKILL.md": "6bf3dffc45955d590741da763e91f737e2e66aa3ed24a40daa9af0939f563997"
       }
     },
     {
       "name": "schedule-quality-audit",
+      "title": "进度计划质量审计",
+      "version": 10,
+      "author": "武硕",
+      "bundle": "core",
+      "json_sha256": "4c7f6ba93a7a0b94b0512c9fc9c4759f1d907a581cc42765021df4c54c4caa70",
       "folder": "p6-schedule-quality-audit",
-      "title": "Schedule quality audit",
-      "bundled_core": true,
-      "shop": "schedule-quality-audit",
       "files": {
-        "SKILL.md": "35235fc8a00ae04311ad219b7112beae5fa8929cdbd18d4502f51d13e6ab1f55",
-        "reference/report.md": "29beb3d087d07168d8c24b7c76a3ad7a728ce6d00077b6ed6f59e2c2922c0bec",
+        "p6mcp.json": "f44c65345ff02f54e3599256563b1b8d4612c226e4321a81bf39a49909893622",
         "reference/checks.md": "d9c5876e99e922fc7fab5ef803e5b89fc7576765daa1b8d1a829ce3b7127eac9",
-        "reference/spec.json": "b34570256276ecd8e950b70db7ad3f02f62ffaa12761c0736cdaa3d80fa18af4",
-        "reference/fields.md": "acba6d634782930beebb1500ff5975ebc083852b7fd4e2ef5f1725226d8cf08f",
         "reference/example.md": "0f4522e4a5ce6486d44fc88ab103c2985d44b67cbbf300cb58de2ffd3f3eb5af",
-        "p6mcp.json": "ade69819e5b9e2d4a22add86edeab3c5c3bcfda466f9fa9bdd490d0b5c017ad3"
+        "reference/fields.md": "acba6d634782930beebb1500ff5975ebc083852b7fd4e2ef5f1725226d8cf08f",
+        "reference/report.md": "29beb3d087d07168d8c24b7c76a3ad7a728ce6d00077b6ed6f59e2c2922c0bec",
+        "reference/spec.json": "b34570256276ecd8e950b70db7ad3f02f62ffaa12761c0736cdaa3d80fa18af4",
+        "SKILL.md": "35235fc8a00ae04311ad219b7112beae5fa8929cdbd18d4502f51d13e6ab1f55"
       }
     },
     {
       "name": "schedule-risk",
+      "title": "工期风险分析",
+      "version": 8,
+      "author": "武硕",
+      "bundle": "core",
+      "json_sha256": "ec648f8523f77765e76e7549a1ff5c18ce9556a5682124eaf90ae4b5e485f66c",
       "folder": "p6-schedule-risk",
-      "title": "Schedule risk (Monte Carlo)",
-      "bundled_core": true,
-      "shop": "schedule-risk",
       "files": {
-        "SKILL.md": "875f5a309b5a7e1f5b4b8980ef830ffc964ddae0d7d807ea7655dd22e7fb6f9b",
-        "reference/report.md": "904981cee36ad8ccbb1347306fe7a040496b5438b3cf7028832d51932812a17d",
+        "p6mcp.json": "b8f969f954ce795428fa9c4854b5c61366a1bcc8e8874e2a194ca6d18727e761",
         "reference/checks.md": "96b597402d16563770450410c3d1683f3cc18f61ec13b03c455393619726d696",
-        "reference/spec.json": "3cdc33983122148f3c70693e02e35f346db2eebb17a5abcb7d33ec168c18996d",
-        "reference/fields.md": "7bd2a7f7692b6ab090ce80bfeba0e962f493589a38ce74e86177721a789aee1e",
         "reference/example.md": "28b965f12345d7989f7959306b23e9b57636d3208b7d5a30c0c28ddc81c8100d",
-        "p6mcp.json": "cf005e2e7db38901e2f396bc0d9304f359a9debdb318b995d2e3a8ecab5c291f"
+        "reference/fields.md": "7bd2a7f7692b6ab090ce80bfeba0e962f493589a38ce74e86177721a789aee1e",
+        "reference/report.md": "904981cee36ad8ccbb1347306fe7a040496b5438b3cf7028832d51932812a17d",
+        "reference/spec.json": "3cdc33983122148f3c70693e02e35f346db2eebb17a5abcb7d33ec168c18996d",
+        "SKILL.md": "875f5a309b5a7e1f5b4b8980ef830ffc964ddae0d7d807ea7655dd22e7fb6f9b"
       }
     },
     {
       "name": "time-impact-analysis",
+      "title": "时间影响分析（TIA）",
+      "version": 6,
+      "author": "武硕",
+      "bundle": "core",
+      "json_sha256": "dedb2bd04124b2027137f9ec90788af5b3e111662c009b0d72bf5aa1ca197582",
       "folder": "p6-time-impact-analysis",
-      "title": "Time impact analysis (fragnet)",
-      "bundled_core": true,
-      "shop": "time-impact-analysis",
       "files": {
-        "SKILL.md": "c86aed844d9bc60fc62a2eef0aaf9e79487bb2021876984eab9a921b9834c79a",
-        "reference/report.md": "7d31bf1833d10d7e466ffb9445ae3b382673ede685fb4b2d1f64e7282899515a",
+        "p6mcp.json": "9b9af142148abe03de76048f874093b333d2c33615a0388b8133626250d91c91",
         "reference/checks.md": "3f995262bcc37af8134a0a4f273b35cd7f267e9b69dc378352cc1a81547e2df5",
-        "reference/spec.json": "8c57fc3bda26a29611ba2a702fc6be53b46a87f7b445b24fadb6196b63a0514c",
-        "reference/fields.md": "46ecb968e03122d914666bed21f93f14d0bd3a7fe78b119c041cd7f493081fd3",
         "reference/example.md": "128f609b589bf74e542f81837bb4eee35e3985cb5920973a123ca34649d825a8",
-        "p6mcp.json": "a28b7ea03ea6635c68df5e1e8d04b6711219319e1701d49f0c6cf0da003b867e"
+        "reference/fields.md": "46ecb968e03122d914666bed21f93f14d0bd3a7fe78b119c041cd7f493081fd3",
+        "reference/report.md": "7d31bf1833d10d7e466ffb9445ae3b382673ede685fb4b2d1f64e7282899515a",
+        "reference/spec.json": "8c57fc3bda26a29611ba2a702fc6be53b46a87f7b445b24fadb6196b63a0514c",
+        "SKILL.md": "c86aed844d9bc60fc62a2eef0aaf9e79487bb2021876984eab9a921b9834c79a"
       }
     },
     {
       "name": "trend-report",
+      "title": "项目趋势报告",
+      "version": 5,
+      "author": "武硕",
+      "bundle": "core",
+      "json_sha256": "abcfb0d4819e4c94620c88822afe725391c1ce9ec9accfbca34482723126f631",
       "folder": "p6-trend-report",
-      "title": "Trend across updates",
-      "bundled_core": true,
-      "shop": "trend-report",
       "files": {
-        "SKILL.md": "aabddd1ae0d6c1b00f4afe9cb441816accc93ea6ad1ddb8726efa441f10aea38",
-        "reference/report.md": "d904fb68c2a53ff7bbbfa45930a706c69bc4dac73ed4fd4b4d02e0697b62b0f7",
+        "p6mcp.json": "56a80228933531ebb2406fbabe3f543948aa015165a464e1f28289cd348a40d3",
         "reference/checks.md": "99b0b74f263298619ffa62957d66f3007bc100945b817640b2a52b8b8ee2bffd",
-        "reference/spec.json": "b9ea05ed4ec90e41ea5fa9678079e22531a3e094d4575de63052d101d63bcdcd",
-        "reference/fields.md": "70e7c30cecd242b28342de5f80b8a286d0a6ac88b6e1db7a1b665eaf72bedf8f",
         "reference/example.md": "2100babc87cbda299d06377d5bcc9f0bac7af914a7e763315d59c3259ff11579",
-        "p6mcp.json": "230ef1446d50b9141385828b191b252e9c22e7aa6eae0399bcb6b7a39cbdde0b"
+        "reference/fields.md": "70e7c30cecd242b28342de5f80b8a286d0a6ac88b6e1db7a1b665eaf72bedf8f",
+        "reference/report.md": "d904fb68c2a53ff7bbbfa45930a706c69bc4dac73ed4fd4b4d02e0697b62b0f7",
+        "reference/spec.json": "b9ea05ed4ec90e41ea5fa9678079e22531a3e094d4575de63052d101d63bcdcd",
+        "SKILL.md": "aabddd1ae0d6c1b00f4afe9cb441816accc93ea6ad1ddb8726efa441f10aea38"
       }
     },
     {
       "name": "update-import-safely",
+      "title": "进度更新导入",
+      "version": 6,
+      "author": "武硕",
+      "bundle": "core",
+      "json_sha256": "ec78dd90296a28aedd70d91ed3f37fbab1df8acc153893ac9291f3ff09921164",
       "folder": "p6-update-import-safely",
-      "title": "Update import (safe)",
-      "bundled_core": true,
-      "shop": "update-import-safely",
       "files": {
-        "SKILL.md": "8e602da8252f5ca9f5a3e7f097787334c278f7ee4ea74673b44d3231e1569f50",
-        "reference/report.md": "2de78556d796fa00fb6ff64468fc18fa3583c6f5bbac310145fc8755ba154e80",
+        "p6mcp.json": "5652ebc51e1d7862b754a3cd5e8e670d4e044c51a46dad4571d1d53801913301",
         "reference/checks.md": "01b59f83248c757eb66ea672c1ee2b981f19f3c226db5b2bb721583a21a4af89",
-        "reference/spec.json": "b150f4cf58e87421e178b79ac2355fa82a94ddb9888ddbd5c25f3d59ab5e01f8",
-        "reference/fields.md": "28d68063dacfb77d27becd4dd3ef4b4a75bdcb114750642c25ee51be866916c2",
         "reference/example.md": "e8c3fb33ef8005a2f9aea20b16df3b7cbfe856c760a6f0429ff8e56c93df4bd8",
-        "p6mcp.json": "689f207320f76306f5d034c6ac10814d4ced9d0f30f56be622968a4e8c7ae47a"
+        "reference/fields.md": "28d68063dacfb77d27becd4dd3ef4b4a75bdcb114750642c25ee51be866916c2",
+        "reference/report.md": "2de78556d796fa00fb6ff64468fc18fa3583c6f5bbac310145fc8755ba154e80",
+        "reference/spec.json": "b150f4cf58e87421e178b79ac2355fa82a94ddb9888ddbd5c25f3d59ab5e01f8",
+        "SKILL.md": "8e602da8252f5ca9f5a3e7f097787334c278f7ee4ea74673b44d3231e1569f50"
       }
     },
     {
       "name": "update-integrity-audit",
+      "title": "进度更新完整性检查",
+      "version": 8,
+      "author": "武硕",
+      "bundle": "core",
+      "json_sha256": "cd521c2b24db9c375b2d07bbf2c651b919e6120beadc9bc45d0d39791d89ed24",
       "folder": "p6-update-integrity-audit",
-      "title": "Update integrity audit",
-      "bundled_core": true,
-      "shop": "update-integrity-audit",
       "files": {
-        "SKILL.md": "b6d1330be06a9a12bba9bd69cdc4b1526176bb01faa83e9fe5693fffd1c5d18f",
-        "reference/report.md": "094fe1896d0e476b178cf8f1865269f02390f85d1443068946adda271e4f52f6",
+        "p6mcp.json": "4c1095f60a269a8bb4d9792c021d3a8bf13c12725d195b9622eb15df4a203e0c",
         "reference/checks.md": "f576f65c24ef53b8c21b30e3ae895c52ad7f7ee99c29db729eb8939b72bd2d6d",
-        "reference/spec.json": "9bebd522946a3ab9c6d241d8ff529ccaa9c67da87b605575add330648b024faf",
-        "reference/fields.md": "280858da659e8223b7de8acaa02812ecb8f5b315b75b3059252357ba7c4dd2a0",
         "reference/example.md": "9eaf8c2c0d48b61e0aafe7374949cc6b2fa948fb697a981a2fb9e530d10917ae",
-        "p6mcp.json": "c69586ce2cf9c3846807152d5e2f3e1c1d4ea11eb360b67de2d4f516c0840acc"
+        "reference/fields.md": "280858da659e8223b7de8acaa02812ecb8f5b315b75b3059252357ba7c4dd2a0",
+        "reference/report.md": "094fe1896d0e476b178cf8f1865269f02390f85d1443068946adda271e4f52f6",
+        "reference/spec.json": "9bebd522946a3ab9c6d241d8ff529ccaa9c67da87b605575add330648b024faf",
+        "SKILL.md": "b6d1330be06a9a12bba9bd69cdc4b1526176bb01faa83e9fe5693fffd1c5d18f"
       }
     },
     {
       "name": "weekly-update-review",
+      "title": "周进度复盘",
+      "version": 8,
+      "author": "武硕",
+      "bundle": "core",
+      "json_sha256": "1a9b1301e3174486d33ae203c19b820dd3ee5fc4465b7d54348227202c525995",
       "folder": "p6-weekly-update-review",
-      "title": "Weekly update review",
-      "bundled_core": true,
-      "shop": "weekly-update-review",
       "files": {
-        "SKILL.md": "68d4758bae0339240a140583e838c24f3e1612432ffc0db3ac182629567b8e6b",
-        "reference/report.md": "b1132d5119332da7c73c50f9bfe5e0967c63c5ac031d8fa9460bd3838f9b706e",
+        "p6mcp.json": "0edb63e1f43375227c71322e8321e68bbaf2245c149d48d3aa0952ffd2c1657f",
         "reference/checks.md": "de5ec51890a675aff87433be1f60784717f2edb9944c36c51ba1890e5850ef8b",
-        "reference/spec.json": "2617fdfb98a15deb108edcc9882df4d0c4cf9e3ab090de8a26895fe7e45dd9ee",
-        "reference/fields.md": "e6d11f2fc606f714883c6743c662be9d7765558831b8c93bb32b410e0c8265e4",
         "reference/example.md": "2f0f0320f9a1b984348e7a5f4a4249478c595752de08b2bc1b364a036c5b8f72",
-        "p6mcp.json": "40d899fb956bba032c4b0868c25bcd7363a7f2559be1cb706c1957b48560bd5f"
+        "reference/fields.md": "e6d11f2fc606f714883c6743c662be9d7765558831b8c93bb32b410e0c8265e4",
+        "reference/report.md": "b1132d5119332da7c73c50f9bfe5e0967c63c5ac031d8fa9460bd3838f9b706e",
+        "reference/spec.json": "2617fdfb98a15deb108edcc9882df4d0c4cf9e3ab090de8a26895fe7e45dd9ee",
+        "SKILL.md": "68d4758bae0339240a140583e838c24f3e1612432ffc0db3ac182629567b8e6b"
       }
     },
     {
-      "name": "p6-plan-cn",
+      "name": "activity-logic-trace",
+      "title": "作业逻辑追溯",
+      "version": 5,
+      "author": "武硕",
+      "bundle": "core",
+      "json_sha256": "d8d68c9ddee217a12e0deaafe56c1f0fe2b95204c53009d2389326a9a0983e37",
+      "folder": "p6-activity-logic-trace",
+      "files": {
+        "p6mcp.json": "405c2a1a0edeb61e44b07891a415cdf57a8cbf1e7860fb9a939bc2ce4de3b0b9",
+        "reference/checks.md": "f68345b6459dd961fc384e94dee3cd8e8f3d18c5d85d5056f3ec1f09d7514349",
+        "reference/example.md": "de6bf463f6ba77e8d7c35e411019c160933cf952c05868bf742e855f2b76f73c",
+        "reference/fields.md": "d1e68830cc21e5484cb150074e1c5296042bafa7016f63e517258f575b64fc1f",
+        "reference/report.md": "13e7162ffd5b2901695cd3effc920391252689a9b730f7415bbffa59b3081639",
+        "reference/spec.json": "45407287c7980f7cc9f8966721c36dd40a458207a6c166c99f0b80debdcbdc1b",
+        "SKILL.md": "7f008b495d7ea1e49c73e7bbf2fcb6b6e067032933d90c45bc72dc8673013046"
+      }
+    },
+    {
+      "name": "calendar-review",
+      "title": "项目日历复核",
+      "version": 5,
+      "author": "武硕",
+      "bundle": "core",
+      "json_sha256": "182a8d4b0b5fc94c9f3ace968b87765ec7b60ce50a7a0e9d3fa3fcc8913ea5ca",
+      "folder": "p6-calendar-review",
+      "files": {
+        "p6mcp.json": "60f0885f0d283b1c39af822163ccd1b63255685074b91a30bb0f90f3597af4ee",
+        "reference/checks.md": "07508729d85c18565e33fec21b9025ebfa6ee34184f553ce1dc76af634c304b7",
+        "reference/example.md": "a46e75b81a446ba1eed2cc0005f1b95ad9a0f68eda2d54cd9006608c7c3dcd8d",
+        "reference/fields.md": "8983eda76cd8d6f3faa5f997e02856fa405126feb26eb6dfb6306a00a9e443fa",
+        "reference/report.md": "8874fd30d2d779aae5fcb5993d30a4af691c514a1352f4b98aad47e77b552431",
+        "reference/spec.json": "21a63906071016ef7809ed3742db358e667fc772d0f92bcfb0a085782a39d6cf",
+        "SKILL.md": "f73b7965f454e894d455cb14f79239071e5a45e45089e59aa7f906f8cb7814ff"
+      }
+    },
+    {
+      "name": "coding-and-wbs-restructure",
+      "title": "作业编码与 WBS 重组",
+      "version": 3,
+      "author": "武硕",
+      "bundle": "core",
+      "json_sha256": "39a0070c4083a8640bf6f57ef499b4ada675bb5d332ceb8ea32f4363bb66f6e7",
+      "folder": "p6-coding-and-wbs-restructure",
+      "files": {
+        "p6mcp.json": "4d75cef0eaf4e3c5ddde9700a76fc7619ae814a293c2858f3a6700e5515b9ea7",
+        "reference/checks.md": "6232d57f78e03161e3a1735ba80887430ed0f4f49788478b59758d972b95654b",
+        "reference/example.md": "3c0cf3e5a51f74c16e987fd104fdc7f788be31e7c3618b44f018b774daea004c",
+        "reference/fields.md": "d44217ef4108a59d8be06f9429742dcc6a339cf6193e1333816fa2b80d1866ac",
+        "reference/report.md": "d3587e11320b58dc1898caf96617cdd247244c4e92582554d637ffec8f1d964b",
+        "reference/spec.json": "60c15447527e05823cf8345d1019e94b52bc783b1b8be48090ba64b244d95055",
+        "SKILL.md": "edacf262bc8cdb9e75cca03befaacfa0e84fd7f8f610b7a17d1c3a86e192dd15"
+      }
+    },
+    {
+      "name": "edit-audit-trail",
+      "title": "计划修改记录审计",
+      "version": 5,
+      "author": "武硕",
+      "bundle": "core",
+      "json_sha256": "ce8ce28c6d32654c5f41e57d864c6a8aa0d3822563f76212a3ea828193fad7df",
+      "folder": "p6-edit-audit-trail",
+      "files": {
+        "p6mcp.json": "6cd4377a747edf84fa329561b1a4f8e9eabf662077dfabc336a2c54d11d4c71c",
+        "reference/checks.md": "4697d5c580d3a950b28c47920126d543024a3fdcaede74a31d72997a265ca628",
+        "reference/example.md": "5b2f8dcd9cca17fffa1caee0f17fea0f201e2a2b5b12e61e54b427afb8dd40a6",
+        "reference/fields.md": "da2fa6052826789110b23de0e06c199d87a402cf048ac2a12e62e83d5029b511",
+        "reference/report.md": "89a4102c9499697915eb5fcc74b161e3d90dcb3087fe184bb9e8aaa5438525ae",
+        "reference/spec.json": "cc37941c2be9f0f69a8e8f4c0b2cf45f068779461a7be5d9f8c18f1961dcc9dd",
+        "SKILL.md": "c1b91fc746b436705c9f2dc6684204603514128c47b060d3465054f6c7b6041d"
+      }
+    },
+    {
+      "name": "export-html-dashboard",
+      "title": "导出 HTML 仪表板",
+      "version": 2,
+      "author": "武硕",
+      "bundle": "core",
+      "json_sha256": "ff49e1ec00ad586651c532e6a1f03ea3fb0d0efec4999e208fe53508f9be6b07",
+      "folder": "p6-export-html-dashboard",
+      "files": {
+        "p6mcp.json": "498b4939c5f8f768a263c22b8d0b52324a475252ca4fcab84f02938aa7d9610a",
+        "reference/checks.md": "62cd927d2788172338a91e9e39c7827c514c1b82bd32e2616b1e9e9e55d7490c",
+        "reference/example.md": "2cbc171dafae81a289722f523c615cf2efdb5328d8611a3539f0beda72817282",
+        "reference/fields.md": "2843e17834ff08348e9723173cf37596571df309f91a5f2fdfa555b6be1dedbb",
+        "reference/report.md": "f3cb3e044096c72a1a83a536bc5009a9e5df7c5f564912f118aa08a5ac1f7fc6",
+        "reference/spec.json": "0792fad372d5384796d395bda527b931d17669825a6e15cb523bc339b26c01bb",
+        "SKILL.md": "35029621efe8f7d81b8767d69024a67a0b0c0ccf947aad6e4046c3976363bef6"
+      }
+    },
+    {
+      "name": "fragnet-insert",
+      "title": "插入工作片段",
+      "version": 3,
+      "author": "武硕",
+      "bundle": "core",
+      "json_sha256": "f85be63bdeb5566640b7f39235dfade9543f371858f0d95e00ce68971c4fc362",
+      "folder": "p6-fragnet-insert",
+      "files": {
+        "p6mcp.json": "5a0a2a97b889b9b133360bc8339802d0d5abcb5ba03948f0904d525841bd73e4",
+        "reference/checks.md": "8846899f321b741f3b5050445f2df97fdf3aaff6657bf40bad74a2cda4d618ef",
+        "reference/example.md": "4587e8c33dd418a11e0809256b2e549e02ca241da8be0d39ac31d73dbf8b034c",
+        "reference/fields.md": "96b07a56b64031d10017cbf08571f163f03739b3ad1db5190af39e52a049ac8a",
+        "reference/report.md": "a3009710721aa05fb5b77292c1692818d56e7862bea478cefd0ed07e965f0cc7",
+        "reference/spec.json": "9753d89a55b37d27e8de341eb03f40a3b803bb7cfa9ee6edebd8241100c54ea0",
+        "SKILL.md": "c414a730b1c4de781a5a4e8ce86314e977786242786db7809cbc64d84b148c2b"
+      }
+    },
+    {
+      "name": "lookahead-export",
+      "title": "导出滚动计划",
+      "version": 4,
+      "author": "武硕",
+      "bundle": "core",
+      "json_sha256": "20cf3a09f51f96303a93aa3bc2308cf2ca5c647249c864cb5405c0ba44db4606",
+      "folder": "p6-lookahead-export",
+      "files": {
+        "p6mcp.json": "8bba128b0f0fd86b5acc63cd5de995301efd27dadb4fd6abe8f40a3b43196455",
+        "reference/checks.md": "57bd4216164a256c280622e100cd562822bf19b160f4eedff2fdc41f1577ea8d",
+        "reference/example.md": "823e0303c138f6c573df98b24dfa580a5cad3dce02a6d3222f3b61198f0c5847",
+        "reference/fields.md": "c848d4b129f98cbe4679730338fc4adfdc65eea34eb0c58155c1fe49f16f37a4",
+        "reference/report.md": "9c725497da481772bef23cb4a71c9990e254f6052431001dc06ab2b83e7246bb",
+        "reference/spec.json": "8d700b10dcb3cd7401007e77af4985a6e1536029773833340f290b26c383623b",
+        "SKILL.md": "c516b4d907d8572da281896a026003da0b96f0192c6f5e8894bfe888c19437fb"
+      }
+    },
+    {
+      "name": "monthly-progress-report",
+      "title": "月度进展报告",
+      "version": 4,
+      "author": "武硕",
+      "bundle": "core",
+      "json_sha256": "db0b74ad726bac934ebb03d0c6bd7c20952f12b7d63a53ce2a6d7d5606dc379b",
+      "folder": "p6-monthly-progress-report",
+      "files": {
+        "p6mcp.json": "a7004a7d376da63d8041ada8faff00c3bbe219d507e05a84dcbe9e74b11731cc",
+        "reference/checks.md": "ae59921009680fb534adf711638c25450bdeb701a130f70c9433c4f739f215fe",
+        "reference/example.md": "d98186f479fdf8ecfa6057a878dad8f10a294a22eb140bda9e4f1ebc051bbc2e",
+        "reference/fields.md": "0fc5e1776ac019dad901bf807f08eafc7ee32a190d1ccae62783c0b6c594a016",
+        "reference/report.md": "afdd3a02079539467e9e7395092f565c6fd93fcc4d88f3089db8db78791a94df",
+        "reference/spec.json": "c19a4cd0b926068570846901479a7986234d815aaddea3691515c87e38b8e187",
+        "SKILL.md": "59f2bc8ab97e44a19bcdf9196526551648acd3d476f149697196f683dc1fccba"
+      }
+    },
+    {
+      "name": "portfolio-review",
+      "title": "多项目进展评审",
+      "version": 4,
+      "author": "武硕",
+      "bundle": "core",
+      "json_sha256": "eb95e374d1b14c96f6cec341be46aa9465bbed77b970a646e0a8f3bc9428b409",
+      "folder": "p6-portfolio-review",
+      "files": {
+        "p6mcp.json": "73a80d47b21f94e4770383b20c05ab5903a3799fd2ad3763bcd95fa54d68bea5",
+        "reference/checks.md": "805dc097d96884909c2c020beb61981b043410189fe3467da0481c3e9a2c07e9",
+        "reference/example.md": "b2a8b539cff399894656c6b68449b41f69fe6af3663c593abfc638c8b756208f",
+        "reference/fields.md": "1c7a8e369a8630a4145deb6ff59417bef09e513b57563875319f81bbfcd3ac66",
+        "reference/report.md": "209b7b7090e8da51c7457f0ed7ca2f7856ea09cfe4aa379c35ba95d54360bffe",
+        "reference/spec.json": "6c74a2e99f8276dd855430f3388498239803e436668b0ffc5eee8f1c24469870",
+        "SKILL.md": "7058f2f767bffaba709a10b027f376133bfcc37711a89628441cd325e4bdab77"
+      }
+    },
+    {
+      "name": "schedule-fix-apply",
+      "title": "计划问题修复",
+      "version": 3,
+      "author": "武硕",
+      "bundle": "core",
+      "json_sha256": "a261f5c8ec15ed9b45c2eb9a5a33be61decd693c20015fc7bbaebde412e5bbe9",
+      "folder": "p6-schedule-fix-apply",
+      "files": {
+        "p6mcp.json": "b2f7dc03721c05eed2e9032a5d1fe88f9f57453428fd681e29f7c804862ad0d2",
+        "reference/checks.md": "09cda044e2fc57d1d5c934c80468d2711fef9bd0e5df9f374af93a5338129462",
+        "reference/example.md": "8e4fafa84fd298162cc1031647458ccaa0baed036da6ad2a347ba16e72a52d6a",
+        "reference/fields.md": "63b64a98134ba9cef1ebbd5810da728062dfa4abf0dcb709172772ad215f6f66",
+        "reference/report.md": "38e3d621f0c7a3b72a211adf3d27e3db358c8e008b184e8b8b292f331e881a8d",
+        "reference/spec.json": "c367dbc1c49c127e1a81039051a7d9b1029f99148aaa7a45843206327e990a8e",
+        "SKILL.md": "fdcb2c683096f378fde08b373ab0f86d14cd69c073745c015aaa19ce4b9fc61c"
+      }
+    },
+    {
+      "name": "change-closeout",
+      "title": "计划变更闭环复核",
+      "version": 2,
+      "author": "武硕",
+      "bundle": "local",
+      "json_sha256": "7b5843555be5ec835b050cc82b97133bb476b779525835bad9c930609a2f3a86"
+    },
+    {
+      "name": "plan-cn",
+      "title": "中文施工计划编制",
+      "version": 2,
+      "author": "武硕",
+      "bundle": "local",
+      "json_sha256": "158b4d1e1ec0976e578cef3312815cde1128d99b1a6dec1c073adf22e1f47e32",
       "folder": "p6-plan-cn",
-      "title": "编制中文施工计划",
-      "bundled_core": false,
-      "source": ".agents/skills/p6-plan-cn",
       "files": {
         "agents/openai.yaml": "8982653dc2ab92318cac8e2473c154ec6b925a12aa45fb39f33b6e803284cfb6",
         "SKILL.md": "4917f3612dff657ffbbf716937dcdf62e3a47ac2a2217f42ecd9b7681355df33"
       }
+    },
+    {
+      "name": "portfolio-actions",
+      "title": "多项目行动例会",
+      "version": 2,
+      "author": "武硕",
+      "bundle": "local",
+      "json_sha256": "1af2c50075bdd2f26573be578eecdc347e45e6f77b88d99ac4c66d20cc14e5ea"
+    },
+    {
+      "name": "weekly-constraints",
+      "title": "周计划就绪与约束清单",
+      "version": 2,
+      "author": "武硕",
+      "bundle": "local",
+      "json_sha256": "ea86c8d3a2b0d73325d60d838bfaeb1d2e04889888e6552ae30ebb165d66a448"
+    },
+    {
+      "name": "xer-handover",
+      "title": "XER 交接验收",
+      "version": 2,
+      "author": "武硕",
+      "bundle": "local",
+      "json_sha256": "fca9156e78ad4d593915a2abab09930e606db76ec8fcd1c73962c5498b8cccc5"
     }
   ]
 }

@@ -62,8 +62,8 @@ def test_no_skill_is_built_in():
 
 
 def test_bundled_core_skills(server):
-    """The copy of the core set shipped for offline first starts: the catalog's bytes (core.json sha256), the
-    shop's rules of this version, and the house rules in SKILL.md and every reference file."""
+    """The core set shipped for offline first starts: the distribution's bytes (core.json sha256 = the file
+    bytes), the shop's rules of this version, and the house rules in SKILL.md and every reference file."""
     head = core_skills.bundle()
     assert head["catalog"] == shop.REPO and [r["name"] for r in head["skills"]] == core_skills.names()
     assert core_skills.names(), "no bundled core skill"
@@ -75,8 +75,12 @@ def test_bundled_core_skills(server):
         assert it["version"] == row["version"] and it["sha256"] == row["sha256"] and shop.check_shared(it) == []
     for s in core_skills.bundled_skills():
         assert skills.house_problems(s, params(server)) == [], s.name
-        assert s.tools() and s.description.isascii() and skills._one_line(s.description), s.name
-        assert "{" not in skills.render(s, {a.name: "SAMPLE" for a in s.args}).replace('{"op"', ""), s.name
+        # Display text (title, description) is Chinese in this distribution; the instructions stay ASCII.
+        assert s.tools() and s.title and s.description and skills._one_line(s.description), s.name
+        assert s.template.isascii() and all(text.isascii() for _p, text in s.files), s.name
+        rendered = skills.render(s, {a.name: "SAMPLE" for a in s.args})
+        # Every argument placeholder is filled; literal JSON braces inside a template are allowed.
+        assert rendered and not any("{" + a.name + "}" in rendered for a in s.args), s.name
 
 
 def test_house_rules_read_the_reference_files_too(server):
@@ -299,9 +303,9 @@ def test_a_write_tool_only_mentioned_does_not_hide_a_read_only_skill():
     assert skills.missing_tools(call, "full", False) == ["p6_update_activities"]
     assert skills.missing_tools(step, "full", False) == ["p6_import_xer"]
     assert skills.missing_tools(by_hand, "full", False) == ["p6_update_activities"]
-    # the bundled core set: only the skill that really writes waits for the writes switch
+    # the bundled core set: only the skills that really write wait for the writes switch
     hidden = {s.name for s in core_skills.bundled_skills() if skills.missing_tools(s, "full", False)}
-    assert hidden == {"update-import-safely"}
+    assert hidden == {"update-import-safely", "coding-and-wbs-restructure", "fragnet-insert", "schedule-fix-apply"}
 
 
 def test_a_skill_naming_a_tool_removed_in_4_0_gets_the_migration_note():

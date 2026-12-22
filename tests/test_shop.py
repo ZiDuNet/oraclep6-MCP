@@ -375,7 +375,8 @@ def test_first_start_saves_and_rewrites_the_clients(profile):
     from p6mcp import local_skills
     offered = [skills.PREFIX + s.name for s in skills.offered("full", False, saved)]
     assert sorted(os.listdir(folder)) == sorted(offered)
-    assert set(local_skills.names()) - {"xer-handover"} <= {n[len(skills.PREFIX):] for n in offered}
+    # With writes off, the two write-capable local skills (xer-handover, plan-cn) are hidden.
+    assert set(local_skills.names()) - {"xer-handover", "plan-cn"} <= {n[len(skills.PREFIX):] for n in offered}
     for s in skills.offered("full", False, saved):
         assert (folder / skills.folder_name(s) / "SKILL.md").read_text(encoding="utf-8") == skills.skill_md(s)
         if s.name in CORE:

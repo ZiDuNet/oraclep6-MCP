@@ -116,7 +116,9 @@ def test_eppm_mode_hides_the_skills_whose_write_tools_the_working_copy_refuses(s
     from p6mcp.core import state
     core = [s.name for s in core_skills.bundled_skills()]
     raw = config.validate(dict(config.DEFAULTS, tool_profile="full", allow_writes=True))
-    for eppm, expected in ((None, core), ("srv", [n for n in core if n != "update-import-safely"])):
+    eppm_ok = [s.name for s in core_skills.bundled_skills() if registry._eppm_skill_ok(s)]
+    assert eppm_ok != core  # write tools the EPPM working copy refuses hide their skills
+    for eppm, expected in ((None, core), ("srv", eppm_ok)):
         monkeypatch.setattr(state, "STARTUP", dataclasses.replace(server.STARTUP, raw=raw, tool_profile="full",
                                                                    allow_writes=True, eppm=eppm))
         monkeypatch.setattr(registry, "PROMPTS", {})

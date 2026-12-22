@@ -1,47 +1,43 @@
 {
-  "schema": 1,
-  "kind": "p6mcp-skill",
-  "name": "export-dashboard",
-  "title": "Excel dashboard",
-  "description": "Excel project controls dashboard of a P6 project (one A3 page and detail sheets), then a short summary of its cards, counts, failed DCMA checks and warnings (the database is never written). Use when the user asks for an Excel dashboard or a one-page project report.",
   "args": [
     {
-      "name": "project",
+      "default": null,
       "description": "Project ID as shown in P6",
-      "default": null
+      "name": "project"
     },
     {
-      "name": "path",
+      "default": null,
       "description": "Full path of the .xlsx file to write",
-      "default": null
+      "name": "path"
     },
     {
-      "name": "baseline",
+      "default": "",
       "description": "Project ID of the baseline (empty = the project baseline)",
-      "default": ""
+      "name": "baseline"
     },
     {
-      "name": "prepared_by",
+      "default": "",
       "description": "Name printed under the title (may be empty)",
-      "default": ""
+      "name": "prepared_by"
     },
     {
-      "name": "revision",
+      "default": "",
       "description": "Revision printed under the title (may be empty)",
-      "default": ""
+      "name": "revision"
     },
     {
-      "name": "company",
+      "default": "",
       "description": "Company name in the sidebar (may be empty)",
-      "default": ""
+      "name": "company"
     },
     {
-      "name": "colors",
+      "default": "",
       "description": "Colors 'primary,accent' in hex, for example 1F3864,C00000 (may be empty)",
-      "default": ""
+      "name": "colors"
     }
   ],
-  "template": "Excel project controls dashboard of project {project}, written to {path}, then a short summary of its cards, counts, failed DCMA checks and warnings. The P6 database is never written.\n\nThis skill gives you every figure: you copy fields, you never compute them.\n- reference/spec.json: the calls, the slots (each a field of one call) and the tables.\n- reference/fields.md: for every slot and table column, its field, unit, format and meaning.\n- reference/report.md: the report to fill.\n- reference/checks.md: stop rules and checks to run before answering.\n- reference/example.md: the report filled on a demo project (an example of the format, not of the figures).\n\nCalls, in this order:\n1. sum = p6_project_summary(project=\"{project}\", baseline=\"{baseline}\"): data date, last F9, schedule state and the baseline used, before the file is written.\n2. dash = p6_export_dashboard(project=\"{project}\", path=\"{path}\", baseline=\"{baseline}\", prepared_by=\"{prepared_by}\", revision=\"{revision}\", company=\"{company}\", colors=\"{colors}\"): writes the workbook (never the database): the 7 cards as written, counts, failed DCMA checks, warnings.\nLeave out an argument whose value is empty (baseline, colors, company, prepared_by, revision).\n\nBetween the two calls and around call 2:\n- After call 1, if sum.schedule_state.stale is true or edited_since_last_schedule is not null, say so and\n  ask the user whether to export anyway or to press F9 in P6 first; wait for the answer. If\n  sum.baseline.used is null, say that the delayed count, the variance cards and the baseline bars will\n  stay empty.\n- If a file already exists at <path>, call 2 is refused: ask the user whether to replace it, and only on\n  a yes repeat call 2 with the same arguments and overwrite=true.\n- If the file is open in Excel, call 2 is refused: ask the user to close it, then run call 2 again.\n\nWrite the report:\n1. Start from reference/report.md. Replace each slot placeholder (a slot name in curly braces) by the field\n   named in spec.json slots (call and path), written in the slot's format (reference/fields.md). An argument\n   written <name> in these instructions is the placeholder of that name in curly braces in report.md and\n   checks.md: the value given (an empty optional argument is left out of the calls).\n2. Replace each line [table: name] by that table: one row per item of its list, in the order returned, at\n   most its cap, every cell in its column's format, the heads as in spec.json. A table with a totals entry\n   ends with its Total row, taken from the totals of its call, never from adding the rows. Only a table\n   built from the rows list of its call ends, when that call has more pages (next_offset not null), with\n   the line \"Showing the first <returned> of <total> <noun>.\" (returned and total of that call). A table\n   built from another list or dict of the call (weeks, paths, roots, causes, counts...) ends with \"Only the\n   first <cap> <noun> are shown.\" when that list is longer than the cap, and never with a Showing line. An\n   empty list gives the table's empty text; a call that failed or was skipped gives no table, and so does a\n   list under a part of the result that holds only an error.\n3. Keep the lines between [if: slot] and [end if] only when the slot is true (true, a number other than 0,\n   a text or list that is not empty, an ID - name whose ID is not null), the lines between [if not: slot]\n   and [end if] only when it is not; remove the markers.\n4. Numbers: take the number as written in the result and round it, halves away from zero, to the decimals\n   of its format (-104274.95 in n1 is -104,275.0); whole numbers and counts take a comma between thousands\n   (1,227), also in the Showing lines. A null value is written as the slot's or column's none text, and so\n   is an ID - name whose ID is null. A field that a result or a row leaves out is null (the app leaves null\n   values out of its rows).\n5. Never add, subtract, divide, count rows or match rows of two results: a figure that is not a slot or a\n   table cell is left out. Ignore the note fields of the tools unless a slot names them.\n6. Write the headings and sentences in the user's language; keep values, IDs, names and number formats\n   exactly as formatted.\n7. Run reference/checks.md before answering. Report a failed cross-check, never hide it; say nothing about\n   the checks that pass.\n\nFor this skill:\n- The card values (their text) and details are copied as returned; a | inside a cell is written /.\n- File paths are written exactly as returned.",
+  "author": "武硕",
+  "description": "汇总项目关键进度指标并导出仪表板，便于项目例会和管理层审阅。",
   "files": [
     {
       "path": "reference/report.md",
@@ -64,15 +60,20 @@
       "text": "# Excel dashboard of DEMO-SS225\n\nFile written: C:\\P6\\demo\\DEMO-SS225.xlsx. The P6 database was not changed.\n\nData date 2026-10-26, last schedule run (F9) 2026-10-26 17:30. Baseline: DEMO-SS225_BL.\n\n## Cards (as written on the Dashboard)\n\n| Card | Value | Detail |\n|-|-|-|\n| Overall Progress | 49.67% | Planned: 54.06%  /  Variance: -4.40% |\n| Critical Activities | 40 | Total float <= 0 d (project setting) |\n| Delayed Activities | 72 | Behind baseline by over 10 wd; 3 at risk |\n| Schedule Variance | -15.5% | Earned vs baseline planned (SPI 0.85) |\n| Forecast Completion | 05-Oct-27 | Baseline: 16 Aug 2027 (+36.0 wd) |\n| Remaining Duration | 235 d | Working days to the forecast finish |\n| Milestones Late | 8 | of 8 open milestones with a baseline |\n\n## Contents\n\n- Activities: 214; WBS nodes: 35; milestones: 11; critical activities: 40.\n\n## DCMA checks that fail\n\n| Failed check |\n|-|\n| lags |\n| fs_links |\n| high_float |\n| negative_float |\n| missed_tasks |\n| cpli |\n| bei |\n\n## Warnings\n\nNo warning.\n\n## How to use the file\n\n- The Dashboard sheet prints on one A3 landscape page and is protected without a password.\n- The Schedule Overview opens folded to WBS level 2: the outline buttons on the left unfold it.\n- The Critical Path sheet lists the P6 float paths of the last F9 (when P6 stored none, the near critical activities grouped by total float).\n- Every figure comes from the last F9: after changes in P6, press F9 and export again.\n"
     }
   ],
+  "kind": "p6mcp-skill",
+  "license": "Apache-2.0",
+  "min_app_version": "4.0.0",
+  "name": "export-dashboard",
+  "published_at": "2026-12-03T15:56:28Z",
+  "schema": 1,
+  "template": "Excel project controls dashboard of project {project}, written to {path}, then a short summary of its cards, counts, failed DCMA checks and warnings. The P6 database is never written.\n\nThis skill gives you every figure: you copy fields, you never compute them.\n- reference/spec.json: the calls, the slots (each a field of one call) and the tables.\n- reference/fields.md: for every slot and table column, its field, unit, format and meaning.\n- reference/report.md: the report to fill.\n- reference/checks.md: stop rules and checks to run before answering.\n- reference/example.md: the report filled on a demo project (an example of the format, not of the figures).\n\nCalls, in this order:\n1. sum = p6_project_summary(project=\"{project}\", baseline=\"{baseline}\"): data date, last F9, schedule state and the baseline used, before the file is written.\n2. dash = p6_export_dashboard(project=\"{project}\", path=\"{path}\", baseline=\"{baseline}\", prepared_by=\"{prepared_by}\", revision=\"{revision}\", company=\"{company}\", colors=\"{colors}\"): writes the workbook (never the database): the 7 cards as written, counts, failed DCMA checks, warnings.\nLeave out an argument whose value is empty (baseline, colors, company, prepared_by, revision).\n\nBetween the two calls and around call 2:\n- After call 1, if sum.schedule_state.stale is true or edited_since_last_schedule is not null, say so and\n  ask the user whether to export anyway or to press F9 in P6 first; wait for the answer. If\n  sum.baseline.used is null, say that the delayed count, the variance cards and the baseline bars will\n  stay empty.\n- If a file already exists at <path>, call 2 is refused: ask the user whether to replace it, and only on\n  a yes repeat call 2 with the same arguments and overwrite=true.\n- If the file is open in Excel, call 2 is refused: ask the user to close it, then run call 2 again.\n\nWrite the report:\n1. Start from reference/report.md. Replace each slot placeholder (a slot name in curly braces) by the field\n   named in spec.json slots (call and path), written in the slot's format (reference/fields.md). An argument\n   written <name> in these instructions is the placeholder of that name in curly braces in report.md and\n   checks.md: the value given (an empty optional argument is left out of the calls).\n2. Replace each line [table: name] by that table: one row per item of its list, in the order returned, at\n   most its cap, every cell in its column's format, the heads as in spec.json. A table with a totals entry\n   ends with its Total row, taken from the totals of its call, never from adding the rows. Only a table\n   built from the rows list of its call ends, when that call has more pages (next_offset not null), with\n   the line \"Showing the first <returned> of <total> <noun>.\" (returned and total of that call). A table\n   built from another list or dict of the call (weeks, paths, roots, causes, counts...) ends with \"Only the\n   first <cap> <noun> are shown.\" when that list is longer than the cap, and never with a Showing line. An\n   empty list gives the table's empty text; a call that failed or was skipped gives no table, and so does a\n   list under a part of the result that holds only an error.\n3. Keep the lines between [if: slot] and [end if] only when the slot is true (true, a number other than 0,\n   a text or list that is not empty, an ID - name whose ID is not null), the lines between [if not: slot]\n   and [end if] only when it is not; remove the markers.\n4. Numbers: take the number as written in the result and round it, halves away from zero, to the decimals\n   of its format (-104274.95 in n1 is -104,275.0); whole numbers and counts take a comma between thousands\n   (1,227), also in the Showing lines. A null value is written as the slot's or column's none text, and so\n   is an ID - name whose ID is null. A field that a result or a row leaves out is null (the app leaves null\n   values out of its rows).\n5. Never add, subtract, divide, count rows or match rows of two results: a figure that is not a slot or a\n   table cell is left out. Ignore the note fields of the tools unless a slot names them.\n6. Write the headings and sentences in the user's language; keep values, IDs, names and number formats\n   exactly as formatted.\n7. Run reference/checks.md before answering. Report a failed cross-check, never hide it; say nothing about\n   the checks that pass.\n\nFor this skill:\n- The card values (their text) and details are copied as returned; a | inside a cell is written /.\n- File paths are written exactly as returned.",
+  "title": "导出项目仪表板",
   "tools": [
     "p6_export_dashboard",
     "p6_list_projects",
     "p6_project_summary"
   ],
+  "version": 5,
   "writes": false,
-  "min_app_version": "4.0.0",
-  "author": "nizarhamza",
-  "license": "Apache-2.0",
-  "version": 4,
-  "published_at": "2026-12-03T15:56:28Z"
+  "max_app_version": null
 }

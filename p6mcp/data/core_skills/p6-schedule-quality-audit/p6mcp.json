@@ -46,5 +46,6 @@
     "p6_redundant_links"
   ],
   "writes": false,
-  "min_app_version": "4.4.1"
+  "min_app_version": "4.4.1",
+  "author": "武硕"
 }

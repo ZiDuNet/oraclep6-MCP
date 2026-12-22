@@ -322,6 +322,8 @@ def test_admin_edits_skill_and_release_metadata(client, monkeypatch):
         None,
     )
     assert json.loads(skill["content_json"])["title"] == "编辑后的技能"
+    assert json.loads(skill["content_json"])["author"] == "计划管理团队"
+    assert json.loads(skill["content_json"])["description"] == "编辑后的公开简介"
 
     from app import web_admin
 
@@ -360,6 +362,34 @@ def test_admin_edits_skill_and_release_metadata(client, monkeypatch):
     ) == ("beta", "编辑后的说明", 1, 25, "4.5.0", 0)
     assert f'data-open="edit-skill-{skill_id}"' in client.get("/admin/skills").text
     assert f'data-open="edit-release-{release_id}"' in client.get("/admin/updates").text
+
+
+def test_admin_skill_list_shows_only_the_latest_version(client):
+    login(client)
+    item = sample_skill("versioned-skill")
+    ids = []
+    for title in ("第一版", "第二版"):
+        uploaded = client.post(
+            "/admin/skills/upload",
+            data={"title": title, "author": "武硕", "visibility": "public", "min_app_version": "4.4.1", "publish": "1"},
+            files={"file": ("versioned-skill.json", json.dumps(dict(item, title=title)).encode(), "application/json")},
+            follow_redirects=False,
+        )
+        assert uploaded.status_code == 303
+        with client.db.read() as con:
+            ids.append(
+                con.execute(
+                    "SELECT id FROM skills WHERE name='versioned-skill' ORDER BY version DESC LIMIT 1"
+                ).fetchone()[0]
+            )
+    assert ids[0] != ids[1]
+    page = client.get("/admin/skills").text
+    assert f'data-open="edit-skill-{ids[1]}"' in page
+    assert f'data-open="edit-skill-{ids[0]}"' not in page
+    with client.db.read() as con:
+        latest = con.execute("SELECT * FROM skills WHERE id=?", (ids[1],)).fetchone()
+    assert (latest["version"], latest["author"]) == (2, "武硕")
+    assert json.loads(latest["content_json"])["author"] == "武硕"
 
 
 def test_device_flow_signed_entitlement_and_refresh_reuse(client):

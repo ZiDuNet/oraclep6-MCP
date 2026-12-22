@@ -122,6 +122,7 @@ def save_skill(
         **item,
         "title": title or item["name"],
         "description": description,
+        "author": author,
         "min_app_version": min_app,
         "max_app_version": max_app or None,
     }
@@ -526,7 +527,13 @@ def group_update(
 @app.get("/admin/skills")
 def skills_page(request: Request, user=Depends(admin)):
     with db.read() as con:
-        rows = con.execute("SELECT * FROM skills ORDER BY name,version DESC").fetchall()
+        # One row per skill name: its latest version. Older versions stay in the table (catalog history
+        # and client rollback evidence) but would otherwise fill the editor with duplicates.
+        rows = con.execute(
+            """SELECT * FROM skills s
+               WHERE s.version=(SELECT MAX(s2.version) FROM skills s2 WHERE s2.name=s.name)
+               ORDER BY s.name"""
+        ).fetchall()
         groups = con.execute("SELECT * FROM groups ORDER BY name").fetchall()
         assigned = con.execute("SELECT * FROM skill_groups").fetchall()
     return render(request, "admin/skills.html", skills=rows, groups=groups, assigned=assigned, user=user)

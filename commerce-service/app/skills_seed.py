@@ -33,7 +33,7 @@ def seed_skills(con) -> None:
                 int(item.get("version", 1)),
                 title,
                 description,
-                item.get('author') or "PrimaPilot",
+                item.get('author') or "武硕",
                 category,
                 content,
                 hashlib.sha256(content.encode()).hexdigest(),

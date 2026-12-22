@@ -4,23 +4,28 @@
   "skills": [
     {
       "name": "change-closeout",
-      "version": 1,
-      "sha256": "5ef9a09caaf7d42f3147f57e8ffdc7b55597825f3d1d65addfe57f95e45af237"
+      "version": 2,
+      "sha256": "7b5843555be5ec835b050cc82b97133bb476b779525835bad9c930609a2f3a86"
+    },
+    {
+      "name": "plan-cn",
+      "version": 2,
+      "sha256": "158b4d1e1ec0976e578cef3312815cde1128d99b1a6dec1c073adf22e1f47e32"
     },
     {
       "name": "portfolio-actions",
-      "version": 1,
-      "sha256": "fc764b4410bed8669205a2e0d36cdd624610ee870ad39916d97591c220c19070"
+      "version": 2,
+      "sha256": "1af2c50075bdd2f26573be578eecdc347e45e6f77b88d99ac4c66d20cc14e5ea"
     },
     {
       "name": "weekly-constraints",
-      "version": 1,
-      "sha256": "792d002848c09f805365ccda33f7effa9bca7e1b7123b139664f4940990f15c7"
+      "version": 2,
+      "sha256": "ea86c8d3a2b0d73325d60d838bfaeb1d2e04889888e6552ae30ebb165d66a448"
     },
     {
       "name": "xer-handover",
-      "version": 1,
-      "sha256": "271ad50cc1df887487580a2f5fe7a9daf7f0f3e3014715f6e80a98e569fa369b"
+      "version": 2,
+      "sha256": "fca9156e78ad4d593915a2abab09930e606db76ec8fcd1c73962c5498b8cccc5"
     }
   ]
 }

@@ -41,7 +41,7 @@ def main() -> None:
                 item=item,
                 title=item.get("title", item["name"]),
                 description=item["description"],
-                author=item.get("author", "PrimaPilot"),
+                author=item.get("author") or "武硕",
                 category="精选",
                 visibility="public",
                 featured=True,
