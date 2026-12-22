@@ -175,6 +175,12 @@ tbody tr:hover { background: #fbfdfe; }
 .avatar { display: grid; place-items: center; width: 36px; height: 36px; border-radius: 50%; background: #dfebf3; color: var(--navy); font-weight: 700; }
 .admin-actions { display: flex; gap: 10px; justify-content: flex-end; margin-bottom: 18px; }
 .admin-actions .page-intro { margin-right: auto; }
+.panel-action { margin: 16px 23px 20px; }
+.row-actions { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+.row-actions form { margin: 0; }
+.field-label { display: block; margin-bottom: 6px; color: var(--muted); font-size: 12px; font-weight: 600; }
+.form-note { padding: 10px 12px; border-radius: 6px; background: #f3f7fa; color: var(--muted); font-size: 12px; }
+.skill-editor textarea { max-width: none; }
 .user-form { min-width: 220px; }
 .user-form .inline { margin-top: 7px; }
 .user-form select { font-size: 12px; padding: 5px; min-height: 34px; }

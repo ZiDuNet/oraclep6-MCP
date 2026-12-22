@@ -29,7 +29,7 @@ with sync_playwright() as playwright:
         page.wait_for_load_state("networkidle")
     row = page.locator("tr").filter(has_text="demo@p6.local")
     row.get_by_text("精选用户", exact=True).check()
-    row.get_by_role("button", name="保存", exact=True).click()
+    row.get_by_role("button", name="保存权限", exact=True).click()
     page.wait_for_load_state("networkidle")
     row = page.locator("tr").filter(has_text="demo@p6.local")
     if "未开通" in row.inner_text():

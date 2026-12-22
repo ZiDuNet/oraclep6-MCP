@@ -136,6 +136,7 @@ def test_installer_script_is_consistent():
     for cid in BY_ID:  # every adapter is offered by the installer
         assert f"clients register {cid}" in text and f"ClientDetected('{cid}')" in text
     assert "PrivilegesRequired=lowest" in text
+    assert "LicenseFile=" not in text and '#ifexist "..\\LICENSE"' not in text
     # An AppMutex check runs before PrepareToInstall and blocks manual installation with a "close PrimaPilot"
     # prompt. Setup must end the old processes itself instead.
     assert "AppMutex=" not in text

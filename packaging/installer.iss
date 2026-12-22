@@ -46,9 +46,6 @@ RestartApplications=no
 ; every manual install writes %TEMP%\Setup Log <date> #<n>.txt (a 3.0.0 install that copied no file left no trace);
 ; automatic updates pass /LOG (updates.py), which writes the log in the updates folder instead
 SetupLogging=yes
-#ifexist "..\LICENSE"
-LicenseFile=..\LICENSE
-#endif
 #ifdef SIGN
 SignTool=p6sign
 SignedUninstaller=yes

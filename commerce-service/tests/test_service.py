@@ -160,6 +160,206 @@ def test_admin_http_user_group_and_subscription_workflow(client):
         assert sub["plan_id"] == plan_id
 
 
+def test_admin_edits_user_group_plan_and_product(client):
+    from app.security import verify_password
+
+    login(client)
+    uid = make_user(client, "edit-me@test.local")
+    profile = client.post(
+        f"/admin/users/{uid}/profile",
+        data={"email": "edited@test.local", "name": "修改后的姓名", "password": "new-password-2026"},
+        follow_redirects=False,
+    )
+    assert profile.status_code == 303
+    with client.db.read() as con:
+        user = con.execute("SELECT * FROM users WHERE id=?", (uid,)).fetchone()
+    assert (user["email"], user["name"]) == ("edited@test.local", "修改后的姓名")
+    assert verify_password("new-password-2026", user["password_hash"])
+    login(client, "edited@test.local", "new-password-2026")
+    login(client)
+
+    group = client.post(
+        "/admin/groups/create",
+        data={"name": "编辑前分组", "description": "旧说明"},
+        follow_redirects=False,
+    )
+    assert group.status_code == 303
+    with client.db.read() as con:
+        group_id = con.execute("SELECT id FROM groups WHERE name='编辑前分组'").fetchone()[0]
+    group = client.post(
+        f"/admin/groups/{group_id}/update",
+        data={"name": "编辑后分组", "description": "新说明"},
+        follow_redirects=False,
+    )
+    assert group.status_code == 303
+    with client.db.read() as con:
+        assert tuple(con.execute("SELECT name,description FROM groups WHERE id=?", (group_id,)).fetchone()) == (
+            "编辑后分组",
+            "新说明",
+        )
+
+    plan = client.post(
+        "/admin/plans/create",
+        data={"code": "editable", "name": "旧套餐", "seats": "1", "shop": "1", "data_sources": ["database"]},
+        follow_redirects=False,
+    )
+    assert plan.status_code == 303
+    with client.db.read() as con:
+        plan_id = con.execute("SELECT id FROM plans WHERE code='editable'").fetchone()[0]
+    plan = client.post(
+        f"/admin/plans/{plan_id}/update",
+        data={
+            "code": "edited-plan",
+            "name": "新套餐",
+            "seats": "3",
+            "writes": ["0", "1"],
+            "shop": ["0"],
+            "data_sources": ["database", "eppm"],
+        },
+        follow_redirects=False,
+    )
+    assert plan.status_code == 303
+    with client.db.read() as con:
+        plan_row = con.execute("SELECT * FROM plans WHERE id=?", (plan_id,)).fetchone()
+    assert (plan_row["code"], plan_row["name"], plan_row["seats"]) == ("edited-plan", "新套餐", 3)
+    assert json.loads(plan_row["features_json"]) == {
+        "writes": True,
+        "shop": False,
+        "data_sources": ["database", "eppm"],
+    }
+
+    product = client.post(
+        "/admin/products/create",
+        data={
+            "sku": "editable-365",
+            "name": "旧商品",
+            "description": "旧说明",
+            "price_yuan": "19.90",
+            "duration_days": "365",
+            "plan_id": str(plan_id),
+            "sort_order": "1",
+        },
+        follow_redirects=False,
+    )
+    assert product.status_code == 303
+    with client.db.read() as con:
+        product_id = con.execute("SELECT id FROM products WHERE sku='editable-365'").fetchone()[0]
+    product = client.post(
+        f"/admin/products/{product_id}/update",
+        data={
+            "sku": "edited-30",
+            "name": "新商品",
+            "description": "新说明",
+            "price_yuan": "29.90",
+            "duration_days": "30",
+            "plan_id": str(plan_id),
+            "sort_order": "2",
+            "active": ["0"],
+        },
+        follow_redirects=False,
+    )
+    assert product.status_code == 303
+    with client.db.read() as con:
+        product_row = con.execute("SELECT * FROM products WHERE id=?", (product_id,)).fetchone()
+    assert (
+        product_row["sku"],
+        product_row["name"],
+        product_row["price_fen"],
+        product_row["duration_days"],
+        product_row["active"],
+    ) == ("edited-30", "新商品", 2990, 30, 0)
+
+    users_page = client.get("/admin/users").text
+    assert f'data-open="edit-user-{uid}"' in users_page
+    assert f'data-open="edit-group-{group_id}"' in users_page
+    commerce_page = client.get("/admin/commerce").text
+    assert f'data-open="edit-plan-{plan_id}"' in commerce_page
+    assert f'data-open="edit-product-{product_id}"' in commerce_page
+
+
+def test_admin_edits_skill_and_release_metadata(client, monkeypatch):
+    login(client)
+    item = sample_skill("editable-skill")
+    uploaded = client.post(
+        "/admin/skills/upload",
+        data={"visibility": "public", "min_app_version": "4.4.1", "publish": "1"},
+        files={"file": ("skill.json", json.dumps(item).encode(), "application/json")},
+        follow_redirects=False,
+    )
+    assert uploaded.status_code == 303
+    with client.db.read() as con:
+        skill_id = con.execute("SELECT id FROM skills WHERE name='editable-skill'").fetchone()[0]
+    edited = client.post(
+        f"/admin/skills/{skill_id}/visibility",
+        data={
+            "title": "编辑后的技能",
+            "author": "计划管理团队",
+            "category": "进度控制",
+            "description": "编辑后的公开简介",
+            "visibility": "public",
+            "min_app_version": "4.5.0",
+            "max_app_version": "4.9.9",
+            "featured": ["0", "1"],
+            "published": ["0"],
+        },
+        follow_redirects=False,
+    )
+    assert edited.status_code == 303
+    with client.db.read() as con:
+        skill = con.execute("SELECT * FROM skills WHERE id=?", (skill_id,)).fetchone()
+    assert (skill["title"], skill["author"], skill["category"], skill["description"]) == (
+        "编辑后的技能",
+        "计划管理团队",
+        "进度控制",
+        "编辑后的公开简介",
+    )
+    assert (skill["min_app_version"], skill["max_app_version"], skill["featured"], skill["published_at"]) == (
+        "4.5.0",
+        "4.9.9",
+        1,
+        None,
+    )
+    assert json.loads(skill["content_json"])["title"] == "编辑后的技能"
+
+    from app import web_admin
+
+    monkeypatch.setattr(web_admin, "installer_product_version", lambda path: "4.6.0")
+    upload = client.post(
+        "/admin/updates/upload",
+        data={"version": "4.6.0", "channel": "stable", "notes": "初版说明", "percent": "100"},
+        files={"file": ("PrimaPilot-Setup-4.6.0.exe", b"installer", "application/octet-stream")},
+        follow_redirects=False,
+    )
+    assert upload.status_code == 303
+    with client.db.read() as con:
+        release_id = con.execute("SELECT id FROM releases WHERE version='4.6.0'").fetchone()[0]
+    edited_release = client.post(
+        f"/admin/releases/{release_id}/update",
+        data={
+            "channel": "beta",
+            "notes": "编辑后的说明",
+            "mandatory": ["0", "1"],
+            "percent": "25",
+            "min_app_version": "4.5.0",
+            "revoked": ["0"],
+        },
+        follow_redirects=False,
+    )
+    assert edited_release.status_code == 303
+    with client.db.read() as con:
+        release = con.execute("SELECT * FROM releases WHERE id=?", (release_id,)).fetchone()
+    assert (
+        release["channel"],
+        release["notes"],
+        release["mandatory"],
+        release["percent"],
+        release["min_app_version"],
+        release["revoked"],
+    ) == ("beta", "编辑后的说明", 1, 25, "4.5.0", 0)
+    assert f'data-open="edit-skill-{skill_id}"' in client.get("/admin/skills").text
+    assert f'data-open="edit-release-{release_id}"' in client.get("/admin/updates").text
+
+
 def test_device_flow_signed_entitlement_and_refresh_reuse(client):
     uid = make_user(client)
     first = authorize_device(client, uid)
@@ -431,6 +631,17 @@ def create_paid_order(client):
     }
 
 
+def test_admin_cancels_pending_order(client):
+    create_paid_order(client)
+    with client.db.read() as con:
+        order_id = con.execute("SELECT id FROM orders WHERE order_no='P6TESTORDER1'").fetchone()[0]
+    assert f"/admin/orders/{order_id}/cancel" in client.get("/admin/commerce").text
+    response = client.post(f"/admin/orders/{order_id}/cancel", follow_redirects=False)
+    assert response.status_code == 303
+    with client.db.read() as con:
+        assert con.execute("SELECT status FROM orders WHERE id=?", (order_id,)).fetchone()[0] == "cancelled"
+
+
 def test_epay_callback_is_signed_and_idempotent(client):
     data = create_paid_order(client)
     data["sign"] = epay_sign(data, "test-merchant-key")
@@ -564,21 +775,22 @@ def test_real_client_login_catalog_and_signed_update_download(client, tmp_path, 
     finally:
         sys.path.pop(0)
     package = b"client integration signed installer"
+    target_version = "4.5.0"
     with client.db.transaction() as con:
         path = (__import__("app.main", fromlist=["settings"]).settings.data_dir
-                / "files/releases/PrimaPilot-Setup-4.5.0.exe")
+                / f"files/releases/PrimaPilot-Setup-{target_version}.exe")
         path.parent.mkdir(parents=True, exist_ok=True)
         path.write_bytes(package)
         con.execute(
             """INSERT INTO releases(version,channel,file_name,sha256,size,storage_path,published_at,created_at)
                VALUES(?,?,?,?,?,?,?,?)""",
             (
-                "4.5.0",
+                target_version,
                 "stable",
-                "PrimaPilot-Setup-4.5.0.exe",
+                f"PrimaPilot-Setup-{target_version}.exe",
                 hashlib.sha256(package).hexdigest(),
                 len(package),
-                "files/releases/PrimaPilot-Setup-4.5.0.exe",
+                f"files/releases/PrimaPilot-Setup-{target_version}.exe",
                 iso(),
                 iso(),
             ),
@@ -586,6 +798,7 @@ def test_real_client_login_catalog_and_signed_update_download(client, tmp_path, 
     monkeypatch.setattr(commercial, "request", api)
     # This integration test exercises signing, authorization and download with a small
     # synthetic payload. The real PE version parser and client rejection are tested separately.
+    monkeypatch.setattr(updates, "__version__", "4.4.1")
     monkeypatch.setattr(updates, "installer_version", lambda path, expected=None: expected)
     info = updates.check("4.4.1")
     assert info["newer"] and info["cloud"] and info["error"] is None, (

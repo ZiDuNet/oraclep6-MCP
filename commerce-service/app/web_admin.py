@@ -5,6 +5,7 @@ import json
 import os
 import re
 from datetime import timedelta
+from decimal import Decimal, InvalidOperation
 from pathlib import Path
 from uuid import uuid4
 
@@ -12,9 +13,11 @@ from fastapi import Depends, File, Form, HTTPException, Request, UploadFile
 
 from .db import iso, now
 from .main import admin, app, db, flash, render, settings, signer
+from .security import hash_password
 from .services import (
     create_user,
     installer_product_version,
+    normalize_login,
     parse_skill,
     parse_time,
     subscription,
@@ -25,12 +28,21 @@ from .services import (
 AUDIT_LABELS = {
     "user.create": "创建用户",
     "user.update": "修改用户权限",
+    "user.profile": "修改用户资料",
     "subscription.grant": "开通或续期订阅",
     "group.create": "创建用户组",
+    "group.update": "修改用户组",
     "skill.publish": "发布技能",
-    "skill.visibility": "修改技能发布设置",
+    "skill.update": "编辑技能",
+    "skill.visibility": "编辑技能",
+    "product.create": "创建商品",
+    "product.update": "编辑商品",
+    "plan.create": "创建套餐",
+    "plan.update": "编辑套餐",
+    "order.cancel": "取消订单",
     "order.manual_paid": "人工确认收款",
     "release.publish": "发布软件版本",
+    "release.update": "编辑软件版本",
     "release.revoke": "撤回软件版本",
     "device.revoke": "解绑设备",
 }
@@ -38,6 +50,33 @@ AUDIT_LABELS = {
 
 def audit_rows(rows) -> list[dict]:
     return [dict(row, action_label=AUDIT_LABELS.get(row["action"], row["action"])) for row in rows]
+
+
+def _product_values(
+    sku: str, name: str, price_yuan: str, duration_days: int
+) -> tuple[str, str, int]:
+    sku = sku.strip()
+    name = name.strip()
+    if not re.fullmatch(r"[a-z0-9][a-z0-9-]{1,39}", sku):
+        raise ValueError("SKU 使用小写字母、数字和短横线")
+    if not name or not 1 <= duration_days <= 3650:
+        raise ValueError("请填写商品名称，订阅时长应为 1 至 3650 天")
+    try:
+        price = Decimal(price_yuan)
+    except (InvalidOperation, ValueError) as exc:
+        raise ValueError("商品价格格式无效") from exc
+    if not price.is_finite() or price < 0 or price > Decimal("1000000") or price != price.quantize(Decimal("0.01")):
+        raise ValueError("商品价格应为 0 至 1000000 元，最多两位小数")
+    return sku, name, int(price * 100)
+
+
+def _plan_features(seats: int, writes: int, shop: int, data_sources: list[str]) -> dict:
+    if not 1 <= seats <= 100:
+        raise ValueError("设备席位应为 1 至 100")
+    allowed = {"database", "xer", "eppm", "pmdb"}
+    if not data_sources or any(source not in allowed for source in data_sources):
+        raise ValueError("请至少选择一种有效的数据源")
+    return {"writes": bool(writes), "shop": bool(shop), "data_sources": sorted(set(data_sources))}
 
 
 def save_skill(
@@ -60,6 +99,8 @@ def save_skill(
     version_tuple(min_app)
     if max_app:
         version_tuple(max_app)
+        if version_tuple(min_app) > version_tuple(max_app):
+            raise ValueError("最高客户端版本不能低于最低客户端版本")
     if visibility not in ("public", "groups", "hidden"):
         raise ValueError("无效可见范围")
     item = {
@@ -125,7 +166,9 @@ def save_skill(
     if visibility == "groups":
         if not group_ids:
             raise ValueError("定向技能至少选择一个用户组")
-        for group_id in group_ids:
+        for group_id in sorted(set(group_ids)):
+            if not con.execute("SELECT 1 FROM groups WHERE id=?", (group_id,)).fetchone():
+                raise ValueError("所选用户组不存在")
             con.execute("INSERT INTO skill_groups(skill_id,group_id) VALUES(?,?)", (target, group_id))
     if publish:
         con.execute("UPDATE skills SET published_at=COALESCE(published_at,?) WHERE id=?", (iso(), target))
@@ -184,9 +227,9 @@ def user_create(
             uid = create_user(con, email, password, name)
         db.audit(user["email"], "user.create", str(uid))
         return flash(request, "用户已创建，可继续分配分组和订阅")
-    except (ValueError, Exception) as exc:
-        if isinstance(exc, HTTPException):
-            raise
+    except HTTPException:
+        raise
+    except Exception as exc:
         return flash(request, f"创建失败：{exc}", True)
 
 
@@ -201,19 +244,60 @@ def user_update(
 ):
     if role not in ("user", "admin"):
         raise HTTPException(400, "角色无效")
+    if active not in (0, 1):
+        return flash(request, "账号状态无效", True)
     if user_id == user["id"] and (not active or role != "admin"):
         return flash(request, "不能禁用或降级当前管理员账号", True)
     with db.transaction(immediate=True) as con:
         if not con.execute("SELECT 1 FROM users WHERE id=?", (user_id,)).fetchone():
             raise HTTPException(404, "用户不存在")
+        if any(not con.execute("SELECT 1 FROM groups WHERE id=?", (group_id,)).fetchone() for group_id in groups):
+            raise HTTPException(400, "所选用户组不存在")
         con.execute("UPDATE users SET active=?,role=? WHERE id=?", (active, role, user_id))
         con.execute("DELETE FROM user_groups WHERE user_id=?", (user_id,))
-        for group_id in groups:
+        for group_id in sorted(set(groups)):
             con.execute("INSERT INTO user_groups(user_id,group_id) VALUES(?,?)", (user_id, group_id))
         if not active:
             con.execute("UPDATE sessions SET revoked_at=? WHERE user_id=?", (iso(), user_id))
     db.audit(user["email"], "user.update", str(user_id), {"active": active, "role": role, "groups": groups})
     return flash(request, "用户权限与分组已保存")
+
+
+@app.post("/admin/users/{user_id}/profile")
+def user_profile_update(
+    request: Request,
+    user_id: int,
+    email: str = Form(),
+    name: str = Form(""),
+    password: str = Form(""),
+    user=Depends(admin),
+):
+    try:
+        email = normalize_login(email)
+        name = name.strip()
+        if len(name) > 100:
+            raise ValueError("姓名不能超过 100 个字符")
+        password_hash = hash_password(password) if password else None
+        with db.transaction(immediate=True) as con:
+            current = con.execute("SELECT id FROM users WHERE id=?", (user_id,)).fetchone()
+            if not current:
+                raise HTTPException(404, "用户不存在")
+            if con.execute("SELECT 1 FROM users WHERE email=? AND id<>?", (email, user_id)).fetchone():
+                raise ValueError("该用户名或邮箱已被其他账号使用")
+            con.execute("UPDATE users SET email=?,name=? WHERE id=?", (email, name, user_id))
+            if password_hash:
+                con.execute("UPDATE users SET password_hash=? WHERE id=?", (password_hash, user_id))
+                if user_id != user["id"]:
+                    con.execute(
+                        "UPDATE sessions SET revoked_at=? WHERE user_id=? AND revoked_at IS NULL",
+                        (iso(), user_id),
+                    )
+        db.audit(user["email"], "user.profile", str(user_id), {"email": email, "password_reset": bool(password)})
+        return flash(request, "用户资料已保存" + ("，该用户需要使用新密码重新登录" if password else ""))
+    except HTTPException:
+        raise
+    except ValueError as exc:
+        return flash(request, f"用户资料保存失败：{exc}", True)
 
 
 @app.post("/admin/users/{user_id}/grant")
@@ -274,6 +358,35 @@ def group_create(
     return flash(request, "用户组已创建")
 
 
+@app.post("/admin/groups/{group_id}/update")
+def group_update(
+    request: Request,
+    group_id: int,
+    name: str = Form(),
+    description: str = Form(""),
+    user=Depends(admin),
+):
+    name = name.strip()
+    if not name or len(name) > 50:
+        return flash(request, "分组名称应为 1 至 50 个字符", True)
+    try:
+        with db.transaction(immediate=True) as con:
+            if not con.execute("SELECT 1 FROM groups WHERE id=?", (group_id,)).fetchone():
+                raise HTTPException(404, "分组不存在")
+            if con.execute("SELECT 1 FROM groups WHERE name=? AND id<>?", (name, group_id)).fetchone():
+                return flash(request, "分组名称已存在", True)
+            con.execute(
+                "UPDATE groups SET name=?,description=? WHERE id=?",
+                (name, description.strip(), group_id),
+            )
+        db.audit(user["email"], "group.update", str(group_id), {"name": name})
+        return flash(request, "用户组已保存")
+    except HTTPException:
+        raise
+    except Exception as exc:
+        return flash(request, f"分组保存失败：{exc}", True)
+
+
 @app.get("/admin/skills")
 def skills_page(request: Request, user=Depends(admin)):
     with db.read() as con:
@@ -331,6 +444,10 @@ def skill_visibility(
     category: str = Form("精选"),
     description: str = Form(),
     published: int = Form(1),
+    title: str | None = Form(None),
+    author: str | None = Form(None),
+    min_app_version: str | None = Form(None),
+    max_app_version: str | None = Form(None),
     user=Depends(admin),
 ):
     try:
@@ -338,26 +455,28 @@ def skill_visibility(
             row = con.execute("SELECT * FROM skills WHERE id=?", (skill_id,)).fetchone()
             if not row:
                 raise HTTPException(404, "技能不存在")
+            item = json.loads(row["content_json"])
             save_skill(
                 con,
-                item=json.loads(row["content_json"]),
-                title=row["title"],
+                item=item,
+                title=(row["title"] if title is None else title.strip()) or item["name"],
                 description=description.strip(),
-                author=row["author"],
-                category=category,
+                author=row["author"] if author is None else author.strip(),
+                category=category.strip() or "精选",
                 visibility=visibility,
                 featured=bool(featured),
                 group_ids=groups,
-                min_app=row["min_app_version"],
-                max_app=row["max_app_version"],
+                min_app=row["min_app_version"] if min_app_version is None else min_app_version.strip(),
+                max_app=(row["max_app_version"] if max_app_version is None
+                         else max_app_version.strip() or None),
                 publish=bool(published),
                 skill_id=skill_id,
             )
             if not published:
                 con.execute("UPDATE skills SET published_at=NULL WHERE id=?", (skill_id,))
-        db.audit(user["email"], "skill.visibility", str(skill_id), {"visibility": visibility, "published": published})
-        return flash(request, "技能发布设置已保存")
-    except ValueError as exc:
+        db.audit(user["email"], "skill.update", str(skill_id), {"visibility": visibility, "published": published})
+        return flash(request, "技能资料与发布设置已保存")
+    except (ValueError, json.JSONDecodeError) as exc:
         return flash(request, str(exc), True)
 
 
@@ -385,23 +504,63 @@ def product_create(
     sort_order: int = Form(0),
     user=Depends(admin),
 ):
-    if not re.fullmatch(r"[a-z0-9][a-z0-9-]{1,39}", sku):
-        raise HTTPException(400, "SKU 使用小写字母、数字和短横线")
-    if not name.strip() or not 1 <= duration_days <= 3650:
-        raise HTTPException(400, "请填写商品名称，订阅时长应为 1 至 3650 天")
     try:
-        from decimal import Decimal
-
-        price = Decimal(price_yuan)
-        if not price.is_finite() or price < 0 or price > Decimal("1000000") or price != price.quantize(Decimal("0.01")):
-            raise ValueError
+        sku, name, price_fen = _product_values(sku, name, price_yuan, duration_days)
         with db.transaction() as con:
+            if not con.execute("SELECT 1 FROM plans WHERE id=?", (plan_id,)).fetchone():
+                raise ValueError("关联套餐不存在")
             con.execute(
                 """INSERT INTO products(sku,name,description,plan_id,price_fen,duration_days,sort_order,created_at)
                            VALUES(?,?,?,?,?,?,?,?)""",
-                (sku, name.strip(), description.strip(), plan_id, int(price * 100), duration_days, sort_order, iso()),
+                (sku, name, description.strip(), plan_id, price_fen, duration_days, sort_order, iso()),
             )
+        db.audit(user["email"], "product.create", sku, {"name": name, "price_fen": price_fen})
         return flash(request, "商品已上架")
+    except Exception as exc:
+        if isinstance(exc, HTTPException):
+            raise
+        return flash(request, f"商品保存失败：{exc}", True)
+
+
+@app.post("/admin/products/{product_id}/update")
+def product_update(
+    request: Request,
+    product_id: int,
+    sku: str = Form(),
+    name: str = Form(),
+    description: str = Form(""),
+    price_yuan: str = Form(),
+    duration_days: int = Form(365),
+    plan_id: int = Form(),
+    sort_order: int = Form(0),
+    active: int = Form(0),
+    user=Depends(admin),
+):
+    try:
+        sku, name, price_fen = _product_values(sku, name, price_yuan, duration_days)
+        if active not in (0, 1):
+            raise ValueError("商品状态无效")
+        with db.transaction(immediate=True) as con:
+            if not con.execute("SELECT 1 FROM products WHERE id=?", (product_id,)).fetchone():
+                raise HTTPException(404, "商品不存在")
+            if not con.execute("SELECT 1 FROM plans WHERE id=?", (plan_id,)).fetchone():
+                raise ValueError("关联套餐不存在")
+            if con.execute("SELECT 1 FROM products WHERE sku=? AND id<>?", (sku, product_id)).fetchone():
+                raise ValueError("商品 SKU 已存在")
+            con.execute(
+                """UPDATE products SET sku=?,name=?,description=?,plan_id=?,price_fen=?,
+                   duration_days=?,sort_order=?,active=? WHERE id=?""",
+                (sku, name, description.strip(), plan_id, price_fen, duration_days, sort_order, active, product_id),
+            )
+        db.audit(
+            user["email"],
+            "product.update",
+            str(product_id),
+            {"sku": sku, "name": name, "price_fen": price_fen, "active": active},
+        )
+        return flash(request, "商品信息已保存")
+    except HTTPException:
+        raise
     except Exception as exc:
         return flash(request, f"商品保存失败：{exc}", True)
 
@@ -419,13 +578,10 @@ def plan_create(
 ):
     if not re.fullmatch(r"[a-z][a-z0-9-]{1,39}", code):
         raise HTTPException(400, "套餐代码使用小写字母、数字和短横线")
-    if not name.strip() or not 1 <= seats <= 100:
-        raise HTTPException(400, "请填写套餐名称，设备席位应为 1 至 100")
-    allowed = {"database", "xer", "eppm", "pmdb"}
-    if not data_sources or any(source not in allowed for source in data_sources):
-        raise HTTPException(400, "请至少选择一种有效的数据源")
-    features = {"writes": bool(writes), "shop": bool(shop), "data_sources": sorted(set(data_sources))}
+    if not name.strip():
+        raise HTTPException(400, "请填写套餐名称")
     try:
+        features = _plan_features(seats, writes, shop, data_sources)
         with db.transaction() as con:
             con.execute(
                 "INSERT INTO plans(code,name,seats,features_json) VALUES(?,?,?,?)",
@@ -435,6 +591,43 @@ def plan_create(
         return flash(request, f"套餐保存失败：{exc}", True)
     db.audit(user["email"], "plan.create", code, features)
     return flash(request, "套餐已创建，可在用户续期或商品中使用")
+
+
+@app.post("/admin/plans/{plan_id}/update")
+def plan_update(
+    request: Request,
+    plan_id: int,
+    code: str = Form(),
+    name: str = Form(),
+    seats: int = Form(1),
+    writes: int = Form(0),
+    shop: int = Form(1),
+    data_sources: list[str] = Form(default=[]),
+    user=Depends(admin),
+):
+    try:
+        code = code.strip()
+        name = name.strip()
+        if not re.fullmatch(r"[a-z][a-z0-9-]{1,39}", code):
+            raise ValueError("套餐代码使用小写字母、数字和短横线")
+        if not name:
+            raise ValueError("请填写套餐名称")
+        features = _plan_features(seats, writes, shop, data_sources)
+        with db.transaction(immediate=True) as con:
+            if not con.execute("SELECT 1 FROM plans WHERE id=?", (plan_id,)).fetchone():
+                raise HTTPException(404, "套餐不存在")
+            if con.execute("SELECT 1 FROM plans WHERE code=? AND id<>?", (code, plan_id)).fetchone():
+                raise ValueError("套餐代码已存在")
+            con.execute(
+                "UPDATE plans SET code=?,name=?,seats=?,features_json=? WHERE id=?",
+                (code, name, seats, json.dumps(features, ensure_ascii=False), plan_id),
+            )
+        db.audit(user["email"], "plan.update", str(plan_id), {"code": code, **features})
+        return flash(request, "套餐设置已保存，客户端刷新授权后生效")
+    except HTTPException:
+        raise
+    except Exception as exc:
+        return flash(request, f"套餐保存失败：{exc}", True)
 
 
 @app.post("/admin/orders/{order_id}/mark-paid")
@@ -451,6 +644,19 @@ def mark_paid(request: Request, order_id: int, user=Depends(admin)):
         return flash(request, "订单已人工确认收款并开通权益")
     except ValueError as exc:
         return flash(request, str(exc), True)
+
+
+@app.post("/admin/orders/{order_id}/cancel")
+def cancel_order(request: Request, order_id: int, user=Depends(admin)):
+    with db.transaction(immediate=True) as con:
+        order = con.execute("SELECT order_no,status FROM orders WHERE id=?", (order_id,)).fetchone()
+        if not order:
+            raise HTTPException(404, "订单不存在")
+        if order["status"] != "pending":
+            return flash(request, "只有待支付订单可以取消", True)
+        con.execute("UPDATE orders SET status='cancelled',updated_at=? WHERE id=?", (iso(), order_id))
+    db.audit(user["email"], "order.cancel", order["order_no"])
+    return flash(request, "订单已取消，不能再通过支付回调开通权益")
 
 
 @app.get("/admin/updates")
@@ -555,6 +761,58 @@ async def release_upload(
                 final_path.unlink(missing_ok=True)
             except OSError:
                 pass
+
+
+@app.post("/admin/releases/{release_id}/update")
+def release_update(
+    request: Request,
+    release_id: int,
+    channel: str = Form("stable"),
+    notes: str = Form(""),
+    mandatory: int = Form(0),
+    percent: int = Form(100),
+    min_app_version: str = Form(""),
+    revoked: int = Form(0),
+    user=Depends(admin),
+):
+    try:
+        minimum = min_app_version.strip()
+        if channel not in ("stable", "beta", "lts", "pilot"):
+            raise ValueError("发布渠道无效")
+        if not 1 <= percent <= 100 or mandatory not in (0, 1) or revoked not in (0, 1):
+            raise ValueError("灰度比例、强制更新或发布状态无效")
+        if len(notes) > 20000:
+            raise ValueError("发行说明不能超过 20000 个字符")
+        if minimum:
+            version_tuple(minimum)
+        with db.transaction(immediate=True) as con:
+            release = con.execute("SELECT * FROM releases WHERE id=?", (release_id,)).fetchone()
+            if not release:
+                raise HTTPException(404, "版本不存在")
+            if minimum and version_tuple(minimum) > version_tuple(release["version"]):
+                raise ValueError("最低可升级版本不能高于当前发布版本")
+            if con.execute(
+                "SELECT 1 FROM releases WHERE version=? AND channel=? AND id<>?",
+                (release["version"], channel, release_id),
+            ).fetchone():
+                raise ValueError("该版本号在目标渠道已经存在")
+            con.execute(
+                """UPDATE releases SET channel=?,notes=?,mandatory=?,percent=?,min_app_version=?,
+                   revoked=? WHERE id=?""",
+                (channel, notes.strip(), mandatory, percent, minimum or None, revoked, release_id),
+            )
+        db.audit(
+            user["email"],
+            "release.update",
+            str(release_id),
+            {"version": release["version"], "channel": channel, "percent": percent,
+             "mandatory": mandatory, "revoked": revoked},
+        )
+        return flash(request, "版本设置已保存")
+    except HTTPException:
+        raise
+    except ValueError as exc:
+        return flash(request, f"版本设置保存失败：{exc}", True)
 
 
 @app.post("/admin/releases/{release_id}/revoke")

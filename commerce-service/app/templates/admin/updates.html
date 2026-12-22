@@ -8,18 +8,35 @@
 </div>
 <section class="panel admin-table-panel">
   <div class="table-wrap"><table>
-    <thead><tr><th>版本</th><th>渠道</th><th>安装包</th><th>大小</th><th>灰度</th><th>发布日期</th><th>状态</th><th></th></tr></thead>
+    <thead><tr><th>版本</th><th>渠道</th><th>安装包</th><th>大小</th><th>灰度</th><th>发布日期</th><th>状态</th><th>操作</th></tr></thead>
     <tbody>{% for r in releases %}<tr>
-      <td><strong>{{r.version}}</strong>{% if r.mandatory %}<span class="tag">安全更新</span>{% endif %}</td>
+      <td><strong>{{r.version}}</strong>{% if r.mandatory %}<span class="tag">安全更新</span>{% endif %}<small>{{r.notes or '无发行说明'}}</small></td>
       <td>{{r.channel}}</td>
       <td>{{r.file_name}}<small class="mono">{{r.sha256[:20]}}…</small></td>
       <td>{{'%.1f'|format(r.size/1048576)}} MB</td><td>{{r.percent}}%</td>
       <td>{{r.published_at[:10] if r.published_at else '未发布'}}</td>
-      <td><span class="status">{{'已撤回' if r.revoked else '已发布'}}</span></td>
-      <td>{% if not r.revoked %}<form method="post" action="/admin/releases/{{r.id}}/revoke" data-confirm="撤回后客户端不能再下载此版本。确认撤回？"><button class="btn small danger">撤回</button></form>{% endif %}</td>
+      <td><span class="status {{ '' if r.revoked else 'paid' }}">{{'已撤回' if r.revoked else '已发布'}}</span></td>
+      <td><div class="row-actions"><button class="btn small secondary" type="button" data-open="edit-release-{{r.id}}">编辑</button>{% if not r.revoked %}<form method="post" action="/admin/releases/{{r.id}}/revoke" data-confirm="撤回后客户端不能再下载此版本。确认撤回？"><button class="btn small danger">撤回</button></form>{% endif %}</div></td>
     </tr>{% else %}<tr><td colspan="8" class="empty">尚未发布版本</td></tr>{% endfor %}</tbody>
   </table></div>
 </section>
+
+{% for r in releases %}
+<dialog id="edit-release-{{r.id}}" class="wide-dialog"><form method="post" action="/admin/releases/{{r.id}}/update">
+  <div class="panel-heading"><h2>编辑 PrimaPilot {{r.version}}</h2><button type="button" class="close" data-close aria-label="关闭">×</button></div>
+  <p class="form-note">安装包内容与版本号不可在后台修改。需要替换安装包时请上传新版本。</p>
+  <div class="form-grid">
+    <label>发布渠道<select name="channel"><option value="stable" {% if r.channel=='stable' %}selected{% endif %}>正式版 stable</option><option value="beta" {% if r.channel=='beta' %}selected{% endif %}>测试版 beta</option><option value="lts" {% if r.channel=='lts' %}selected{% endif %}>长期支持版 lts</option><option value="pilot" {% if r.channel=='pilot' %}selected{% endif %}>试点版 pilot</option></select></label>
+    <label>最低可升级版本<input name="min_app_version" value="{{r.min_app_version or ''}}" placeholder="不限制则留空"></label>
+    <label>灰度比例（%）<input name="percent" type="number" min="1" max="100" value="{{r.percent}}" required></label>
+    <label>发布状态<select name="revoked"><option value="0" {% if not r.revoked %}selected{% endif %}>正常发布</option><option value="1" {% if r.revoked %}selected{% endif %}>已撤回</option></select></label>
+  </div>
+  <label>发行说明<textarea name="notes" maxlength="20000">{{r.notes}}</textarea></label>
+  <input type="hidden" name="mandatory" value="0"><label class="check"><input type="checkbox" name="mandatory" value="1" {% if r.mandatory %}checked{% endif %}>安全修复，要求客户端优先升级</label>
+  <button class="btn primary full">保存版本设置</button>
+</form></dialog>
+{% endfor %}
+
 <dialog id="upload-release" class="wide-dialog"><form method="post" action="/admin/updates/upload" enctype="multipart/form-data">
   <div class="panel-heading"><h2>发布软件版本</h2><button type="button" class="close" data-close aria-label="关闭">×</button></div>
   <label>安装包<input type="file" name="file" accept=".exe" required><small data-file-name>仅支持 exe，最大 512 MB。建议先完成安装包代码签名。</small></label>

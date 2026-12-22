@@ -4,22 +4,44 @@
 <p class="page-intro">上传 PrimaPilot 的 p6mcp.json 或技能 ZIP。技能广场只展示这里的对外简介，技能正文仍按下载权限提供。</p>
 <div class="admin-actions"><button class="btn primary" data-open="upload-skill">上传技能</button></div>
 <section class="panel admin-table-panel"><div class="table-wrap"><table>
-<thead><tr><th>技能</th><th>对外介绍与发布设置</th></tr></thead><tbody>
+<thead><tr><th>技能</th><th>分类与兼容版本</th><th>对外简介</th><th>发布状态</th><th>操作</th></tr></thead><tbody>
 {% for s in skills %}<tr>
   <td><strong>{{ s.title }}</strong><small>{{ s.name }} · {{ s.author or '平台' }}</small><span class="version-pill">v{{ s.version }}</span></td>
-  <td><form class="skill-form" id="skill-{{s.id}}" method="post" action="/admin/skills/{{s.id}}/visibility">
-    <label class="table-description">对外简介<textarea name="description" required maxlength="1000">{{s.description}}</textarea></label>
-    <div class="inline"><input name="category" value="{{s.category}}" aria-label="技能分类" placeholder="技能分类"><select name="visibility" aria-label="授权范围"><option value="public" {% if s.visibility=='public' %}selected{% endif %}>所有用户</option><option value="groups" {% if s.visibility=='groups' %}selected{% endif %}>指定分组</option><option value="hidden" {% if s.visibility=='hidden' %}selected{% endif %}>仅后台可见</option></select></div>
-    <div class="check-grid">{% for g in groups %}<label class="check"><input type="checkbox" name="groups" value="{{g.id}}" {% if assigned|selectattr('skill_id','equalto',s.id)|selectattr('group_id','equalto',g.id)|list %}checked{% endif %}> {{g.name}}</label>{% endfor %}</div>
-    <div class="inline"><label class="check"><input type="checkbox" name="featured" value="1" {% if s.featured %}checked{% endif %}>精选</label><label class="check"><input type="checkbox" name="published" value="1" {% if s.published_at %}checked{% endif %}>发布</label><span class="muted">{{ s.min_app_version }}+</span><button class="btn small primary">保存设置</button></div>
-  </form></td>
-</tr>{% endfor %}
+  <td><strong>{{s.category}}</strong><small>{{s.min_app_version}}{% if s.max_app_version %} – {{s.max_app_version}}{% endif %}</small></td>
+  <td><span class="detail">{{s.description}}</span></td>
+  <td><span class="status {{ 'paid' if s.published_at else '' }}">{{'已发布' if s.published_at else '未发布'}}</span>{% if s.featured %}<span class="tag">精选</span>{% endif %}<small>{{ {'public':'所有用户','groups':'指定分组','hidden':'仅后台可见'}[s.visibility] }}</small></td>
+  <td><button class="btn small secondary" type="button" data-open="edit-skill-{{s.id}}">编辑技能</button></td>
+</tr>{% else %}<tr><td colspan="5" class="empty">尚未上传技能</td></tr>{% endfor %}
 </tbody></table></div></section>
+
+{% for s in skills %}
+<dialog id="edit-skill-{{s.id}}" class="wide-dialog">
+  <form method="post" action="/admin/skills/{{s.id}}/visibility" class="skill-editor">
+    <div class="panel-heading"><h2>编辑技能资料</h2><button type="button" class="close" data-close aria-label="关闭">×</button></div>
+    <div class="form-grid">
+      <label>显示标题<input name="title" value="{{s.title}}" maxlength="120" required></label>
+      <label>作者<input name="author" value="{{s.author}}" maxlength="80"></label>
+      <label>技能分类<input name="category" value="{{s.category}}" maxlength="50" required></label>
+      <label>最低客户端版本<input name="min_app_version" value="{{s.min_app_version}}" placeholder="4.4.1" required></label>
+      <label>最高客户端版本（可选）<input name="max_app_version" value="{{s.max_app_version or ''}}" placeholder="留空表示不限制"></label>
+    </div>
+    <label>对外简介<textarea name="description" required maxlength="1000">{{s.description}}</textarea></label>
+    <div class="form-grid">
+      <label>可见范围<select name="visibility"><option value="public" {% if s.visibility=='public' %}selected{% endif %}>所有用户</option><option value="groups" {% if s.visibility=='groups' %}selected{% endif %}>指定分组</option><option value="hidden" {% if s.visibility=='hidden' %}selected{% endif %}>仅后台可见</option></select></label>
+      <div><span class="field-label">定向用户组</span><div class="check-grid">{% for g in groups %}<label class="check"><input type="checkbox" name="groups" value="{{g.id}}" {% if assigned|selectattr('skill_id','equalto',s.id)|selectattr('group_id','equalto',g.id)|list %}checked{% endif %}> {{g.name}}</label>{% else %}<span class="muted">暂无分组</span>{% endfor %}</div></div>
+    </div>
+    <input type="hidden" name="featured" value="0"><input type="hidden" name="published" value="0">
+    <div class="inline"><label class="check"><input type="checkbox" name="featured" value="1" {% if s.featured %}checked{% endif %}>精选技能</label><label class="check"><input type="checkbox" name="published" value="1" {% if s.published_at %}checked{% endif %}>发布到技能广场</label></div>
+    <button class="btn primary full">保存技能资料</button>
+  </form>
+</dialog>
+{% endfor %}
+
 <dialog id="upload-skill" class="wide-dialog"><form method="post" action="/admin/skills/upload" enctype="multipart/form-data">
 <div class="panel-heading"><h2>上传技能新版本</h2><button type="button" class="close" data-close>×</button></div>
 <label>技能包<input name="file" type="file" accept=".json,.zip" required><small>仅接受 p6mcp.json、包含该文件的 ZIP，或带 SKILL.md 的文本技能包。</small></label>
 <div class="form-grid"><label>显示标题（可选）<input name="title"></label><label>作者<input name="author" value="PrimaPilot"></label><label>分类<input name="category" value="精选"></label><label>最低客户端版本<input name="min_app_version" value="4.4.1" required></label><label>最高客户端版本（可选）<input name="max_app_version"></label><label>可见范围<select name="visibility"><option value="public">所有用户</option><option value="groups">指定分组</option><option value="hidden">仅后台可见</option></select></label></div>
 <label>定向用户组</label><div class="check-grid">{% for g in groups %}<label class="check"><input type="checkbox" name="groups" value="{{g.id}}"> {{g.name}}</label>{% endfor %}</div>
-<div class="inline"><label class="check"><input type="checkbox" name="featured" value="1">精选技能</label><label class="check"><input type="checkbox" name="publish" value="1" checked>立即发布</label></div>
+<input type="hidden" name="publish" value="0"><div class="inline"><label class="check"><input type="checkbox" name="featured" value="1">精选技能</label><label class="check"><input type="checkbox" name="publish" value="1" checked>立即发布</label></div>
 <button class="btn primary full">校验并保存</button></form></dialog>
 {% endblock %}

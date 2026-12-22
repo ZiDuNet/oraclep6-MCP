@@ -5,9 +5,15 @@ All notable changes to MCP for Primavera P6 (called P6 MCP before 2.0). The form
 
 ## [Unreleased]
 
-### Added
+## [4.5.4] - 2026-12-22
 
-- The updater now shows real download progress: a progress bar, percentage and transferred size. Responses without a Content-Length show an indeterminate animation, and the completed download is shown as being verified before installation starts.
+4.5.4: the Windows installer no longer shows a license agreement page, and the service center admin adds edit flows for existing records. All 4.5.3 calls work as they did. 104 tools.
+
+### Changed
+
+- Removed the Inno Setup `LicenseFile` page from the Windows installation wizard. The installed distribution still carries `LICENSE.txt`.
+- The service center admin can now edit user profiles and reset passwords, rename groups, edit complete skill metadata and publication state, edit plan limits and data-source permissions, edit product pricing and availability, and edit release notes, channel, rollout, mandatory flag and revoked state.
+- Pending orders can be cancelled from the admin. Every new write operation records an audit entry and preserves historical rows instead of deleting them.
 
 ## [4.5.3] - 2026-12-22
 

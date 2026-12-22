@@ -12,6 +12,7 @@ from .db import iso, now
 from .security import entitlement_payload, hash_password, token, token_hash
 
 SKILL_NAME = re.compile(r"^[a-z][a-z0-9-]{1,62}[a-z0-9]$")
+LOGIN_NAME = re.compile(r"[a-z0-9][a-z0-9_.-]{2,63}|[^\s@]+@[^\s@]+\.[^\s@]+")
 VERSION = re.compile(
     r"^v?(\d+)\.(\d+)\.(\d+)(?:[-.]?(dev|a|alpha|b|beta|rc)\.?(\d+))?$",
     re.IGNORECASE,
@@ -126,14 +127,19 @@ def group_names(con, user_id: int) -> list[str]:
 
 
 def create_user(con, email: str, password: str, name: str = "", role: str = "user") -> int:
-    email = email.strip().lower()
-    if not re.fullmatch(r"[a-z0-9][a-z0-9_.-]{2,63}|[^\s@]+@[^\s@]+\.[^\s@]+", email):
-        raise ValueError("请输入有效邮箱或 3 至 64 位用户名，用户名以字母或数字开头，可含点、下划线和短横线")
+    email = normalize_login(email)
     cur = con.execute(
         "INSERT INTO users(email,name,password_hash,role,created_at) VALUES(?,?,?,?,?)",
         (email, name.strip(), hash_password(password), role, iso()),
     )
     return cur.lastrowid
+
+
+def normalize_login(email: str) -> str:
+    email = email.strip().lower()
+    if not LOGIN_NAME.fullmatch(email):
+        raise ValueError("请输入有效邮箱或 3 至 64 位用户名，用户名以字母或数字开头，可含点、下划线和短横线")
+    return email
 
 
 def create_web_session(con, user_id: int, days: int = 7) -> str:
