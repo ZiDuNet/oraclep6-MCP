@@ -12,8 +12,8 @@ from typing import Optional
 from PySide6.QtCore import Qt, QTimer, QUrl
 from PySide6.QtGui import QBrush, QColor, QDesktopServices, QFont, QGuiApplication
 from PySide6.QtWidgets import (QAbstractItemView, QComboBox, QFileDialog, QFrame, QHBoxLayout, QHeaderView, QLabel,
-                               QPlainTextEdit, QPushButton, QSizePolicy, QTableWidget, QTableWidgetItem, QVBoxLayout,
-                               QWidget)
+                               QLineEdit, QPlainTextEdit, QPushButton, QSizePolicy, QTableWidget, QTableWidgetItem,
+                               QVBoxLayout, QWidget)
 
 from p6mcp import clients, commercial, config, credentials, runtime, skills
 from p6mcp.clients import files
@@ -49,7 +49,11 @@ class ClientsPage(QWidget):
         super().__init__()
         self.win = win
         self.statuses: list = []
+        self.visible_statuses: list = []
+        self.show_all = False   # collapsed: only the clients found on this PC; the toggle shows every supported one
+        self.query = ""         # the search text; a search looks through every supported client
         self.job: Optional[Job] = None
+        self.last_install_report: list = []  # records of the last one-click install (clients.install_all)
         fm = self.fontMetrics()
         self.row_height = fm.height() + 16
         self.header_height = fm.height() + 20
@@ -74,9 +78,22 @@ class ClientsPage(QWidget):
         self.summary.setObjectName("clientSummary")
         heading.addWidget(self.summary)
         heading.addStretch(1)
+        self.search = QLineEdit()
+        self.search.setObjectName("clientSearch")
+        self.search.setClearButtonEnabled(True)
+        self.search.setPlaceholderText(tr("cl.search.placeholder"))
+        self.search.setFixedWidth(190)
+        self.search.textChanged.connect(self._search_changed)
+        a11y.name(self.search, tr("cl.search.placeholder"))
+        heading.addWidget(self.search)
         self.scan_btn = QPushButton(tr("cl.rescan"))
         self.scan_btn.clicked.connect(self.rescan)
         heading.addWidget(self.scan_btn)
+        self.install_all_btn = QPushButton(tr("cl.install_all", n=0))
+        self.install_all_btn.setObjectName("installAll")
+        self.install_all_btn.setProperty("primary", True)
+        self.install_all_btn.clicked.connect(self.install_all)
+        heading.addWidget(self.install_all_btn)
         section_layout.addLayout(heading)
 
         self.table = QTableWidget(0, 4)
@@ -120,6 +137,10 @@ class ClientsPage(QWidget):
         for b in (self.reg_btn, self.unreg_btn, self.ignore_btn, self.open_btn):
             row.addWidget(b)
         row.addStretch(1)
+        self.toggle_btn = QPushButton()
+        self.toggle_btn.setObjectName("clientToggle")
+        self.toggle_btn.clicked.connect(self._toggle_all)
+        row.addWidget(self.toggle_btn)
         section_layout.addLayout(row)
 
         self.detail_panel = QFrame()
@@ -220,7 +241,8 @@ class ClientsPage(QWidget):
 
     def access_keys(self) -> list[list[QWidget]]:
         return [[self.reg_btn, self.unreg_btn, self.skill_btn, self.scan_btn, self.copy_btn, self.ignore_btn,
-                 self.open_btn, self.skill_remove_btn, self.manual_skill_btn]]
+                 self.open_btn, self.skill_remove_btn, self.manual_skill_btn, self.toggle_btn, self.search,
+                 self.install_all_btn]]
 
     # -- scanning
     def rescan(self) -> None:
@@ -250,16 +272,38 @@ class ClientsPage(QWidget):
         self.refresh()
         self.win.page_changed()
 
+    def _search_changed(self, text: str) -> None:
+        self.query = text or ""
+        self.refresh()
+
+    def _toggle_all(self) -> None:
+        """Show every supported client beside the ones found on this PC, or fold the missing ones away again."""
+        self.show_all = not self.show_all
+        self.refresh()
+
+    def shown_statuses(self) -> list:
+        """Rows for the table: the search hits across every supported client; otherwise the clients found on this
+        PC, or every supported client while 'show all' is on (or while none was found yet)."""
+        q = self.query.strip().lower()
+        if q:
+            return [st for st in self.statuses if q in f"{st.name} {st.client} {st.path or ''}".lower()]
+        if self.show_all:
+            return list(self.statuses)
+        installed = [st for st in self.statuses if st.state != clients.NOT_INSTALLED]
+        return installed if installed else list(self.statuses)
+
     def refresh(self) -> None:
         keep = self.selected()
+        visible = self.shown_statuses()
+        self.visible_statuses = visible
         self.table.blockSignals(True)
-        self.table.setRowCount(len(self.statuses))
+        self.table.setRowCount(len(visible))
         plain = not a11y.high_contrast()  # high contrast: the system's text colour only
         muted = QBrush(a11y.muted_color(self.palette()))
         name_font = QFont(self.font())
         name_font.setWeight(QFont.Weight.DemiBold)
         path_font = mono_font(self.font())
-        for r, st in enumerate(self.statuses):
+        for r, st in enumerate(visible):
             installed = st.state != clients.NOT_INSTALLED
             connector = st.client == 'doubao' and st.transport == 'http'
             name = QTableWidgetItem(st.name)
@@ -293,8 +337,8 @@ class ClientsPage(QWidget):
             self.table.setItem(r, 3, path)
             if st.client == keep:
                 self.table.selectRow(r)
-        if self.selected() is None and self.statuses:
-            first = next((r for r, st in enumerate(self.statuses) if st.state != clients.NOT_INSTALLED), 0)
+        if self.selected() is None and visible:
+            first = next((r for r, st in enumerate(visible) if st.state != clients.NOT_INSTALLED), 0)
             self.table.selectRow(first)
         self.table.blockSignals(False)
         self._fit_table()
@@ -303,13 +347,66 @@ class ClientsPage(QWidget):
 
     def _fit_table(self) -> None:
         """Height for the rows found: MIN_ROWS at least, MAX_ROWS at most (the rest scrolls inside)."""
-        rows = max(self.MIN_ROWS, min(len(self.statuses), self.MAX_ROWS))
+        rows = max(self.MIN_ROWS, min(len(self.visible_statuses), self.MAX_ROWS))
         self.table.setFixedHeight(self.header_height + rows * self.row_height + 4)
 
     def _update_summary(self) -> None:
         installed = sum(st.state != clients.NOT_INSTALLED for st in self.statuses)
         registered = sum(st.state == clients.REGISTERED for st in self.statuses)
         self.summary.setText(tr("cl.summary", installed=installed, registered=registered) if self.statuses else "")
+        missing = len(self.statuses) - installed
+        self.toggle_btn.setVisible(bool(self.statuses) and missing > 0)
+        self.toggle_btn.setEnabled(not self.query.strip())
+        a11y.retext(self.toggle_btn, tr("cl.collapse", n=missing) if self.show_all else tr("cl.expand", n=missing))
+        todo = self.pending_install_count()
+        self.install_all_btn.setEnabled(todo > 0 and self.job is None)
+        a11y.retext(self.install_all_btn, tr("cl.install_all", n=todo))
+
+    def pending_install_count(self) -> int:
+        """Clients found on this PC that still need the MCP entry or the P6 skills (the one-click install's work)."""
+        offered = bool(skills.offered(*self.saved_tools(), skills.saved_config()))
+        count = 0
+        for st in self.statuses:
+            if st.state == clients.NOT_INSTALLED:
+                continue
+            ad = clients.get(st.client)
+            if (st.state in (clients.NOT_REGISTERED, clients.OUTDATED)
+                    or (offered and ad.skills_dir() and st.skills in (clients.SKILLS_NONE, clients.SKILLS_OUTDATED))):
+                count += 1
+        return count
+
+    def install_all(self) -> bool:
+        """One-click install: every client found on this PC gets the PrimaPilot MCP entry and, when it reads a
+        skills folder, the P6 skills (in the background; the page is scanned again when it ends)."""
+        if self.job is not None:
+            return False
+        todo = self.pending_install_count()
+        if not todo or not ask(self, tr("cl.install_all.title"), tr("cl.install_all.ask", n=todo)):
+            return False
+        profile, writes = self.saved_tools()
+        try:
+            http = self.target(dict(self.win.data))
+        except credentials.SecretStoreError:
+            http = None
+        self.install_all_btn.setEnabled(False)
+        self.job = start(Job(lambda: clients.install_all(profile, writes, http=http), self._installed_all))
+        return True
+
+    def _installed_all(self, res) -> None:
+        self.job = None
+        if isinstance(res, Exception):
+            self.win.error(tr("cl.install_all.failed", err=res))
+            self.rescan()
+            return
+        self.last_install_report = res
+        mcp = sum(r["mcp"] in ("installed", "updated") for r in res)
+        skills = sum(r["skills"] == "installed" for r in res)
+        msg = tr("cl.install_all.done", clients=len(res), mcp=mcp, skills=skills)
+        failed = [r for r in res if r["error"]]
+        if failed:
+            self.win.error(tr("cl.install_all.errors", names=", ".join(r["name"] for r in failed)))
+        self.win.flash(msg)
+        self.rescan()
 
     @staticmethod
     def _skills_cell(st) -> tuple[str, str]:

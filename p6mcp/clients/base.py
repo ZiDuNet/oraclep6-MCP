@@ -34,10 +34,60 @@ class Launch:
     args: list[str] = field(default_factory=list)
 
 
+ALIAS_DIR = r"C:\P6MCP"  # space-free junction to the install folder, so shells never split the command path
+_alias_failed: set[str] = set()  # install folders whose junction could not be made: not retried on every scan
+
+
+def alias_dir() -> Optional[str]:
+    """The space-free link to this installation (C:\\P6MCP), when it exists and holds the server executable."""
+    if sys.platform != "win32":
+        return None
+    try:
+        if os.path.isdir(ALIAS_DIR) and os.path.isfile(os.path.join(ALIAS_DIR, "p6mcp-server.exe")):
+            return ALIAS_DIR
+    except OSError:
+        pass
+    return None
+
+
+def ensure_alias(target: Optional[str] = None) -> Optional[str]:
+    """Create C:\\P6MCP as a directory junction to the installed program folder when that folder's path has a
+    space: a few clients pass the command to a shell that splits it at the space (COMMAND_NOT_FOUND). A junction
+    needs no administrator rights. An existing C:\\P6MCP that points elsewhere is never touched. Returns the
+    junction path when it points at our folder."""
+    if sys.platform != "win32" or not getattr(sys, "frozen", False):
+        return None
+    target = os.path.abspath(target or os.path.dirname(sys.executable))
+    if " " not in target:
+        return None
+    existing = alias_dir()
+    if existing:
+        try:
+            return existing if os.path.samefile(existing, target) else None
+        except OSError:
+            return None
+    if os.path.exists(ALIAS_DIR):
+        return None  # a real file or folder of the user's with that name: leave it alone
+    if target in _alias_failed:
+        return None
+    try:
+        res = subprocess.run(["cmd", "/c", "mklink", "/J", ALIAS_DIR, target], capture_output=True, timeout=15,
+                             creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0))
+    except (OSError, subprocess.SubprocessError):
+        _alias_failed.add(target)
+        return None
+    if res.returncode != 0:
+        _alias_failed.add(target)
+        return None
+    return alias_dir()
+
+
 def launch() -> Launch:
     """The installed p6mcp-server.exe next to the running executable, else this Python with -m p6mcp."""
     if getattr(sys, "frozen", False):
-        return Launch(os.path.join(os.path.dirname(sys.executable), "p6mcp-server.exe"))
+        folder = os.path.dirname(sys.executable)
+        alias = ensure_alias(folder)  # C:\P6MCP: installed paths hold a space ("Programs\P6 MCP")
+        return Launch(os.path.join(alias or folder, "p6mcp-server.exe"))
     exe = sys.executable
     head, tail = os.path.split(exe)
     if tail.lower() == "pythonw.exe":  # the Settings app may run windowless; stdio needs the console one
@@ -70,13 +120,16 @@ class Status:
 
 
 def _norm(v: Any) -> Any:
-    """Entries compared with paths case- and separator-insensitively."""
+    """Entries compared with paths case- and separator-insensitively, links (C:\\P6MCP) followed to their target."""
     if isinstance(v, dict):
         return {k: _norm(x) for k, x in v.items()}
     if isinstance(v, list):
         return [_norm(x) for x in v]
     if isinstance(v, str) and ("\\" in v or "/" in v) and len(v) > 2 and v[1] == ":":
-        return os.path.normcase(os.path.normpath(v))
+        try:
+            return os.path.normcase(os.path.realpath(os.path.normpath(v)))
+        except OSError:
+            return os.path.normcase(os.path.normpath(v))
     return v
 
 

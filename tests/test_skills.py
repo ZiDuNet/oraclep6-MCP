@@ -232,7 +232,13 @@ def test_scan_reports_skill_state(home):
     assert st["cursor"].skills == clients.SKILLS_NONE and st["claude_desktop"].skills == clients.SKILLS_UNSUPPORTED
     clients.get("cursor").install_skills("full", True)
     st = {s.client: s for s in clients.scan()}
-    assert st["cursor"].skills == clients.SKILLS_INSTALLED == st["claude_code"].skills  # one shared folder
+    assert st["cursor"].skills == clients.SKILLS_INSTALLED
+    # Cursor writes the shared ~/.claude/skills folder: that alone is no sign that Claude Code is on this PC
+    assert st["claude_code"].state == clients.NOT_INSTALLED
+    assert st["claude_code"].skills == clients.SKILLS_UNSUPPORTED
+    (home / "User" / ".claude.json").write_text("{}", encoding="utf-8")  # Claude Code itself is installed
+    st = {s.client: s for s in clients.scan()}
+    assert st["claude_code"].skills == clients.SKILLS_INSTALLED == st["cursor"].skills  # one shared folder
 
 
 def test_agents_skills_folder_is_shared(home):

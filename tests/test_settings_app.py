@@ -33,6 +33,9 @@ def env(tmp_path, monkeypatch, golden):
         (tmp_path / sub).mkdir()
         monkeypatch.setenv(var, str(tmp_path / sub))  # a fake profile: the real client configs are never read
     monkeypatch.delenv("CLINE_MCP_SETTINGS_PATH", raising=False)
+    from p6mcp.clients.catalog import ENV_VARS as CATALOG_ENV
+    for name in CATALOG_ENV:
+        monkeypatch.delenv(name, raising=False)  # p6mcp.clients.catalog: the fake profile decides every folder
     settings_logic.save_ui_state(**{window.V4_NOTICE_KEY: True})  # the 4.0 notice already seen (own test below)
     # the tray's single instance pipe, per process: another xdist worker's tray, or the installed app, never answers
     monkeypatch.setattr("p6mcp.settings_app.tray.instance_name", lambda: f"p6mcp-tray-test-{os.getpid()}")
@@ -317,6 +320,15 @@ def test_clients_table_lists_the_path_status_and_skills(qtbot, env, tmp_path):
         return {page.table.item(r, 0).data(Qt.ItemDataRole.UserRole): r for r in range(page.table.rowCount())}
 
     assert page.table.horizontalHeaderItem(3).text() == "Configuration file"
+    # collapsed by default: only the clients found on this PC; the toggle brings every supported one back
+    assert set(rows()) == {"cursor", "claude_desktop"} and page.toggle_btn.isVisibleTo(page)
+    assert "Show all supported clients" in page.toggle_btn.text()
+    page.toggle_btn.click()
+    assert {"vscode", "gemini", "qwen"} <= set(rows())
+    assert "Collapse undetected" in page.toggle_btn.text()
+    page.toggle_btn.click()
+    assert set(rows()) == {"cursor", "claude_desktop"} and "Show all supported clients" in page.toggle_btn.text()
+    page.toggle_btn.click()
     assert page.table.item(rows()["cursor"], 1).text() == "Not registered"
     assert page.table.item(rows()["cursor"], 2).text() == "Not installed"
     assert page.table.item(rows()["cursor"], 3).text() == str(tmp_path / "User" / ".cursor" / "mcp.json")
@@ -332,6 +344,66 @@ def test_clients_table_lists_the_path_status_and_skills(qtbot, env, tmp_path):
     assert page.summary.text() == "Installed: 2 · Registered: 1"
     page.select("gemini")
     assert page.selected() == "gemini" and page.status().state == "not_installed"
+
+
+def test_clients_page_search_and_collapse(qtbot, env, tmp_path):
+    """Search looks through every supported client, installed or not; clearing it returns to the collapsed list."""
+    os.makedirs(tmp_path / "User" / ".cursor")
+    w = make(qtbot, {"language": "en"})
+    page = w.page(ClientsPage)
+
+    def ids() -> set:
+        return {page.table.item(r, 0).data(Qt.ItemDataRole.UserRole) for r in range(page.table.rowCount())}
+
+    assert ids() == {"cursor"} and page.toggle_btn.isEnabled()
+    page.search.setText("qoder")
+    assert ids() == {"qoder", "qoder_cn"} and page.selected() in ("qoder", "qoder_cn")
+    assert not page.toggle_btn.isEnabled()  # a search shows its hits among all clients: nothing to fold
+    page.search.setText("github copilot")
+    assert ids() == {"copilot"}
+    page.search.setText("no-such-client")
+    assert ids() == set() and page.selected() is None and page.state.text() == ""
+    page.search.clear()
+    assert ids() == {"cursor"}
+    page.toggle_btn.click()
+    from p6mcp import clients as _clients
+    assert ids() == {a.id for a in _clients.ADAPTERS} and len(ids()) == len(page.statuses)
+    page.toggle_btn.click()
+    assert ids() == {"cursor"}
+
+
+def test_clients_page_one_click_install(qtbot, env, tmp_path):
+    """One click: every client found on this PC gets the MCP entry and the P6 skills; then nothing is pending."""
+    skill = {"name": "float-check", "title": "Float check", "description": "Float check. Use when asked.",
+             "args": [], "template": "Run p6_float_analysis.", "enabled": True}
+    user = tmp_path / "User"
+    for folder in (".cursor", ".qwen", ".grok"):
+        os.makedirs(user / folder)
+    w = make(qtbot, {"language": "en", "tool_profile": "full", "core_skills_installed": True,
+                     "custom_skills": [skill]})
+    page = w.page(ClientsPage)
+    assert {st.client for st in page.visible_statuses} == {"cursor", "qwen", "grok"}  # collapsed to detected clients
+    assert page.install_all_btn.isEnabled() and page.install_all_btn.text() == "Install to all detected clients (3)"
+    assert page.install_all()
+    qtbot.waitUntil(lambda: page.job is None, timeout=30000)
+    assert not env["warnings"]
+    report = {r["client"]: r for r in page.last_install_report}
+    assert set(report) == {"cursor", "qwen", "grok"}
+    assert all(r["mcp"] == "installed" and r["skills"] == "installed" and r["error"] is None for r in report.values())
+    assert '"p6mcp"' in (user / ".cursor" / "mcp.json").read_text(encoding="utf-8")
+    assert "p6mcp" in (user / ".qwen" / "settings.json").read_text(encoding="utf-8")
+    assert "[mcp_servers.p6mcp]" in (user / ".grok" / "config.toml").read_text(encoding="utf-8")
+    assert (user / ".qwen" / "skills" / "p6-float-check" / "SKILL.md").is_file()
+    assert (user / ".claude" / "skills" / "p6-float-check" / "SKILL.md").is_file()  # Cursor reads Claude Code's
+    assert (user / ".grok" / "skills" / "p6-float-check" / "SKILL.md").is_file()
+    # installing into ~/.claude/skills must not make Claude Code show up as an installed client
+    assert "claude_code" not in {st.client for st in page.visible_statuses}
+    assert page.pending_install_count() == 0 and not page.install_all_btn.isEnabled()
+    assert page.install_all_btn.text() == "Install to all detected clients (0)"
+    assert all(st.state == "registered" for st in page.visible_statuses)
+    assert page.summary.text() == "Installed: 3 · Registered: 3"
+    # the rows show the skills as installed too
+    assert {page.table.item(r, 2).text() for r in range(page.table.rowCount())} == {"Installed"}
 
 
 def test_clients_page_installs_skills_to_an_unlisted_client(qtbot, env, tmp_path, monkeypatch):

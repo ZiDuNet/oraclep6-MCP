@@ -18,11 +18,12 @@ from p6mcp.clients import files  # noqa: F401  (clients.files: the tests and the
 from p6mcp.clients.adapters import ADAPTERS, BY_ID
 from p6mcp.clients.base import (ERROR, NOT_INSTALLED, NOT_REGISTERED, OUTDATED, REGISTERED, SERVER_KEY,
                                 SKILLS_INSTALLED, SKILLS_NONE, SKILLS_OUTDATED, SKILLS_UNSUPPORTED, Adapter, HttpTarget,
-                                Launch, Status, launch)
+                                Launch, Status, alias_dir, ensure_alias, launch)
 from p6mcp.clients.base import _running_names
+from p6mcp.jsonc import JsoncError
 
 __all__ = ["ADAPTERS", "BY_ID", "Adapter", "HttpTarget", "Launch", "Status", "launch", "scan", "get", "snippet",
-           "http_url", "target", "export_skills", "agent_instruction",
+           "http_url", "target", "export_skills", "agent_instruction", "install_all", "alias_dir", "ensure_alias",
            "SERVER_KEY", "NOT_INSTALLED", "NOT_REGISTERED", "REGISTERED", "OUTDATED", "ERROR",
            "SKILLS_UNSUPPORTED", "SKILLS_NONE", "SKILLS_INSTALLED", "SKILLS_OUTDATED"]
 
@@ -53,6 +54,50 @@ def scan(ids: Optional[Iterable[str]] = None, ln: Optional[Launch] = None,
     running = _running_names()
     ln = ln or launch()
     return [get(i).status(ln, running, http) for i in (ids or BY_ID)]
+
+
+def install_all(profile: str, allow_writes: bool, http: Optional[HttpTarget] = None,
+                ids: Optional[Iterable[str]] = None, ln: Optional[Launch] = None) -> list[dict]:
+    """One-click install to every client found on this PC (installed()): write or repair the PrimaPilot MCP entry
+    in the client's own configuration file, and install the P6 skills in the client's skills folder when it reads
+    one. Clients that are not installed are skipped; a client that fails never stops the others. Returns one
+    record per installed client:
+        {client, name, mcp: installed|updated|current|error, skills: installed|current|unsupported|error,
+         error, backup, folder, written, skipped}"""
+    records: list[dict] = []
+    for cid in (ids or BY_ID):
+        ad = get(cid)
+        rec = {"client": ad.id, "name": ad.name, "mcp": "current", "skills": "unsupported", "error": None,
+               "backup": None, "folder": None, "written": [], "skipped": []}
+        try:
+            st = ad.status(ln, None, http)
+            if st.state == NOT_INSTALLED:
+                continue
+            if st.state == ERROR:
+                rec["mcp"], rec["error"] = "error", st.message or ""
+                records.append(rec)
+                continue
+            if st.state in (NOT_REGISTERED, OUTDATED):
+                res = ad.register(ln=ln, http=http)
+                rec["mcp"] = "installed" if st.state == NOT_REGISTERED else "updated"
+                rec["backup"] = res.get("backup")
+            if ad.skills_dir():
+                if st.skills == SKILLS_INSTALLED:
+                    rec["skills"], rec["folder"] = "current", ad.skills_dir()
+                elif st.skills in (SKILLS_NONE, SKILLS_OUTDATED):
+                    sres = ad.install_skills(profile, allow_writes)
+                    rec["skills"] = "installed" if (sres.get("written") or sres.get("removed")) else "current"
+                    rec["written"] = list(sres.get("written", []))
+                    rec["skipped"] = list(sres.get("skipped", []))
+                    rec["folder"] = sres.get("folder")
+        except (ValueError, files.ClientFileError, JsoncError, OSError) as e:
+            rec["error"] = str(e)
+            if rec["mcp"] not in ("installed", "updated"):
+                rec["mcp"] = "error"
+            if rec["skills"] == "unsupported":
+                rec["skills"] = "error"
+        records.append(rec)
+    return records
 
 
 def snippet(kind: str = "stdio", port: int = 39217, token: Optional[str] = None,

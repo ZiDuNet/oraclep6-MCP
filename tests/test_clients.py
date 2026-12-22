@@ -2,13 +2,20 @@
 
 import json
 import os
+import subprocess
+import sys
 
 import pytest
 
-from p6mcp import clients, jsonc
+from p6mcp import clients, jsonc, tomledit
+from p6mcp.clients import base as client_base
 from p6mcp.clients import files
 from p6mcp.clients.__main__ import main as cli
 from p6mcp.clients.base import Launch
+from p6mcp.clients.catalog import CATALOG, ENV_VARS as CATALOG_ENV
+
+# CATALOG_ENV: the environment variables that move a client's folder (p6mcp.clients.catalog): cleared in the fake
+# profile
 
 LN = Launch(r"C:\Program Files\PrimaPilot\p6mcp-server.exe", [])
 V2 = {"command": "python", "args": [r"C:\p6-mcp\p6_mcp_server.py"], "env": {"P6_DB_PATH": r"C:\x\demo.db"}}
@@ -30,6 +37,8 @@ def home(tmp_path, monkeypatch):
     monkeypatch.setenv("LOCALAPPDATA", str(local))
     monkeypatch.setenv("USERPROFILE", str(profile))
     monkeypatch.delenv("CLINE_MCP_SETTINGS_PATH", raising=False)
+    for name in CATALOG_ENV:
+        monkeypatch.delenv(name, raising=False)
     monkeypatch.setattr(clients, "launch", lambda: LN)
     monkeypatch.setattr("p6mcp.clients.base.launch", lambda: LN)
     monkeypatch.setattr("p6mcp.clients._running_names", lambda: set())
@@ -559,3 +568,383 @@ def test_codex_cli_and_v2_entry(home, capsys):
     ad.unregister("primavera-p6")
     assert raw(ad.config_path()).startswith("[mcp_servers.p6mcp]\n")
     assert cli(["unregister", "codex"]) == 0 and raw(ad.config_path()) == ""
+
+
+# ---- the second tier: clients wired from yetone/magpie's per-agent library tables (p6mcp.clients.catalog) ----
+
+HTTP = clients.HttpTarget("http://127.0.0.1:39217/mcp", "tok-123")
+CATALOG_IDS = [a.id for a in CATALOG]
+
+
+def _make_installed(ad):
+    """Create the folder that makes a catalog client count as installed (its config folder in the fake profile)."""
+    os.makedirs(ad.agent_dir(), exist_ok=True)
+
+
+@pytest.mark.parametrize("cid", CATALOG_IDS)
+def test_catalog_client_round_trip(home, cid):
+    """Every catalog client: detected by its folder, stdio and HTTP entries written and read back as current,
+    the entry removed again, and the P6 skills installed in its own skills folder and taken out again."""
+    ad = clients.get(cid)
+    assert ad.status(LN).state == clients.NOT_INSTALLED
+    _make_installed(ad)
+    assert ad.installed() and ad.status(LN).state == clients.NOT_REGISTERED
+    assert ad.register(LN)["changed"]
+    st = ad.status(LN)
+    assert st.state == clients.REGISTERED and st.entry == ad.stdio_entry(LN)
+    assert not ad.register(LN)["changed"]
+    if ad.supports_http:
+        assert ad.register(LN, http=HTTP)["changed"]
+        assert ad.status(LN, http=HTTP).state == clients.REGISTERED
+        assert ad.status(LN, http=HTTP).entry == ad.http_entry(HTTP)
+        assert ad.status(LN).state == clients.OUTDATED
+    assert ad.unregister()["changed"] and ad.status(LN).state == clients.NOT_REGISTERED
+    if ad.skills_dir():
+        res = ad.install_skills("full", False)
+        assert res["changed"] and res["written"] and os.path.isdir(ad.skills_dir())
+        assert ad.skills_state("full", False) == clients.SKILLS_INSTALLED
+        assert ad.remove_skills()["removed"] and ad.skills_state("full", False) == clients.SKILLS_NONE
+
+
+def test_catalog_entry_shapes(home):
+    """The entry each client's own `mcp add` writes (magpie internal/library/mcp.go encode)."""
+    shapes = {
+        # id: (stdio entry, http entry)
+        "qwen": ({"command": LN.command, "args": []},
+                 {"httpUrl": HTTP.url, "headers": {"Authorization": "Bearer tok-123"}}),
+        "kimi": ({"command": LN.command, "args": []},
+                 {"url": HTTP.url, "transport": "http", "headers": {"Authorization": "Bearer tok-123"}}),
+        "droid": ({"type": "stdio", "command": LN.command, "args": []},
+                  {"type": "http", "url": HTTP.url, "headers": {"Authorization": "Bearer tok-123"}}),
+        "qoder": ({"command": LN.command, "args": []},
+                  {"type": "http", "url": HTTP.url, "headers": {"Authorization": "Bearer tok-123"}}),
+        "copilot": ({"type": "local", "command": LN.command, "args": [], "tools": ["*"]},
+                    {"type": "http", "url": HTTP.url, "headers": {"Authorization": "Bearer tok-123"},
+                     "tools": ["*"]}),
+        "antigravity": ({"command": LN.command, "args": []},
+                        {"serverUrl": HTTP.url, "headers": {"Authorization": "Bearer tok-123"}}),
+        "kiro": ({"command": LN.command, "args": []},
+                 {"url": HTTP.url, "headers": {"Authorization": "Bearer tok-123"}}),
+        "pi": ({"command": LN.command, "args": []},
+               {"url": HTTP.url, "headers": {"Authorization": "Bearer tok-123"}}),
+        "opencode": ({"type": "local", "command": [LN.command], "enabled": True},
+                     {"type": "remote", "url": HTTP.url, "headers": {"Authorization": "Bearer tok-123"},
+                      "enabled": True}),
+        "crush": ({"type": "stdio", "command": LN.command, "args": []},
+                  {"type": "http", "url": HTTP.url, "headers": {"Authorization": "Bearer tok-123"}}),
+        "zcode": ({"type": "stdio", "command": LN.command, "args": []},
+                  {"type": "http", "url": HTTP.url, "headers": {"Authorization": "Bearer tok-123"}}),
+        "minimax": ({"type": "stdio", "command": LN.command, "args": []},
+                    {"type": "http", "url": HTTP.url, "headers": {"Authorization": "Bearer tok-123"}}),
+        "commandcode": ({"transport": "stdio", "enabled": True, "command": LN.command, "args": []},
+                        {"transport": "http", "enabled": True, "url": HTTP.url,
+                         "headers": {"Authorization": "Bearer tok-123"}}),
+        "grok": ({"command": LN.command, "args": []},
+                 {"url": HTTP.url, "headers": {"Authorization": "Bearer tok-123"}}),
+        "trae_cn": ({"command": LN.command, "args": []},
+                    {"url": HTTP.url, "headers": {"Authorization": "Bearer tok-123"}}),
+        "openclaw": ({"command": LN.command, "args": []},
+                     {"url": HTTP.url, "transport": "streamable-http",
+                      "headers": {"Authorization": "Bearer tok-123"}}),
+        "juggler": ({"command": LN.command, "args": []},
+                    {"url": HTTP.url, "transport": "http", "headers": {"Authorization": "Bearer tok-123"}}),
+        "omp": ({"command": LN.command, "args": []},
+                {"type": "http", "url": HTTP.url, "headers": {"Authorization": "Bearer tok-123"}}),
+        "omo": ({"command": LN.command, "args": []},
+                {"url": HTTP.url, "headers": {"Authorization": "Bearer tok-123"}}),
+        "mu": ({"command": LN.command, "args": []},
+               {"url": HTTP.url, "headers": {"Authorization": "Bearer tok-123"}}),
+        "feynman": ({"command": LN.command, "args": []},
+                    {"url": HTTP.url, "headers": {"Authorization": "Bearer tok-123"}}),
+        "oi": ({"command": LN.command, "args": []},
+               {"url": HTTP.url, "headers": {"Authorization": "Bearer tok-123"}}),
+        "ante": ({"command": LN.command, "args": []},
+                 {"url": HTTP.url, "headers": {"Authorization": "Bearer tok-123"}}),
+        "deeptutor": ({"type": "stdio", "command": LN.command, "args": []},
+                      {"type": "streamableHttp", "url": HTTP.url, "headers": {"Authorization": "Bearer tok-123"}}),
+        "liveagent": ({"enabled": True, "transport": "stdio", "command": LN.command, "args": []},
+                      {"enabled": True, "transport": "http", "url": HTTP.url,
+                       "headers": {"Authorization": "Bearer tok-123"}}),
+        "bub": ({"command": LN.command, "args": []},
+                {"url": HTTP.url, "transport": "http", "headers": {"Authorization": "Bearer tok-123"}}),
+        "fx": ({"command": LN.command, "args": []},
+               {"type": "http", "url": HTTP.url, "headers": {"Authorization": "Bearer tok-123"}}),
+    }
+    for cid, (stdio, http) in shapes.items():
+        ad = clients.get(cid)
+        _make_installed(ad)
+        assert ad.stdio_entry(LN) == stdio and ad.http_entry(HTTP) == http, cid
+
+
+def test_catalog_keeps_user_entries_and_detects_by_folder(home):
+    """A user's own servers in the same file stay untouched; without its folder a client is not installed."""
+    ad = clients.get("qwen")
+    assert not ad.installed() and ad.status(LN).state == clients.NOT_INSTALLED
+    folder = os.path.join(home["profile"], ".qwen")
+    path = os.path.join(folder, "settings.json")
+    put(path, '{\n  // my settings\n  "theme": "dark",\n  "mcpServers": {"mine": {"command": "x", "args": []}}\n}\n')
+    assert ad.installed()
+    assert ad.register(LN)["changed"]
+    data = jsonc.loads(raw(path))
+    assert data["theme"] == "dark" and data["mcpServers"]["mine"] == {"command": "x", "args": []}
+    assert data["mcpServers"]["p6mcp"] == {"command": LN.command, "args": []}
+    assert ad.unregister()["changed"] and "// my settings" in raw(path)
+    assert jsonc.loads(raw(path))["mcpServers"] == {"mine": {"command": "x", "args": []}}
+
+
+def test_catalog_folder_overrides(home, monkeypatch):
+    """The environment variables each client's own docs name move its folder."""
+    monkeypatch.setenv("QWEN_HOME", str(home["profile"] / "custom-qwen"))
+    assert clients.get("qwen").config_path() == str(home["profile"] / "custom-qwen" / "settings.json")
+    monkeypatch.setenv("COPILOT_HOME", str(home["profile"] / "custom-copilot"))
+    assert clients.get("copilot").installed() is False
+    os.makedirs(home["profile"] / "custom-copilot")
+    assert clients.get("copilot").config_path() == str(home["profile"] / "custom-copilot" / "mcp-config.json")
+    monkeypatch.setenv("QODER_CONFIG_DIR", str(home["profile"] / "custom-qoder"))
+    assert clients.get("qoder").skills_dir() == str(home["profile"] / "custom-qoder" / "skills")
+    # Kimi Code: ~/.kimi-code when present, else ~/.kimi when present, else ~/.kimi-code
+    assert clients.get("kimi").agent_dir() == str(home["profile"] / ".kimi-code")
+    os.makedirs(home["profile"] / ".kimi")
+    assert clients.get("kimi").agent_dir() == str(home["profile"] / ".kimi")
+    os.makedirs(home["profile"] / ".kimi-code")
+    assert clients.get("kimi").agent_dir() == str(home["profile"] / ".kimi-code")
+    # OpenCode: OPENCODE_CONFIG_DIR wins, else XDG_CONFIG_HOME/opencode
+    monkeypatch.setenv("OPENCODE_CONFIG_DIR", str(home["profile"] / "oc"))
+    assert clients.get("opencode").config_path() == str(home["profile"] / "oc" / "opencode.json")
+    # a relative value names nothing to write: the default folder is used
+    monkeypatch.setenv("QWEN_HOME", "relative-path")
+    assert clients.get("qwen").config_path() == str(home["profile"] / ".qwen" / "settings.json")
+
+
+def test_codebuddy_picks_the_existing_config_file(home):
+    ad = clients.get("codebuddy")
+    folder = home["profile"] / ".codebuddy"
+    folder.mkdir()
+    assert ad.config_path() == str(folder / ".mcp.json")
+    put(str(folder / "mcp.json"), '{"mcpServers": {}}')
+    assert ad.config_path() == str(folder / "mcp.json")
+    put(str(home["profile"] / ".codebuddy.json"), '{"mcpServers": {}}')
+    assert ad.config_path() == str(folder / "mcp.json")  # the folder's own file first
+
+
+# ---- second pass of the catalog (2026-12-22): containers, env overrides and the one-click install ----
+
+
+def test_catalog_containers_and_paths(home):
+    """Where every second-pass client keeps its servers and the key they live under (magpie targets.go)."""
+    p, local, roaming = home["profile"], home["local"], home["roaming"]
+    expected = {
+        "crush": (local / "crush" / "crush.json", ("mcp", "p6mcp")),
+        "zcode": (p / ".zcode" / "cli" / "config.json", ("mcp", "servers", "p6mcp")),
+        "minimax": (p / ".minimax" / "mcp.json", ("mcpServers",)),
+        "commandcode": (p / ".commandcode" / "mcp.json", ("mcpServers",)),
+        "grok": (p / ".grok" / "config.toml", ("mcp_servers", "p6mcp")),
+        "trae_cn": (roaming / "Trae CN" / "User" / "mcp.json", ("mcpServers",)),
+        "openclaw": (p / ".openclaw" / "openclaw.json", ("mcp", "servers", "p6mcp")),
+        "juggler": (p / ".juggler" / "mcp.json", ("mcpServers",)),
+        "omp": (p / ".omp" / "agent" / "mcp.json", ("mcpServers",)),
+        "omo": (p / ".omo" / "agent" / "mcp.json", ("mcpServers",)),
+        "mu": (p / ".mu" / "agent" / "mcp.json", ("mcpServers",)),
+        "feynman": (p / ".feynman" / "agent" / "mcp.json", ("mcpServers",)),
+        "oi": (p / ".config" / "oi" / "mcp.json", ("servers",)),
+        "ante": (p / ".ante" / "mcp.json", ("mcpServers",)),
+        "deeptutor": (local / "Open DeepTutor" / "workspace" / "data" / "user" / "settings" / "mcp.json",
+                      ("servers",)),
+        "liveagent": (p / ".liveagent" / "config.json.live-mcp.json", ("mcpServers",)),
+        "bub": (p / ".bub" / "mcp.json", ("mcpServers",)),
+        "fx": (p / ".fx" / "mcp.json", ("mcpServers",)),
+    }
+    for cid, (path, keys) in expected.items():
+        ad = clients.get(cid)
+        assert os.path.normcase(ad.config_path()) == os.path.normcase(str(path)), cid
+        _make_installed(ad)
+        assert ad.register(LN)["changed"], cid
+        text = raw(str(path))
+        data = tomledit.loads(text) if path.suffix == ".toml" else jsonc.loads(text)
+        node = data
+        keys = (*keys, "p6mcp") if keys[-1] != "p6mcp" else keys
+        for key in keys:
+            node = node[key]
+        assert node == ad.stdio_entry(LN), cid
+
+
+def test_second_pass_folder_overrides(home, monkeypatch):
+    """The environment variables each client's own code reads to move its folder (magpie internal/agent)."""
+    p = home["profile"]
+    monkeypatch.setenv("MINIMAX_DATA_DIR", str(p / "mm"))
+    assert clients.get("minimax").agent_dir() == str(p / "mm")
+    monkeypatch.setenv("GROK_HOME", str(p / "gk"))
+    assert clients.get("grok").config_path() == str(p / "gk" / "config.toml")
+    monkeypatch.setenv("OPENCLAW_STATE_DIR", str(p / "oc-state"))
+    assert clients.get("openclaw").config_path() == str(p / "oc-state" / "openclaw.json")
+    monkeypatch.setenv("OPENCLAW_CONFIG_PATH", str(p / "oc.json"))
+    assert clients.get("openclaw").config_path() == str(p / "oc.json")
+    monkeypatch.delenv("OPENCLAW_CONFIG_PATH")
+    monkeypatch.delenv("OPENCLAW_STATE_DIR")
+    monkeypatch.setenv("OPENCLAW_PROFILE", "work")
+    assert clients.get("openclaw").agent_dir() == str(p / ".openclaw-work")
+    monkeypatch.setenv("JUGGLER_CONFIG_DIR", str(p / "jug"))
+    assert clients.get("juggler").config_path() == str(p / "jug" / "mcp.json")
+    monkeypatch.setenv("OMP_PROFILE", "dev")
+    assert clients.get("omp").config_path() == str(p / ".omp" / "profiles" / "dev" / "agent" / "mcp.json")
+    monkeypatch.delenv("OMP_PROFILE")
+    monkeypatch.setenv("PI_CODING_AGENT_DIR", str(p / "pi-agent"))
+    assert clients.get("omp").config_path() == str(p / "pi-agent" / "mcp.json")
+    monkeypatch.delenv("PI_CODING_AGENT_DIR")
+    monkeypatch.setenv("OMO_CODING_AGENT_DIR", str(p / "omo"))
+    assert clients.get("omo").config_path() == str(p / "omo" / "mcp.json")
+    monkeypatch.setenv("FEYNMAN_HOME", str(p / "fh"))
+    assert clients.get("feynman").agent_dir() == str(p / "fh" / ".feynman" / "agent")
+    monkeypatch.setenv("ANTE_HOME", str(p / "ante"))
+    assert clients.get("ante").config_path() == str(p / "ante" / "mcp.json")
+    monkeypatch.setenv("LIVEAGENT_HOME", str(p / "la"))
+    assert clients.get("liveagent").config_path() == str(p / "la" / "config.json.live-mcp.json")
+    monkeypatch.setenv("BUB_HOME", str(p / "bub"))
+    assert clients.get("bub").config_path() == str(p / "bub" / "mcp.json")
+    # a movable LiveAgent data folder written by LiveAgent itself (~/.liveagent/data-dir.json)
+    default = p / ".liveagent"
+    moved = p / "LA-moved"
+    default.mkdir()
+    moved.mkdir()
+    (default / "data-dir.json").write_text(json.dumps({"path": str(moved)}), encoding="utf-8")
+    monkeypatch.delenv("LIVEAGENT_HOME")
+    assert clients.get("liveagent").config_path() == str(moved / "config.json.live-mcp.json")
+
+
+def test_catalog_skills_shared_folder(home):
+    """Bub reads ~/.agents/skills (the shared Agent Skills folder), not a folder of its own (magpie targets.go)."""
+    assert clients.get("bub").skills_dir() == str(home["profile"] / ".agents" / "skills")
+    for cid in ("openclaw", "ante", "deeptutor"):
+        assert clients.get(cid).skills_dir() is None
+
+
+def test_install_all_registers_and_installs_skills_in_detected_clients(home):
+    for cid in ("qwen", "grok", "openclaw", "juggler"):
+        _make_installed(clients.get(cid))
+    recs = clients.install_all("full", False)
+    by = {r["client"]: r for r in recs}
+    assert set(by) == {"qwen", "grok", "openclaw", "juggler"}  # installed clients only
+    for cid in ("qwen", "grok", "openclaw", "juggler"):
+        assert by[cid]["mcp"] == "installed" and by[cid]["error"] is None, cid
+        assert clients.get(cid).status(LN).state == clients.REGISTERED
+    assert by["openclaw"]["skills"] == "unsupported"
+    for cid in ("qwen", "grok", "juggler"):
+        assert by[cid]["skills"] == "installed" and by[cid]["written"], cid
+        assert clients.get(cid).skills_state("full", False) == clients.SKILLS_INSTALLED
+    # a second run changes nothing
+    again = {r["client"]: r for r in clients.install_all("full", False)}
+    assert all(r["mcp"] == "current" and r["error"] is None for r in again.values()), {
+        k: (v["mcp"], v["skills"], v["error"]) for k, v in again.items()}
+    assert all(r["skills"] in ("current", "unsupported") for r in again.values())
+    # HTTP mode writes the HTTP entry for clients that speak it
+    recs = clients.install_all("full", False, http=HTTP, ids=["qwen", "openclaw"])
+    by = {r["client"]: r for r in recs}
+    assert by["qwen"]["mcp"] == "updated" and by["openclaw"]["mcp"] == "updated"
+    assert clients.get("qwen").status(LN, http=HTTP).state == clients.REGISTERED
+    assert clients.get("openclaw").status(LN, http=HTTP).state == clients.REGISTERED
+
+
+def test_install_all_keeps_going_when_one_client_is_broken(home):
+    for cid in ("qwen", "grok"):
+        _make_installed(clients.get(cid))
+    put(clients.get("qwen").config_path(), "{ not valid json")
+    recs = {r["client"]: r for r in clients.install_all("full", False)}
+    assert recs["qwen"]["mcp"] == "error" and recs["qwen"]["error"]
+    assert recs["grok"]["mcp"] == "installed" and recs["grok"]["error"] is None
+    assert raw(clients.get("qwen").config_path()) == "{ not valid json"  # never overwritten
+
+
+def test_install_all_cli(home, capsys):
+    _make_installed(clients.get("qwen"))
+    assert cli(["install-all"]) == 0
+    out = capsys.readouterr().out
+    assert "qwen" in out and "mcp: installed" in out
+    assert cli(["install-all"]) == 0
+    assert "mcp: current" in capsys.readouterr().out
+
+
+def test_install_all_registers_all_45_clients(home):
+    """Every supported client can be registered by the one-click install once its folder exists."""
+    assert len(clients.ADAPTERS) >= 45
+
+    def make_installed(ad):
+        if hasattr(ad, "agent_dir"):
+            os.makedirs(ad.agent_dir(), exist_ok=True)
+        elif ad.id == "claude_code":  # Claude Code is known by its ~/.claude.json
+            open(os.path.join(os.environ["USERPROFILE"], ".claude.json"), "a", encoding="utf-8").close()
+        else:
+            os.makedirs(os.path.dirname(ad.config_path()), exist_ok=True)
+
+    for ad in clients.ADAPTERS:
+        if ad.id in ("doubao",):  # its register path is the app's own connector file, covered by its own tests
+            continue
+        make_installed(ad)
+        assert ad.installed(), ad.id
+    recs = clients.install_all("basic", False)
+    assert {r["client"] for r in recs} == {a.id for a in clients.ADAPTERS if a.id != "doubao"}
+    assert all(r["error"] is None for r in recs), [(r["client"], r["error"]) for r in recs if r["error"]]
+    assert all(r["mcp"] == "installed" for r in recs)
+
+
+# ---- space-free install alias (C:\\P6MCP -> ...\\Programs\\P6 MCP) ----
+
+
+def test_norm_follows_the_alias_junction(tmp_path, monkeypatch):
+    """An entry written with C:\\P6MCP\\p6mcp-server.exe matches one written with the real install path."""
+    if sys.platform != "win32":
+        pytest.skip("directory junctions are Windows only")
+    target = tmp_path / "Programs" / "P6 MCP"
+    target.mkdir(parents=True)
+    (target / "p6mcp-server.exe").write_bytes(b"MZ")
+    alias = tmp_path / "P6MCP"
+    made = subprocess.run(["cmd", "/c", "mklink", "/J", str(alias), str(target)], capture_output=True)
+    if made.returncode != 0:
+        pytest.skip("this account cannot create a directory junction")
+    a = str(alias / "p6mcp-server.exe")
+    b = str(target / "p6mcp-server.exe")
+    assert client_base._norm(a) == client_base._norm(b)
+    assert client_base._norm({"command": a, "args": []}) == client_base._norm({"command": b, "args": []})
+
+
+def test_ensure_alias_creates_a_junction_for_an_install_path_with_a_space(tmp_path, monkeypatch):
+    if sys.platform != "win32":
+        pytest.skip("directory junctions are Windows only")
+    target = tmp_path / "Programs" / "P6 MCP"
+    target.mkdir(parents=True)
+    (target / "p6mcp-server.exe").write_bytes(b"MZ")
+    alias = tmp_path / "P6MCP"
+    monkeypatch.setattr(client_base, "ALIAS_DIR", str(alias))
+    monkeypatch.setattr(client_base.sys, "frozen", True, raising=False)
+    monkeypatch.setattr(client_base.sys, "executable", str(target / "p6mcp-settings.exe"))
+    assert client_base.ensure_alias() == str(alias)
+    assert client_base.alias_dir() == str(alias)
+    assert client_base.launch() == Launch(str(alias / "p6mcp-server.exe"))
+    assert os.path.isfile(os.path.join(str(alias), "p6mcp-server.exe"))  # through the junction
+    # an existing alias that points at another folder is never redirected
+    other = tmp_path / "Other"
+    other.mkdir()
+    (other / "p6mcp-server.exe").write_bytes(b"MZ")
+    monkeypatch.setattr(client_base, "ALIAS_DIR", str(tmp_path / "P6MCP-other"))
+    made = subprocess.run(["cmd", "/c", "mklink", "/J", str(tmp_path / "P6MCP-other"), str(other)],
+                          capture_output=True)
+    if made.returncode == 0:
+        assert client_base.ensure_alias(str(target)) is None
+    # no space in the path: no alias needed
+    plain = tmp_path / "PrimaPilot"
+    plain.mkdir()
+    (plain / "p6mcp-server.exe").write_bytes(b"MZ")
+    assert client_base.ensure_alias(str(plain)) is None
+
+
+def test_launch_without_frozen_never_touches_the_alias(monkeypatch):
+    assert client_base.ensure_alias() is None
+
+
+def test_claude_code_is_not_detected_by_another_clients_skills_folder(home):
+    """Cursor, VS Code and Gemini CLI write the P6 skills into ~/.claude/skills: that alone is not Claude Code."""
+    skill = home["profile"] / ".claude" / "skills" / "p6-float-check"
+    skill.mkdir(parents=True)
+    (skill / "SKILL.md").write_text("x", encoding="utf-8")
+    assert not clients.get("claude_code").installed()
+    (home["profile"] / ".claude" / "settings.json").write_text("{}", encoding="utf-8")
+    assert clients.get("claude_code").installed()

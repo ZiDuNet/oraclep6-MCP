@@ -132,9 +132,10 @@ def test_setup_cli(monkeypatch, tmp_path, capsys):
 @pytest.mark.skipif(sys.platform != "win32", reason="Windows")
 def test_installer_script_is_consistent():
     text = open(os.path.join(ROOT, "packaging", "installer.iss"), encoding="utf-8").read()
-    from p6mcp.clients import BY_ID
-    for cid in BY_ID:  # every adapter is offered by the installer
-        assert f"clients register {cid}" in text and f"ClientDetected('{cid}')" in text
+    # every adapter is offered by the installer: one entry runs clients install-all (which walks every adapter in
+    # BY_ID), and Doubao keeps its explicit optional switch (it only toggles its loopback HTTP connector)
+    assert "clients install-all --except doubao" in text and "ClientDetected('doubao')" in text
+    assert "clients register doubao" in text
     assert "PrivilegesRequired=lowest" in text
     assert "LicenseFile=" not in text and '#ifexist "..\\LICENSE"' not in text
     # An AppMutex check runs before PrepareToInstall and blocks manual installation with a "close PrimaPilot"

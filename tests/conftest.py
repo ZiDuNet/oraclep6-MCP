@@ -74,6 +74,11 @@ def pytest_configure(config):
         "trusted_schemas": [],
     }, os.environ["P6MCP_CONFIG"])
 
+    # Import the server now, while P6MCP_CONFIG names this session's full-profile configuration. Imported lazily
+    # inside a test (whose env fixture points P6MCP_CONFIG at its own settings), STARTUP would freeze that test's
+    # profile instead and the `server` fixture below would find the wrong one.
+    import p6mcp.server  # noqa: F401
+
 
 @pytest.fixture(scope="session")
 def golden(tmp_path_factory):

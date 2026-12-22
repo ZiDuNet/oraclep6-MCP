@@ -36,11 +36,33 @@ def main(argv=None) -> int:
         cm.add_argument("action", choices=("install", "remove"))
         cm.add_argument("ids", nargs="*")
         cm.add_argument("--detected", action="store_true", help="every installed client with a skills folder")
+    ia = sub.add_parser("install-all", help="one-click: register and install P6 skills in every installed client")
+    ia.add_argument("ids", nargs="*")
+    ia.add_argument("--except", dest="skip", action="append", default=[], metavar="ID",
+                    help="client to leave alone when no id is named (e.g. --except doubao)")
+    ia.add_argument("--json", action="store_true")
     a = ap.parse_args(argv)
 
     data = config.read_file()[0] or config.DEFAULTS
     if a.cmd == "skills":
         return _skills(ap, a, data)
+    if a.cmd == "install-all":
+        profile, writes = data.get("tool_profile", "basic"), bool(data.get("allow_writes"))
+        ids = list(a.ids) or None
+        if ids is None and a.skip:
+            ids = [ad.id for ad in clients.ADAPTERS if ad.id not in a.skip]
+        records = clients.install_all(profile, writes, http=clients.target(data), ids=ids)
+        if a.json:
+            print(json.dumps(records, indent=2, ensure_ascii=True))
+        else:
+            for r in records:
+                line = f"{r['client']:16} mcp: {r['mcp']:10} skills: {r['skills']:11}"
+                if r["written"]:
+                    line += f" ({len(r['written'])} written)"
+                if r["error"]:
+                    line += f"  ERROR {r['error']}"
+                print(line)
+        return 0 if not any(r["error"] for r in records) else 1
     http = clients.target(data)
     if a.cmd == "list":
         sts = clients.scan(http=http)

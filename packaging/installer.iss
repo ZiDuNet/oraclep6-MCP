@@ -59,11 +59,13 @@ Name: "en"; MessagesFile: "compiler:Default.isl"
 
 [CustomMessages]
 zh.RegisterWith=将 PrimaPilot 注册到 %1（之后请重启该客户端）
+zh.RegisterDetected=将 PrimaPilot 注册到本机已检测到的 AI 客户端（MCP 配置 + P6 技能）
 zh.RunAtStartup=登录 Windows 时启动 PrimaPilot（通知区域）
 zh.OpenSettings=打开 PrimaPilot 设置并选择 P6 数据源
 zh.SettingsShortcut=PrimaPilot 设置
 zh.Privacy=商业版 PrimaPilot 会向配置的服务发送账号、设备、订阅、更新和技能元数据。除非你主动启用远程访问，计划数据保留在本机；工具结果会发送给 MCP 客户端使用的 AI 模型。
 en.RegisterWith=Register PrimaPilot with %1 (restart it afterwards)
+en.RegisterDetected=Register PrimaPilot with the AI clients found on this PC (MCP configuration + P6 skills)
 en.RunAtStartup=Start PrimaPilot when I sign in to Windows (notification area)
 en.OpenSettings=Open PrimaPilot Settings to choose a database
 en.SettingsShortcut=PrimaPilot Settings
@@ -93,20 +95,12 @@ Name: "{autodesktop}\PrimaPilot"; Filename: "{app}\p6mcp-settings.exe"; IconFile
 Name: "{group}\{cm:UninstallProgram,PrimaPilot}"; Filename: "{uninstallexe}"
 
 [Run]
+; space-free link to the program folder (a directory junction needs no administrator rights): some clients and
+; shells split an unquoted command at the space of "Programs\P6 MCP" and never find p6mcp-server.exe
+Filename: "{cmd}"; Parameters: "/C if not exist ""C:\P6MCP"" mklink /J ""C:\P6MCP"" ""{app}"""; Flags: runhidden; StatusMsg: "PrimaPilot: creating C:\P6MCP"
 Filename: "{app}\p6mcp-server.exe"; Parameters: "setup startup on"; Flags: runhidden; Tasks: startup
-Filename: "{app}\p6mcp-server.exe"; Parameters: "clients register claude_desktop"; Description: "{cm:RegisterWith,Claude Desktop}"; Flags: postinstall runhidden; Check: ClientDetected('claude_desktop') and not IsAutoUpdate
-Filename: "{app}\p6mcp-server.exe"; Parameters: "clients register claude_code"; Description: "{cm:RegisterWith,Claude Code}"; Flags: postinstall runhidden; Check: ClientDetected('claude_code') and not IsAutoUpdate
-Filename: "{app}\p6mcp-server.exe"; Parameters: "clients register cursor"; Description: "{cm:RegisterWith,Cursor}"; Flags: postinstall runhidden; Check: ClientDetected('cursor') and not IsAutoUpdate
-Filename: "{app}\p6mcp-server.exe"; Parameters: "clients register vscode"; Description: "{cm:RegisterWith,VS Code}"; Flags: postinstall runhidden; Check: ClientDetected('vscode') and not IsAutoUpdate
-Filename: "{app}\p6mcp-server.exe"; Parameters: "clients register vscode_insiders"; Description: "{cm:RegisterWith,VS Code Insiders}"; Flags: postinstall runhidden; Check: ClientDetected('vscode_insiders') and not IsAutoUpdate
-Filename: "{app}\p6mcp-server.exe"; Parameters: "clients register lmstudio"; Description: "{cm:RegisterWith,LM Studio}"; Flags: postinstall runhidden; Check: ClientDetected('lmstudio') and not IsAutoUpdate
-Filename: "{app}\p6mcp-server.exe"; Parameters: "clients register cline"; Description: "{cm:RegisterWith,Cline}"; Flags: postinstall runhidden; Check: ClientDetected('cline') and not IsAutoUpdate
-Filename: "{app}\p6mcp-server.exe"; Parameters: "clients register devin"; Description: "{cm:RegisterWith,Devin (Windsurf)}"; Flags: postinstall runhidden; Check: ClientDetected('devin') and not IsAutoUpdate
-Filename: "{app}\p6mcp-server.exe"; Parameters: "clients register zed"; Description: "{cm:RegisterWith,Zed}"; Flags: postinstall runhidden; Check: ClientDetected('zed') and not IsAutoUpdate
-Filename: "{app}\p6mcp-server.exe"; Parameters: "clients register continue"; Description: "{cm:RegisterWith,Continue}"; Flags: postinstall runhidden; Check: ClientDetected('continue') and not IsAutoUpdate
-Filename: "{app}\p6mcp-server.exe"; Parameters: "clients register gemini"; Description: "{cm:RegisterWith,Gemini CLI}"; Flags: postinstall runhidden; Check: ClientDetected('gemini') and not IsAutoUpdate
-Filename: "{app}\p6mcp-server.exe"; Parameters: "clients register codex"; Description: "{cm:RegisterWith,Codex}"; Flags: postinstall runhidden; Check: ClientDetected('codex') and not IsAutoUpdate
-Filename: "{app}\p6mcp-server.exe"; Parameters: "clients register workbuddy"; Description: "{cm:RegisterWith,WorkBuddy}"; Flags: postinstall runhidden; Check: ClientDetected('workbuddy') and not IsAutoUpdate
+; one entry for every adapter (clients install-all): MCP entry + P6 skills in each client found on this PC
+Filename: "{app}\p6mcp-server.exe"; Parameters: "clients install-all --except doubao"; Description: "{cm:RegisterDetected}"; Flags: postinstall runhidden; Check: not IsAutoUpdate
 Filename: "{app}\p6mcp-server.exe"; Parameters: "clients register doubao"; Description: "豆包工作 · 启用本机 HTTP，连接器需在豆包中确认"; Flags: postinstall runhidden unchecked; Check: ClientDetected('doubao') and not IsAutoUpdate
 ; --after-setup: these run while setup still holds its SetupMutex, so the app waits for setup to end (else it exits)
 Filename: "{app}\p6mcp-settings.exe"; Parameters: "--after-setup"; Description: "{cm:OpenSettings}"; Flags: postinstall nowait skipifsilent
@@ -114,6 +108,8 @@ Filename: "{app}\p6mcp-settings.exe"; Parameters: "--after-setup"; Description: 
 Filename: "{app}\p6mcp-settings.exe"; Parameters: "--minimized --after-setup"; Flags: nowait; Check: IsAutoUpdate
 
 [UninstallRun]
+; the junction only (rmdir on a real folder with files in it fails and leaves it alone)
+Filename: "{cmd}"; Parameters: "/C if exist ""C:\P6MCP\p6mcp-server.exe"" rmdir ""C:\P6MCP"""; Flags: runhidden; RunOnceId: "RemoveProgramLink"
 ; remove only the p6mcp entries, the P6 skills (and command files of 1.7 and earlier) MCP for Primavera P6 wrote, and the startup entry; settings, backups and logs are kept
 Filename: "{app}\p6mcp-server.exe"; Parameters: "clients unregister --detected"; Flags: runhidden; RunOnceId: "UnregisterClients"
 Filename: "{app}\p6mcp-server.exe"; Parameters: "clients skills remove --detected"; Flags: runhidden; RunOnceId: "RemoveSkills"

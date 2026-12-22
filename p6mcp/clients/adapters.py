@@ -61,6 +61,7 @@ from p6mcp import config, jsonc, tomledit
 from p6mcp.clients import files
 from p6mcp.clients.base import (NOT_INSTALLED, NOT_REGISTERED, REGISTERED, SERVER_KEY, Adapter, HttpTarget,
                                 Launch, Status)
+from p6mcp.clients.catalog import CATALOG
 
 VSCODE_INPUT = "p6mcp-token"
 
@@ -324,7 +325,17 @@ class ClaudeCode(Adapter):
         return _claude_skills()
 
     def installed(self) -> bool:
-        return os.path.isfile(self.config_path()) or os.path.isdir(os.path.join(_home(), ".claude"))
+        if os.path.isfile(self.config_path()):
+            return True
+        folder = os.path.join(_home(), ".claude")
+        if not os.path.isdir(folder):
+            return False
+        # Cursor, VS Code and Gemini CLI read ~/.claude/skills: another client's P6 skills there are no sign that
+        # Claude Code itself is installed (it writes ~/.claude.json, or its own files in ~/.claude, on first run)
+        try:
+            return any(name != "skills" for name in os.listdir(folder))
+        except OSError:
+            return False
 
     def stdio_entry(self, ln: Launch) -> dict:  # without type an entry with a url is a config error
         return {"type": "stdio", "command": ln.command, "args": list(ln.args)}
@@ -491,5 +502,6 @@ class Codex(Adapter):
 
 
 ADAPTERS: tuple[Adapter, ...] = (ClaudeDesktop(), ClaudeCode(), Cursor(), VSCode(), VSCodeInsiders(), LMStudio(),
-                                 Cline(), Devin(), Zed(), Continue(), GeminiCli(), Codex(), WorkBuddy(), DoubaoWork())
+                                 Cline(), Devin(), Zed(), Continue(), GeminiCli(), Codex(), WorkBuddy(), DoubaoWork(),
+                                 *CATALOG)
 BY_ID = {a.id: a for a in ADAPTERS}

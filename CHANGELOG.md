@@ -5,6 +5,23 @@ All notable changes to MCP for Primavera P6 (called P6 MCP before 2.0). The form
 
 ## [Unreleased]
 
+## [4.6.0] - 2026-12-23
+
+4.6.0: the MCP clients page finds the AI clients on this PC and installs PrimaPilot into all of them in one click, with 45 supported clients. All 4.5.8 calls work as they did. 104 tools.
+
+### Added
+
+- MCP client catalog grown from 14 to 45 clients, every path, entry shape and skills folder checked against yetone/magpie's per-agent wiring: Qwen Code, Kimi Code, Droid, Qoder / Qoder CN, GitHub Copilot CLI, Antigravity, Kiro CLI, AtomCode, Pi, Alma, OpenCode, CodeBuddy, Crush, ZCode, MiniMax Code, Command Code, Grok Build, TRAE CN, OpenClaw, Juggler, omp, OmO, mu, Feynman, oi, Ante, DeepTutor, LiveAgent, Bub and fx.
+- One-click install ("Install to all detected clients (N)"): for every client found on the PC, writes or repairs the PrimaPilot MCP entry and installs the P6 skills into the client's own skills folder. Each configuration file is backed up first and the user's entries and skills are kept. Also on the command line: `p6mcp-server clients install-all [--except ID] [--json]`.
+- The clients list folds to the clients actually found on this PC by default, with a toggle that shows every supported client and a search box that looks through all of them.
+
+### Changed
+
+- Claude Code counts as installed only when its own files are there (`~/.claude.json`, or a file in `~/.claude` other than the shared skills folder): the P6 skills that Cursor, VS Code and Gemini CLI write into `~/.claude/skills` no longer make Claude Code appear on the PC.
+- Install folder with a space: the installer and the programs keep a space-free directory junction `C:\P6MCP` -> `...\Programs\P6 MCP`; MCP entries use `C:\P6MCP\p6mcp-server.exe`, an entry written with either path is recognized as current, and the junction is removed on uninstall.
+- Installer: one "register with the AI clients found on this PC" entry runs `clients install-all`; Doubao keeps its own optional switch.
+- Tests: the server is imported with the session's full-profile configuration, so a test's own `P6MCP_CONFIG` can no longer freeze the wrong start-up profile.
+
 ## [4.5.8] - 2026-12-22
 
 4.5.8: the "Clients on this PC" section of the MCP clients page is a compact table again. All 4.5.7 calls work as they did. 104 tools.
