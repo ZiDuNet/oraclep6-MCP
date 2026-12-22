@@ -447,6 +447,59 @@ def test_skill_prompt_uses_the_same_entitlement_gate(server, monkeypatch):
     assert ("p6_skill_prompt", "skill") in calls
 
 
+def test_skill_prompt_passes_the_real_entitlement_gate_for_a_paid_plan(server, monkeypatch):
+    from p6mcp import policy, registry
+
+    monkeypatch.setattr(commercial, "status", lambda: {
+        "enabled": True, "required": True, "valid": True, "mode": "online", "claims": entitlement_claims()})
+    text = registry.PROMPTS[next(iter(registry.PROMPTS))]()
+    assert isinstance(text, str) and text.strip()
+    # The prompt callable stays outside the tool registry: read-only classification only, never a listed tool.
+    assert policy.is_write("p6_skill_prompt") is False
+    assert "p6_skill_prompt" not in policy.TOOL_KIND
+    assert "p6_skill_prompt" not in server.REGISTERED and "p6_skill_prompt" not in server.LISTED
+
+
+@pytest.mark.parametrize(("mode", "valid"), [("online", True), ("offline", True), ("expired", False)])
+def test_skill_prompt_is_not_limited_by_writes_shop_or_data_sources(server, monkeypatch, mode, valid):
+    from p6mcp import registry
+
+    claims = {"features": {"writes": False, "shop": False, "data_sources": ["database"]}}
+    monkeypatch.setattr(commercial, "status", lambda: {
+        "enabled": True, "required": True, "valid": valid, "mode": mode, "claims": claims})
+    commercial.require_tool("p6_skill_prompt", "skill")
+    assert registry.PROMPTS[next(iter(registry.PROMPTS))]()
+    commercial.require_tool("p6_list_projects", "database")
+    if mode == "expired":
+        with pytest.raises(PermissionError, match="只读"):
+            commercial.require_tool("p6_update_activities", "database")
+    else:
+        with pytest.raises(PermissionError, match="写入权限"):
+            commercial.require_tool("p6_update_activities", "database")
+        with pytest.raises(PermissionError, match="数据源权限"):
+            commercial.require_tool("p6_eppm_status", "eppm")
+        with pytest.raises(PermissionError, match="技能商店权限"):
+            commercial.require_tool("p6_shop_search", "database")
+
+
+def test_skill_prompt_still_requires_login_when_the_build_requires_it(server, monkeypatch):
+    monkeypatch.setenv("P6MCP_CLOUD_URL", "https://cloud.test")
+    monkeypatch.setenv("P6MCP_CLOUD_LOGIN_REQUIRED", "1")
+    monkeypatch.setattr(commercial, "status", lambda: {
+        "enabled": True, "required": True, "valid": False, "mode": "login"})
+    with pytest.raises(PermissionError, match="请先"):
+        commercial.require_tool("p6_skill_prompt", "skill")
+
+
+def test_skill_prompt_is_untouched_without_a_cloud_service(server, monkeypatch):
+    from p6mcp import registry
+
+    monkeypatch.delenv("P6MCP_CLOUD_URL", raising=False)
+    monkeypatch.setattr(commercial, "status", lambda: {
+        "enabled": False, "required": False, "valid": True, "mode": "open_source"})
+    assert registry.PROMPTS[next(iter(registry.PROMPTS))]()
+
+
 @pytest.mark.parametrize("argv", [[], ["--http"], ["--remote"]])
 def test_commercial_entry_points_refuse_to_start_without_a_valid_entitlement(
         argv, cloud_env, monkeypatch, capsys):

@@ -308,7 +308,10 @@ def require_tool(tool: str, source: str) -> None:
         sources = []
     allowed = sources.get(source) is True if isinstance(sources, dict) else source in sources
     source_management = {"p6_use_database", "p6_inspect_xer", "p6_import_xer"}
-    if sources and not allowed and tool not in source_management:
+    # data_sources lists the P6 data sources a plan may read (database / xer / eppm / pmdb). A skill prompt only
+    # returns instruction text without touching P6 data, so it is not restricted by them (the tools the skill
+    # then calls are each gated on their own data source).
+    if sources and not allowed and tool not in source_management and tool not in policy.PROMPT_CALLABLES:
         raise PermissionError(f"当前套餐未开通 {source} 数据源权限")
 
 

@@ -104,6 +104,10 @@ NO_DB_TOOLS = frozenset({"p6_diagnose", "p6_inspect_xer", "p6_shop_search", "p6_
                          "p6_use_database"})
 # The skill shop (p6mcp.shop): GitHub reads, offered only while the setting shop_enabled is on
 SHOP_TOOLS = frozenset({"p6_shop_search", "p6_shop_get", "p6_shop_install"})
+# MCP prompts built from the installed skills (p6mcp.registry.PROMPTS). A prompt is not a tool: it is not in
+# TOOL_KIND, never registered or listed as a tool, and only returns instruction text. It still passes the
+# commercial entitlement gate (p6mcp.commercial.require_tool) as a read-only call that reads no P6 data source.
+PROMPT_CALLABLES = frozenset({"p6_skill_prompt"})
 SHOP_OFF = (_t("The skill shop is turned off. Turn on 'Allow the skill shop' in PrimaPilot Settings (Tools "
                "and safety), then restart your MCP client."))
 
@@ -120,6 +124,8 @@ def kind(tool: str) -> str:
 
 
 def is_write(tool: str) -> bool:
+    if tool in PROMPT_CALLABLES:  # a skill prompt writes nothing: read-only plans and expired subscriptions may use it
+        return False
     return kind(tool) in (WRITE, DESTRUCTIVE)
 
 
