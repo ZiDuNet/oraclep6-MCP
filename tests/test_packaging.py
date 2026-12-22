@@ -129,6 +129,18 @@ def test_setup_cli(monkeypatch, tmp_path, capsys):
     assert setup_cli.main(["startup", "on"]) == 1 and (tmp_path / "config.json").read_text() == "{broken"
 
 
+def test_setup_cli_alias_commands(monkeypatch, capsys):
+    from p6mcp import setup_cli
+    from p6mcp.clients import base as client_base
+    calls = []
+    monkeypatch.setattr(client_base, "ensure_alias",
+                        lambda target=None: calls.append("alias") or r"C:\P6MCP")
+    monkeypatch.setattr(client_base, "remove_alias", lambda target=None: calls.append("unalias") or True)
+    assert setup_cli.main(["alias"]) == 0 and capsys.readouterr().out.strip() == r"C:\P6MCP"
+    assert setup_cli.main(["unalias"]) == 0 and capsys.readouterr().out.strip() == "True"
+    assert calls == ["alias", "unalias"]
+
+
 @pytest.mark.skipif(sys.platform != "win32", reason="Windows")
 def test_installer_script_is_consistent():
     text = open(os.path.join(ROOT, "packaging", "installer.iss"), encoding="utf-8").read()
@@ -136,6 +148,10 @@ def test_installer_script_is_consistent():
     # BY_ID), and Doubao keeps its explicit optional switch (it only toggles its loopback HTTP connector)
     assert "clients install-all --except doubao" in text and "ClientDetected('doubao')" in text
     assert "clients register doubao" in text
+    # the space-free C:\P6MCP junction is made (and removed) by the program itself, which also knows how to
+    # replace a broken junction left behind by an earlier installation
+    assert 'Parameters: "setup alias"' in text and 'Parameters: "setup unalias"' in text
+    assert "mklink" not in text
     assert "PrivilegesRequired=lowest" in text
     assert "LicenseFile=" not in text and '#ifexist "..\\LICENSE"' not in text
     # An AppMutex check runs before PrepareToInstall and blocks manual installation with a "close PrimaPilot"

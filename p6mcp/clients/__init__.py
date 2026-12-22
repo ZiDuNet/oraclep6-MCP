@@ -18,12 +18,13 @@ from p6mcp.clients import files  # noqa: F401  (clients.files: the tests and the
 from p6mcp.clients.adapters import ADAPTERS, BY_ID
 from p6mcp.clients.base import (ERROR, NOT_INSTALLED, NOT_REGISTERED, OUTDATED, REGISTERED, SERVER_KEY,
                                 SKILLS_INSTALLED, SKILLS_NONE, SKILLS_OUTDATED, SKILLS_UNSUPPORTED, Adapter, HttpTarget,
-                                Launch, Status, alias_dir, ensure_alias, launch)
+                                Launch, Status, alias_dir, ensure_alias, launch, remove_alias)
 from p6mcp.clients.base import _running_names
 from p6mcp.jsonc import JsoncError
 
 __all__ = ["ADAPTERS", "BY_ID", "Adapter", "HttpTarget", "Launch", "Status", "launch", "scan", "get", "snippet",
            "http_url", "target", "export_skills", "agent_instruction", "install_all", "alias_dir", "ensure_alias",
+           "remove_alias",
            "SERVER_KEY", "NOT_INSTALLED", "NOT_REGISTERED", "REGISTERED", "OUTDATED", "ERROR",
            "SKILLS_UNSUPPORTED", "SKILLS_NONE", "SKILLS_INSTALLED", "SKILLS_OUTDATED"]
 

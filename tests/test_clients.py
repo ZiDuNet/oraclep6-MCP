@@ -2,6 +2,7 @@
 
 import json
 import os
+import shutil
 import subprocess
 import sys
 
@@ -938,6 +939,77 @@ def test_ensure_alias_creates_a_junction_for_an_install_path_with_a_space(tmp_pa
 
 def test_launch_without_frozen_never_touches_the_alias(monkeypatch):
     assert client_base.ensure_alias() is None
+
+
+def _junction(alias, target) -> bool:
+    made = subprocess.run(["cmd", "/c", "mklink", "/J", str(alias), str(target)], capture_output=True)
+    return made.returncode == 0
+
+
+@pytest.mark.skipif(sys.platform != "win32", reason="directory junctions are Windows only")
+def test_ensure_alias_replaces_a_broken_junction_left_by_an_earlier_install(tmp_path, monkeypatch):
+    """A machine-wide install removed earlier leaves C:\\P6MCP dangling; the new install takes the name over."""
+    old = tmp_path / "Old Programs" / "PrimaPilot"
+    old.mkdir(parents=True)
+    target = tmp_path / "New Programs" / "P6 MCP"
+    target.mkdir(parents=True)
+    (target / "p6mcp-server.exe").write_bytes(b"MZ")
+    alias = tmp_path / "P6MCP"
+    if not _junction(alias, old):
+        pytest.skip("this account cannot create a directory junction")
+    shutil.rmtree(old)  # the earlier installation is gone: the junction now dangles
+    assert os.path.lexists(str(alias)) and not os.path.exists(str(alias))
+    monkeypatch.setattr(client_base, "ALIAS_DIR", str(alias))
+    monkeypatch.setattr(client_base.sys, "frozen", True, raising=False)
+    monkeypatch.setattr(client_base.sys, "executable", str(target / "p6mcp-settings.exe"))
+    assert client_base.ensure_alias() == str(alias)
+    assert os.path.samefile(str(alias), str(target))
+    assert os.path.isfile(os.path.join(str(alias), "p6mcp-server.exe"))
+    assert client_base.launch() == Launch(str(alias / "p6mcp-server.exe"))
+
+
+@pytest.mark.skipif(sys.platform != "win32", reason="directory junctions are Windows only")
+def test_ensure_alias_leaves_a_real_folder_alone(tmp_path, monkeypatch):
+    target = tmp_path / "Programs" / "P6 MCP"
+    target.mkdir(parents=True)
+    (target / "p6mcp-server.exe").write_bytes(b"MZ")
+    alias = tmp_path / "P6MCP"
+    alias.mkdir()
+    (alias / "notes.txt").write_text("mine", encoding="utf-8")
+    monkeypatch.setattr(client_base, "ALIAS_DIR", str(alias))
+    monkeypatch.setattr(client_base.sys, "frozen", True, raising=False)
+    monkeypatch.setattr(client_base.sys, "executable", str(target / "p6mcp-settings.exe"))
+    assert client_base.ensure_alias() is None
+    assert (alias / "notes.txt").read_text(encoding="utf-8") == "mine" and not client_base._is_dir_link(str(alias))
+    assert client_base.remove_alias() is False and (alias / "notes.txt").exists()
+
+
+@pytest.mark.skipif(sys.platform != "win32", reason="directory junctions are Windows only")
+def test_remove_alias_only_removes_a_link_to_this_installation(tmp_path, monkeypatch):
+    target = tmp_path / "Programs" / "P6 MCP"
+    target.mkdir(parents=True)
+    (target / "p6mcp-server.exe").write_bytes(b"MZ")
+    other = tmp_path / "Other"
+    other.mkdir()
+    (other / "keep.txt").write_text("keep", encoding="utf-8")
+    alias = tmp_path / "P6MCP"
+    monkeypatch.setattr(client_base, "ALIAS_DIR", str(alias))
+    if not _junction(alias, other):
+        pytest.skip("this account cannot create a directory junction")
+    # a link to another folder that is still there is not ours: left alone, and its folder untouched
+    assert client_base.remove_alias(str(target)) is False
+    assert os.path.samefile(str(alias), str(other))
+    os.rmdir(str(alias))  # removes the junction only
+    assert (other / "keep.txt").read_text(encoding="utf-8") == "keep"
+    assert _junction(alias, target)
+    assert client_base.remove_alias(str(target)) is True
+    assert not os.path.lexists(str(alias)) and (target / "p6mcp-server.exe").exists()
+    # a broken link left behind by another installation is cleaned up on uninstall too
+    gone = tmp_path / "Gone"
+    gone.mkdir()
+    assert _junction(alias, gone)
+    os.rmdir(str(gone))
+    assert client_base.remove_alias(str(target)) is True and not os.path.lexists(str(alias))
 
 
 def test_claude_code_is_not_detected_by_another_clients_skills_folder(home):

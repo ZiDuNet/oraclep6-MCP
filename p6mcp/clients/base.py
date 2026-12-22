@@ -9,6 +9,7 @@ Codex: other entries and formatting untouched, checked), atomic replace.
 from __future__ import annotations
 
 import os
+import stat
 import subprocess
 import sys
 from dataclasses import dataclass, field
@@ -36,6 +37,22 @@ class Launch:
 
 ALIAS_DIR = r"C:\P6MCP"  # space-free junction to the install folder, so shells never split the command path
 _alias_failed: set[str] = set()  # install folders whose junction could not be made: not retried on every scan
+_REPARSE_LINK_TAGS = (0xA0000003, 0xA000000C)  # IO_REPARSE_TAG_MOUNT_POINT (junction), IO_REPARSE_TAG_SYMLINK
+
+
+def _is_dir_link(path: str) -> bool:
+    """True for a directory junction or a symlink, whether or not the folder it points at still exists.
+
+    A broken junction is not islink() on every Python version, so the reparse tag is checked as well."""
+    try:
+        st = os.lstat(path)
+    except OSError:
+        return False
+    if stat.S_ISLNK(st.st_mode):
+        return True
+    attrs = getattr(st, "st_file_attributes", 0)
+    return bool(attrs & getattr(stat, "FILE_ATTRIBUTE_REPARSE_POINT", 0)) and \
+        getattr(st, "st_reparse_tag", 0) in _REPARSE_LINK_TAGS
 
 
 def alias_dir() -> Optional[str]:
@@ -53,8 +70,9 @@ def alias_dir() -> Optional[str]:
 def ensure_alias(target: Optional[str] = None) -> Optional[str]:
     """Create C:\\P6MCP as a directory junction to the installed program folder when that folder's path has a
     space: a few clients pass the command to a shell that splits it at the space (COMMAND_NOT_FOUND). A junction
-    needs no administrator rights. An existing C:\\P6MCP that points elsewhere is never touched. Returns the
-    junction path when it points at our folder."""
+    needs no administrator rights. An existing C:\\P6MCP that points at another folder that is still there is
+    never touched; a broken junction left behind by an earlier installation (its folder is gone) is replaced.
+    Returns the junction path when it points at our folder."""
     if sys.platform != "win32" or not getattr(sys, "frozen", False):
         return None
     target = os.path.abspath(target or os.path.dirname(sys.executable))
@@ -66,8 +84,15 @@ def ensure_alias(target: Optional[str] = None) -> Optional[str]:
             return existing if os.path.samefile(existing, target) else None
         except OSError:
             return None
-    if os.path.exists(ALIAS_DIR):
-        return None  # a real file or folder of the user's with that name: leave it alone
+    if os.path.lexists(ALIAS_DIR):
+        # a real file or folder of the user's with that name is left alone, and so is a link to a folder that
+        # exists (another installation); only a broken link is ours to replace
+        if not _is_dir_link(ALIAS_DIR) or os.path.isdir(ALIAS_DIR):
+            return None
+        try:
+            os.rmdir(ALIAS_DIR)  # removes the link itself, never anything it pointed at
+        except OSError:
+            return None
     if target in _alias_failed:
         return None
     try:
@@ -80,6 +105,27 @@ def ensure_alias(target: Optional[str] = None) -> Optional[str]:
         _alias_failed.add(target)
         return None
     return alias_dir()
+
+
+def remove_alias(target: Optional[str] = None) -> bool:
+    """Uninstall: remove C:\\P6MCP when it is a directory link to this installation, or a broken link left behind
+    by an earlier one. A real folder, or a link to a folder that is still there and is not ours, is never removed."""
+    if sys.platform != "win32":
+        return False
+    target = os.path.abspath(target or os.path.dirname(sys.executable))
+    if not os.path.lexists(ALIAS_DIR) or not _is_dir_link(ALIAS_DIR):
+        return False
+    if os.path.isdir(ALIAS_DIR):
+        try:
+            if not os.path.samefile(ALIAS_DIR, target):
+                return False
+        except OSError:
+            return False
+    try:
+        os.rmdir(ALIAS_DIR)
+    except OSError:
+        return False
+    return not os.path.lexists(ALIAS_DIR)
 
 
 def launch() -> Launch:

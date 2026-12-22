@@ -97,7 +97,7 @@ Name: "{group}\{cm:UninstallProgram,PrimaPilot}"; Filename: "{uninstallexe}"
 [Run]
 ; space-free link to the program folder (a directory junction needs no administrator rights): some clients and
 ; shells split an unquoted command at the space of "Programs\P6 MCP" and never find p6mcp-server.exe
-Filename: "{cmd}"; Parameters: "/C if not exist ""C:\P6MCP"" mklink /J ""C:\P6MCP"" ""{app}"""; Flags: runhidden; StatusMsg: "PrimaPilot: creating C:\P6MCP"
+Filename: "{app}\p6mcp-server.exe"; Parameters: "setup alias"; Flags: runhidden; StatusMsg: "PrimaPilot: creating C:\P6MCP"
 Filename: "{app}\p6mcp-server.exe"; Parameters: "setup startup on"; Flags: runhidden; Tasks: startup
 ; one entry for every adapter (clients install-all): MCP entry + P6 skills in each client found on this PC
 Filename: "{app}\p6mcp-server.exe"; Parameters: "clients install-all --except doubao"; Description: "{cm:RegisterDetected}"; Flags: postinstall runhidden; Check: not IsAutoUpdate
@@ -109,7 +109,7 @@ Filename: "{app}\p6mcp-settings.exe"; Parameters: "--minimized --after-setup"; F
 
 [UninstallRun]
 ; the junction only (rmdir on a real folder with files in it fails and leaves it alone)
-Filename: "{cmd}"; Parameters: "/C if exist ""C:\P6MCP\p6mcp-server.exe"" rmdir ""C:\P6MCP"""; Flags: runhidden; RunOnceId: "RemoveProgramLink"
+Filename: "{app}\p6mcp-server.exe"; Parameters: "setup unalias"; Flags: runhidden; RunOnceId: "RemoveProgramLink"
 ; remove only the p6mcp entries, the P6 skills (and command files of 1.7 and earlier) MCP for Primavera P6 wrote, and the startup entry; settings, backups and logs are kept
 Filename: "{app}\p6mcp-server.exe"; Parameters: "clients unregister --detected"; Flags: runhidden; RunOnceId: "UnregisterClients"
 Filename: "{app}\p6mcp-server.exe"; Parameters: "clients skills remove --detected"; Flags: runhidden; RunOnceId: "RemoveSkills"
