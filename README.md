@@ -1,219 +1,146 @@
 <!-- mcp-name: io.github.nizarhamza/p6-mcp -->
 ![PrimaPilot](assets/brand/png/p6mcp-banner.png)
 
-[![Latest release](https://img.shields.io/github/v/release/nizarhamza/p6-mcp?label=release)](https://github.com/nizarhamza/p6-mcp/releases/latest)
-[![License: Apache 2.0](https://img.shields.io/badge/license-Apache%202.0-blue)](LICENSE)
-![Windows 10 and 11](https://img.shields.io/badge/platform-Windows%2010%20%7C%2011-0A1A33)
-[![M8ven Score](https://m8ven.ai/badge/mcp/nizarhamza-p6-mcp-151l9d?v=5514a55ce01fb84cdf4699c8d59f0d6b)](https://m8ven.ai/mcp/nizarhamza-p6-mcp-151l9d?s=readme)
-[![PrimaPilot MCP server](https://mcprush.com/badge/mcp-for-primavera-p6/card.svg)](https://mcprush.com/to/mcp-for-primavera-p6?ref=badge)
-[![PrimaPilot MCP server – quality and maintenance score on Glama](https://glama.ai/mcp/servers/nizarhamza/p6-mcp/badges/card.svg)](https://glama.ai/mcp/servers/nizarhamza/p6-mcp)
+# PrimaPilot
 
-# PrimaPilot: AI Toolkit for Oracle Primavera P6
+![版本](https://img.shields.io/badge/version-4.5.6-176b9d)
+![许可](https://img.shields.io/badge/license-Apache--2.0-blue)
+![平台](https://img.shields.io/badge/platform-Windows%2010%20%7C%2011-142c40)
 
-**PrimaPilot** is a local [Model Context Protocol (MCP)](https://modelcontextprotocol.io) server that
-connects Claude, ChatGPT, Cursor, VS Code and any other MCP client to your **Oracle Primavera P6 Professional**
-schedules on Windows. It reads the P6 database itself (P6 Professional standalone, SQLite), a local read-only
-copy of projects of a **P6 Professional database on SQL Server or Oracle**, plain **XER files**, or projects of a
-live **P6 EPPM server** (on premises or Oracle Cloud), and answers scheduling questions with real
-computations: critical path and driving path, total float, the **DCMA 14-point check**, look-ahead, baseline and
-update comparison, CPM what-if and Monte Carlo schedule risk, with Excel, Word and interactive HTML reports. Unlike XER-only MCP servers, it can also **write
-changes back**: to the P6 database (durations, logic, constraints, actuals, resource assignments, calendars,
-baselines, steps, notebooks, expenses and UDFs), or to the P6 EPPM server through a push you approve. Each change is previewed in a dry run, applied only after your confirmation,
-backed up first and recorded in an edit log.
+**PrimaPilot 是面向 Oracle Primavera P6 的一体化 AI 工具套件。** 打通通用 AI 客户端与 P6 软件，支持 WorkBuddy、豆包工作、Codex、Claude 等各类 Agent 直接交互。无需熟悉 P6 复杂接口与操作，依靠自然语言即可编制计划、分析指标；查询项目、作业、WBS、资源、基线，同时支持计划变更、进度更新、资源调配、进度风险诊断、产出汇报材料等操作。
 
-> PrimaPilot is an independent project. It is not affiliated with, endorsed or sponsored by Oracle.
-> Oracle, Primavera and P6 are trademarks of Oracle and/or its affiliates.
+PrimaPilot 由一个本机 MCP 服务（`p6mcp-server`）和一个桌面客户端「PrimaPilot 设置中心」（`p6mcp-settings`）组成：设置中心负责登录授权、数据源配置、AI 客户端一键接入、技能管理、远程访问和自动更新；MCP 服务负责真正的计算与读写，所有计划数据都留在你自己的电脑上。
 
-![Demo, a replay of a real run on the synthetic demo project DEMO-SS225: an AI assistant traces the driving path of MS-1100 - Project completion, then runs a what-if on PRC-TR-1040](docs/images/demo.gif)
+- 官网与下载：<https://p6c.pagep.cn/download>
+- 源码仓库：<https://github.com/ZiDuNet/oraclep6-MCP>（分支 `commercialization`）
+- 当前版本：**4.5.6**，更新记录见 [CHANGELOG.md](CHANGELOG.md)
 
-**Contents:** [What it does](#what-it-does) · [Install](#install) · [Connect your MCP client](#connect-your-mcp-client) ·
-[Tools](#tools) · [Compared with XER-only servers](#compared-with-xer-only-mcp-servers) · [Safety](#safety) ·
-[Privacy](#privacy) · [P6 skills](#p6-skills) · [FAQ](#faq) · [Troubleshooting](#troubleshooting)
+> PrimaPilot 是独立项目，不隶属于 Oracle，也未经 Oracle 认可或赞助。Oracle、Primavera 与 P6 是 Oracle 和/或其关联公司的商标。
 
-## What it does
+**目录：** [核心能力](#capabilities) · [支持的数据源](#sources) · [安装与授权](#install) · [连接 AI 客户端](#clients) · [内置技能](#skills) · [远程访问](#remote) · [写保护与安全](#safety) · [工具清单](#tools) · [版本与验证范围](#tested) · [开发与构建](#development) · [许可](#license)
 
-Ask your assistant "what drives the finish date?", "run a DCMA health check on the March update", "what changed
-since the last update?" or "what happens if procurement takes four more weeks?". The server computes the answer
-from the schedule; the model explains it. Dates and float come from P6's last schedule run (F9).
+<a id="capabilities"></a>
+## 核心能力
 
-- **Schedule analysis**: projects and EPS, WBS roll-ups, activities filtered by status, float, dates, activity
-  codes or UDFs, relationships with the project's lag calendar rule, critical path (total float or longest path),
-  driving path, float paths, where an activity's float comes from, float distribution, look-ahead windows.
-- **Schedule quality**: DCMA 14-point check with the project's own P6 thresholds, logic density and a weighted
-  grade, comparison with earlier checks, out-of-sequence progress and its fixes, dangling ends, redundant links,
-  calendar checks and whether a project was resource leveled.
-- **Comparisons, what-if and risk**: two updates or a baseline compared activity by activity and link by link,
-  with slip causes and float erosion; an integrity review of an update against the previous one (questions to
-  raise, not proof); a CPM engine checked against P6's F9 (`p6_cpm_validate` reports the match) for what-if
-  scenarios and Monte Carlo risk, run in memory and never written.
-- **Progress and reporting**: S-curves and earned value at the data date, resource and cost summaries, groups by
-  status, WBS or code, a one-page **Excel dashboard** with native charts (or the same dashboard as a **Word**
-  report), an interactive **HTML dashboard** that opens offline in any browser, a printable **Excel look-ahead** with
-  bars by day or week, and any report written in the chat (a skill's review, minutes) saved as a **Word** document,
-  on your own Word template if you like.
-- **XER files**: inspect, import (new project, baseline, update), export, or analyse XER files alone in XER-only
-  mode, without a P6 database or P6 installed.
-- **P6 EPPM server** (3.0): pull projects and their baselines from a live P6 EPPM server into a local working
-  copy (REST API, optional read-only SQL account), run every tool on it, edit locally, push the changes after a
-  conflict check and your yes, and schedule on the server with P6's own scheduler.
-- **P6 Professional on SQL Server or Oracle** (read only): the projects you choose, by Project ID or EPS, and
-  their baselines are copied into a local read-only copy with SELECT statements only; every read tool runs on it
-  and says when it was copied.
-- **Edits** (off by default): durations, constraints, actual dates, physical % complete, resource assignments
-  (add, remove, swap, units) and new resources, activity UDF values, activity code values, WBS moves,
-  relationships, calendars (holidays, work week, hours), baselines, steps, notebooks, expenses, out-of-sequence
-  fixes, schedule options, EPS, deletes, backups and restore; the batch edits take a filter (where=) as well as a
-  list.
+- **计划编制与修改**：新增与更新作业、逻辑关系、资源分配，调整日历、步骤、记事、费用、UDF、作业编码，移动 WBS，创建与分配基线；批量工具支持 `where` 过滤。写入默认关闭，每次修改都先预览、再确认、先备份、全程留痕。
+- **关键路径与浮时**：总浮时或最长路径两种口径的关键路径、驱动路径、浮时路径、浮时来源追溯、浮时分布、近期窗口（look-ahead）与里程碑跟踪。
+- **计划质量检查**：DCMA 14 项检查（按项目自身的 P6 阈值）、逻辑密度与加权评分、开式端点、冗余逻辑、日历检查、资源平衡检查、逆序作业（out-of-sequence）及修复建议、更新完整性审查。
+- **对比与趋势**：两个版本之间或与基线逐作业、逐逻辑对比，给出偏差原因与浮时侵蚀；多次更新的趋势报告；EPS / 多项目组合视图。
+- **What-if 与风险**：内置 CPM 引擎（`p6_cpm_validate` 与 P6 最近一次 F9 对照并解释差异）；内存中的 What-if（增删逻辑、修改工期或约束、插入 fragnet）；蒙特卡洛进度风险（完工概率、关键度指数、风险事件排序）。所有推演只在内存中进行，不会写回项目。
+- **进度与报告**：S 曲线与挣值（EVM）、资源与费用汇总、按状态 / WBS / 编码分组、Excel 仪表板、Word 报告、可离线打开的交互式 HTML 仪表板、可打印的 Excel 滚动计划，以及把对话中生成的报告导出为 Word。
+- **目录、字典与图表**：资源目录、费用目录、企业目录、作业上下文、字段说明、枚举值、数据字典，以及 Mermaid / Graphviz / iCalendar 进度图。
+- **XER 文件**：只读分析与导入 / 导出；可编辑工作区支持打开副本、校验、编辑作业与逻辑、写回新文件，以及合并、过滤、拆分（源文件永不被修改）。
+- **P6 EPPM 服务器**：通过官方 REST API 把项目与基线拉取到本地工作副本，在本地用全部工具编辑，经冲突检查后推送，并可在服务器上用 P6 自己的排程器计算（F9）。
+- **SQL Server / Oracle 上的 P6 数据库**：把选定项目与基线以只读方式复制到本地副本后分析，所有查询只用 SELECT。
+- **技能（Skill）与工作流**：内置 33 个中文技能，覆盖进度复盘、计划质量审计、延误推演、挣值分析、周计划与月报等典型场景；同时提供云端技能商店。
+- **远程访问与自动更新**：本地 HTTP MCP、内置 NPC 内网穿透客户端、统一访问令牌；自动检查并安装经过签名校验的更新。
 
-## Install
+<a id="sources"></a>
+## 支持的数据源
 
-PrimaPilot runs on Windows 10 or 11, next to P6 Professional. Nothing else to install: Python is
-bundled.
+| 数据源 | 说明 | 写入 |
+|---|---|---|
+| P6 Professional 本地数据库（SQLite） | 直接读取单机版 P6 的数据库文件；写入时需先关闭 P6 桌面端（SQLite 文件锁） | 支持，默认关闭 |
+| XER 文件 | 只读分析任意 `.xer`（P6 单机版导出）；或打开可编辑工作区，写回新的 XER 文件 | 写回新 XER |
+| P6 EPPM 服务器 | 官方 REST API（Release 25 / 26）；把项目与基线拉取到本地工作副本，在本地编辑后推送 | 本地工作副本 + 推送 |
+| SQL Server / Oracle 上的 P6 Professional 数据库 | 将选定项目与基线以只读方式复制到本地副本 | 只读 |
 
-1. Download `PrimaPilot-Setup-<version>.exe` from
-   [Releases](https://github.com/nizarhamza/p6-mcp/releases/latest) and check it against
-   `SHA256SUMS.txt` (`certutil -hashfile PrimaPilot-Setup-3.1.1.exe SHA256`).
-2. Run it. It installs for your Windows user only (no administrator rights) and, on its last page, offers to
-   register the server with every MCP client it finds (Claude Desktop, Claude Code, Cursor, VS Code, LM Studio,
-   Cline, Devin (formerly Windsurf), Zed, Continue, Gemini CLI, Codex). Untick the ones you do not want.
-3. **PrimaPilot Settings** opens. Under **Database**, pick your P6 database (suggestions come from
-   P6's own connection list), click **Test connection** (read only), then **Use this database**, and **Save**.
-   The server never picks a database by itself: until you do this, every tool answers "No database configured".
-4. Restart your MCP client completely.
+> 单机版 SQLite 数据库被 P6 桌面端独占，因此本地数据库与 P6 桌面界面不能同时写入；修改后重新在 P6 中打开项目即可看到结果。EPPM 模式支持在服务器上直接排程（F9）。
 
-Release builds are not code signed yet: Windows SmartScreen may warn on first launch ("More info", "Run anyway").
-Check the SHA-256 first. Other packages on the release page: a **portable zip** (no installation) and an
-**MCP bundle** (`.mcpb`, server only) that Claude Desktop installs in one click; it is also the package listed in
-the [official MCP Registry](https://registry.modelcontextprotocol.io) as
-`io.github.nizarhamza/p6-mcp`.
+<a id="install"></a>
+## 安装与授权
 
-**Updates.** The installed app (its tray icon) checks for a new release every few hours. With automatic updates
-on (the default, **Logs and updates**), it downloads the release, checks its SHA-256 and installs it silently as
-soon as no MCP client uses the server, or at the next Windows restart or sign-in, whichever comes first. At that
-sign-in, a server a client started before the install is closed: restart the client if it then shows MCP for
-Primavera P6 as failed. With automatic updates off, only a release whose notes mark it as a **mandatory update**
-(a security or data fix) installs that way; other releases install when you click **Update**. The portable zip
-and the `.mcpb` bundle never update themselves.
+系统要求：Windows 10 / 11（x64）。安装包已内置运行环境，无需单独安装 Python。
 
-## Connect your MCP client
+1. 打开官网下载页 <https://p6c.pagep.cn/download>，下载最新版 `PrimaPilot-Setup-<版本>.exe`，并核对页面上的 SHA-256。
+2. 运行安装包。安装到当前 Windows 用户（无需管理员权限），完成后桌面与开始菜单会出现 PrimaPilot 图标。
+3. 首次启动会先进入**授权窗口**：使用管理员开通的账号登录，并在浏览器中确认本机授权（每个账号有设备席位，可在「账号与订阅」页面查看）。授权信息保存在本机，之后启动自动进入。
+4. 在「MCP 客户端」页面选择你使用的 AI 客户端一键安装；在「数据库 / XER / EPPM」页面配置数据源后即可使用。
 
-The installer and **Settings > MCP clients** write the client configuration for you: they add (or repair, or
-remove) only the `p6mcp` entry, after a timestamped backup, keeping every other entry, comment and the file's
-formatting. The manual steps below are for reference. In every snippet, replace `<you>` with your Windows user
-name (or copy the snippet from **Settings > MCP clients > Other clients**, which fills in the real path).
+关于更新与隐私：
 
-### Claude Desktop
+- 托盘程序通过 `https://p6c.pagep.cn` 获取带签名的更新清单，下载后校验 SHA-256 与 Ed25519 签名再安装；可在设置中关闭自动更新。
+- 除更新检查、技能商店（以及你自行开启的远程访问）外，程序不会把计划数据上传到任何服务器。
+- 界面固定为日间浅色模式，不随 Windows 深色主题变化（Windows 高对比度主题除外，属无障碍支持）。
 
-Either let the installer register it, or double-click the `.mcpb` bundle (Settings > Extensions shows it; pick
-the database there), or edit `%APPDATA%\Claude\claude_desktop_config.json`:
+<a id="clients"></a>
+## 连接 AI 客户端
 
-```json
-{
-  "mcpServers": {
-    "p6mcp": {
-      "command": "C:\\Users\\<you>\\AppData\\Local\\Programs\\PrimaPilot\\p6mcp-server.exe",
-      "args": []
-    }
-  }
-}
-```
+设置中心的「MCP 客户端」页面会扫描本机已安装的客户端，支持**一键安装**（同时写入 MCP 配置并同步技能）：
 
-Quit Claude Desktop completely (also from the notification area) and start it again. The P6 skills appear as
-prompts in the **+** menu.
+WorkBuddy、豆包工作、Claude Desktop、Claude Code、Cursor、VS Code、VS Code Insiders、LM Studio、Cline、Devin（Windsurf）、Zed、Continue、Gemini CLI、Codex。
 
-### Cursor
+- 技能会同步到客户端自己的技能目录；没有技能目录的客户端（如 Claude Desktop）直接通过本服务的 MCP Prompts 提供。
+- 「其他客户端」页面给出本地 HTTP 与远程访问的配置片段，可复制到任意支持 Streamable HTTP 的 MCP 客户端。
+- MCP 服务默认以 stdio 方式由客户端拉起；也可在设置中心开启本地 HTTP 服务（默认端口 `39217`），两者可同时使用。
 
-The installer registers it in `%USERPROFILE%\.cursor\mcp.json`, or add the same `mcpServers` entry as Claude
-Desktop above to that file. Cursor lists the tools under Settings > MCP.
+<a id="skills"></a>
+## 内置技能
 
-### VS Code (GitHub Copilot agent mode)
+安装包内置 **33 个技能**（28 个核心技能 + 5 个本地技能），与云端技能商店保持一致；首次启动自动全部安装，作者均为**武硕**。技能可在「技能」菜单中启用、停用或删除，在「技能商店」中浏览云端目录并查看本机是否已安装。
 
-The installer registers it in `%APPDATA%\Code\User\mcp.json` (VS Code Insiders: `...\Code - Insiders\User\mcp.json`).
-By hand, run **MCP: Open User Configuration** and add:
-
-```json
-{
-  "servers": {
-    "p6mcp": {
-      "type": "stdio",
-      "command": "C:\\Users\\<you>\\AppData\\Local\\Programs\\PrimaPilot\\p6mcp-server.exe",
-      "args": []
-    }
-  }
-}
-```
-
-Then open Copilot Chat in **Agent** mode and pick the tools from the tools menu.
-
-### ChatGPT
-
-- **ChatGPT in the browser** (since 3.2, tested with the Free plan): turn on
-  [remote access](#remote-access-claudeai-and-chatgpt-in-the-browser) and add its connector address as a custom
-  MCP server. The same address works in claude.ai.
-
-ChatGPT cannot start a program on your PC, so the other routes go through Codex or a tunnel of OpenAI. Neither
-is tested by the maintainer yet: please report how it goes in an issue.
-
-- **Codex** (in the ChatGPT desktop app, the Codex CLI or the Codex IDE extension, which share one file) starts
-  local MCP servers from `%USERPROFILE%\.codex\config.toml` (`%CODEX_HOME%\config.toml` when set). The installer
-  registers it; only the `[mcp_servers.p6mcp]` table is written, the rest of the file (comments included) is
-  kept as it is. By hand:
-
-  ```toml
-  [mcp_servers.p6mcp]
-  command = 'C:\Users\<you>\AppData\Local\Programs\P6 MCP\p6mcp-server.exe'
-  args = []
-  startup_timeout_sec = 30
-  tool_timeout_sec = 600
-  ```
-
-  The longer timeouts (Codex waits 10 seconds for a start and 60 seconds per tool by default) leave room for a cold
-  start and for long tools such as `p6_schedule_risk`. Restart Codex after a change.
-
-- **ChatGPT chat** reaches MCP servers over HTTPS only. OpenAI's
-  [Secure MCP Tunnel](https://developers.openai.com/api/docs/guides/secure-mcp-tunnels) runs a small client on
-  your PC that starts the server (stdio command above) and forwards ChatGPT's requests to it, without opening
-  an inbound port; you then add a custom MCP server in ChatGPT with **Tunnel** as the connection. It needs an
-  OpenAI platform API key and a ChatGPT plan or workspace that allows custom MCP servers. The tool results then
-  pass through OpenAI's service, like any ChatGPT conversation.
-
-### Claude Code, LM Studio, Cline and other clients
-
-The installer registers Claude Code (`%USERPROFILE%\.claude.json`), LM Studio (`%USERPROFILE%\.lmstudio\mcp.json`)
-and Cline as well, and these clients (3.7):
-
-| Client | File the installer writes | Entry | Skills folder |
+| 名称 | 中文名称 | 说明 | 类型 |
 |---|---|---|---|
-| Devin (Windsurf became Devin Desktop in June 2026; also the Devin CLI) | `%APPDATA%\devin\mcp_config.json` | `mcpServers.p6mcp` | `%USERPROFILE%\.agents\skills` |
-| Zed | `%APPDATA%\Zed\settings.json` | `context_servers.p6mcp` | `%USERPROFILE%\.agents\skills` |
-| Continue (VS Code or JetBrains) | `%USERPROFILE%\.continue\mcpServers\p6mcp.yaml`, a block file of its own | `mcpServers` item `p6mcp` | none |
-| Gemini CLI | `%USERPROFILE%\.gemini\settings.json` | `mcpServers.p6mcp` (HTTP: `httpUrl`) | `%USERPROFILE%\.agents\skills` |
-| Codex | `%USERPROFILE%\.codex\config.toml` | `[mcp_servers.p6mcp]` | `%USERPROFILE%\.agents\skills` |
+| `activity-logic-trace` | 作业逻辑追溯 | 从指定作业向前追查驱动关系，向后检查晚日期约束，解释开完工日期与总浮时的来源。 | 核心 |
+| `baseline-variance` | 基线偏差分析 | 对比当前计划与基线或另一版项目，定位完工偏差、延误作业及其影响。 | 核心 |
+| `calendar-review` | 项目日历复核 | 检查作业日历的工时、节假日与例外安排，识别可能影响工期的日历差异。 | 核心 |
+| `coding-and-wbs-restructure` | 作业编码与 WBS 重组 | 核对当前编码及工作分解结构，预览调整范围，再按确认结果执行变更。 | 核心 |
+| `delay-whatif` | 延误情景推演 | 模拟指定作业延误，比较关键日期和项目完工时间，评估延误传导范围。 | 核心 |
+| `edit-audit-trail` | 计划修改记录审计 | 回顾按项目和时间记录的修改，追查执行结果与相关作业，辅助变更复核。 | 核心 |
+| `export-dashboard` | 导出项目仪表板 | 汇总项目关键进度指标并导出仪表板，便于项目例会和管理层审阅。 | 核心 |
+| `export-html-dashboard` | 导出 HTML 仪表板 | 生成可用浏览器打开的交互式进度仪表板，方便跨团队查阅。 | 核心 |
+| `float-near-critical` | 浮时与次关键作业 | 按总浮时分层筛选关键、次关键和负浮时作业，定位容易转入关键路径的工作。 | 核心 |
+| `fragnet-insert` | 插入工作片段 | 为新增工作建立作业和逻辑关系，检查前后接口，预览后插入目标计划。 | 核心 |
+| `list` | 按 EPS 浏览项目 | 按企业项目结构列出项目、状态、数据日期及完工日期，排除基线和模板项目。 | 核心 |
+| `logic-date-integrity` | 逻辑与日期一致性检查 | 检查作业关系和日期记录，定位缺失链接、异常日期和进度逻辑冲突。 | 核心 |
+| `lookahead-brief` | 近期施工安排简报 | 按指定时间窗口整理即将开始、正在进行和应完成的作业，标出近期风险。 | 核心 |
+| `lookahead-export` | 导出滚动计划 | 将近期作业清单和计划日期导出为滚动计划，供现场协调和跟踪。 | 核心 |
+| `milestone-tracker` | 里程碑追踪 | 对照目标日期检查已完成、临近和逾期的里程碑，汇总需要跟进的节点。 | 核心 |
+| `monthly-progress-report` | 月度进展报告 | 整理当月完成情况、关键日期、计划偏差和下月重点工作，生成项目月报。 | 核心 |
+| `portfolio-review` | 多项目进展评审 | 对比多个项目的进度与完工预测，识别需要优先协调的项目和共性风险。 | 核心 |
+| `progress-earned-value` | 挣值与进展分析 | 对照计划值、挣值和实际成本，核查进度与成本绩效及其偏差。 | 核心 |
+| `resource-loading-review` | 资源负荷审查 | 按资源和时段检查需求分布、负荷峰值及可能的资源冲突。 | 核心 |
+| `resource-wbs-summary` | 按 WBS 汇总资源 | 按工作分解结构汇总资源工时和用量，核查各工作包的资源投入。 | 核心 |
+| `schedule-fix-apply` | 计划问题修复 | 将审查发现整理为具体修复项，核实变更范围，在确认后应用并复查。 | 核心 |
+| `schedule-quality-audit` | 进度计划质量审计 | 检查逻辑完整性、约束、工期和浮时等指标，列出异常作业与处理优先级。 | 核心 |
+| `schedule-risk` | 工期风险分析 | 评估工期不确定性对完工日期的影响，分析关键风险来源及完工概率。 | 核心 |
+| `time-impact-analysis` | 时间影响分析（TIA） | 对比事件插入前后的进度预测，量化变更或延误事件对完工时间的影响。 | 核心 |
+| `trend-report` | 项目趋势报告 | 对照多个进度快照，追踪完工日期、浮时和项目绩效的变化。 | 核心 |
+| `update-import-safely` | 进度更新导入 | 检查待导入的进度数据，预览作业变化和异常项，经确认后应用更新。 | 核心 |
+| `update-integrity-audit` | 进度更新完整性检查 | 对比前后两版进度计划，核查实际日期、完成情况和逻辑变化。 | 核心 |
+| `weekly-update-review` | 周进度复盘 | 整理本周完成情况、未兑现工作和下周任务，筛选需在例会上协调的事项。 | 核心 |
+| `change-closeout` | 计划变更闭环复核 | 复核已经批准的 P6 计划变更，分别验证落库、EPPM 推送、P6 排程和回读证据，形成未完成事项清单。 | 本地 |
+| `plan-cn` | 中文施工计划编制 | 从合同、工程量和施工方案提取工作包，生成中文作业、工期、日历及逻辑关系草案。 | 本地 |
+| `portfolio-actions` | 多项目行动例会 | 基于 P6 组合视图和重点项目短期窗口生成多项目例会材料，集中呈现完工偏差、排程过期、跨项目接口与待落实行动。 | 本地 |
+| `weekly-constraints` | 周计划就绪与约束清单 | 从 P6 短期计划生成周计划准备清单，核对逻辑、进度、日历与资源事实，并将图纸、材料、工作面、许可和班组列为待现场责任人确认的约束。 | 本地 |
+| `xer-handover` | XER 交接验收 | 只读检查 P6 XER 交接文件的结构、编码、项目范围、导入预检和排程选项，并给出隔离环境回读验收步骤。 | 本地 |
 
-Codex, Zed, Gemini CLI and Devin read the same skills folder, so **Install skills** for one of them serves the four.
-Cursor and VS Code read that folder too: with skills installed for Claude Code as well, they may list each P6
-skill twice. Continue uses MCP tools in Agent mode only; its `config.yaml` is never edited. Devin also imports the
-servers of Claude Code (`~/.claude.json`) by default: when both are registered, check that `p6mcp` is listed
-once (Devin's `read_config_from` setting turns that import off). The pre-rename Windsurf file
-(`%USERPROFILE%\.codeium\windsurf\mcp_config.json`) is not written.
+技能的本质是写给 AI 的工作流指令：它指导模型按固定步骤调用上面的工具，产出稳定、可复核的结果。你可以在技能详情中查看提示词与参数，也可以自己编写自定义技能。
 
-For Claude Code by hand:
+<a id="remote"></a>
+## 远程访问
 
-```powershell
-claude mcp add --scope user p6mcp -- "$env:LOCALAPPDATA\Programs\P6 MCP\p6mcp-server.exe"
-```
+远程访问让浏览器里的 AI（如 claude.ai、ChatGPT）或另一台设备上的客户端也能连接你本机的 MCP 服务：
 
-Any other client that starts stdio servers takes the `mcpServers` snippet above. Clients that need HTTP can use
-the [local HTTP transport](#local-http-transport). From the command line (the installer uses the same commands):
+- 在设置中心「远程访问」页面粘贴 NPS 快捷指令即可完成内网穿透（内置 NPC 客户端，默认 NPS 服务地址 `https://nps.bj.pagep.cn/`）；也可以只开本地 HTTP，供本机或局域网客户端使用。
+- 全局只使用**一个访问令牌**，本地 HTTP 与远程访问共用；令牌可在设置中心查看与重置。
+- 「允许远程写入」「允许文件上传与下载」默认关闭，按需在远程访问页面单独开启；远程调用同样受写保护流程约束。
+- 反向代理、HTTPS 证书与 Basic 认证在 NPS 服务端与你的反向代理上配置。
 
-```powershell
-& "$env:LOCALAPPDATA\Programs\P6 MCP\p6mcp-server.exe" clients list
-& "$env:LOCALAPPDATA\Programs\P6 MCP\p6mcp-server.exe" clients register cursor
-```
+<a id="safety"></a>
+## 写保护与安全
 
-![Settings: MCP clients](docs/images/settings-clients.png)
+- **默认只读**：写入功能默认关闭，需在设置中心明确开启；工具档位分为 `basic`（默认，精选只读工具）、`review`（只读与报告类）、`full`（全部工具）。
+- **两步确认**：所有写工具第一次调用只做 `dry_run` 预览变更，带上确认参数再次调用才会真正执行。
+- **先备份**：写库前自动备份数据库；备份列表与恢复都在工具中可查。
+- **编辑日志**：每一次成功写入都记录参数、修改前后的值，可通过 `p6_edit_log` 查询。
+- **EPPM 冲突检查**：推送前逐个对象实时回读比对，只有在服务器未被他人改动时才推送；`push` 是破坏性操作，需要两步确认与确认文本。
+- **XER 工作区**：编辑操作在副本上进行，源 XER 文件永不被修改。
 
-## Tools
+<a id="tools"></a>
+## 工具清单
+
+MCP 服务提供 104 个工具，下面的表格由 `tools/gen_docs.py` 根据代码生成（含每个工具的访问类型与所在档位），请勿手工编辑。
 
 <!-- tools:start -->
 104 tools: 61 read-only (11 of them in the Basic profile), 8 that write a file, 33 write tools (off by default; a dry run, then your confirmation; a backup first) and 2 that changes the app's own settings. The Review profile offers 54 of them: the read and report tools and the Excel report exports. Generated from the code by `tools/gen_docs.py`.
@@ -388,493 +315,48 @@ the [local HTTP transport](#local-http-transport). From the command line (the in
 | `p6_shop_install` | Installs or updates a skill from the shop, after your confirmation | App settings |  |  |
 <!-- tools:end -->
 
-## Changes in 4.0
+<a id="tested"></a>
+## 版本与验证范围
 
-4.0 makes the tools consistent and smaller, with breaking changes (announced in 3.8.0). A call that uses a removed or
-renamed form is refused, for one release, with the replacement in the message (in English or French, as the other
-tool messages). Update your own prompts and skills to the new forms: the Skills page flags a skill that names a
-removed tool, and the core skills of the shop already use the 4.0 forms (the shop has a catalog of its own for 4.0).
-Settings shows a short notice of these changes on the first start of 4.0.
+- **当前版本**：4.5.6（见 `p6mcp/__init__.py` 与 [CHANGELOG.md](CHANGELOG.md)）。
+- **EPPM**：已在 P6 EPPM 25.12（SQL Server 2022 + WebLogic）实机联调；Release 25 / 26 的官方 OpenAPI 已对照核查；Release 26 与 OCI / OAuth 尚未实机验证。代理仅支持 Basic 代理与自定义 CA，不支持 PAC。
+- **EPPM 推送范围**：push 支持作业、逻辑关系与资源分配的编辑及服务器排程；新增作业、增删资源分配、更换资源或角色、删除作业、修改日历 / 步骤 / 记事 / 费用 / UDF / 顺序修复 / 排程选项 / EPS、导入 XER、创建与分配基线等，请在 EPPM 中完成后重新拉取。
+- **本地能力**：本地 SQLite、XER 只读与可编辑工作区、EPPM 本地工作副本等功能由 `tests/` 下的 pytest 用例覆盖。
 
-| # | What changed in 4.0 | Migration |
-|---|---|---|
-| B1 | The hidden `confirm=True` alias of the write tools is removed | Apply a write with `dry_run=false` and the `confirmation_token` of its dry run |
-| B2 | Only the batch write tools stay: `p6_add_relationships`, `p6_update_relationships`, `p6_delete_relationships`, `p6_update_activities`, `p6_update_assignments`, `p6_update_udfs` (the six singular tools are removed) | A single edit is `items=[...]` with one item (`pairs=[...]` for a delete). For one release the removed names answer with a refusal naming the batch tool |
-| B3 | One argument vocabulary: `rel_type` for every link type (delete pairs and new activity links used `type`), `original_days` and `remaining_days` (were `original_duration_days`, `remaining_duration_days`), `other_project` for the other end of a link (was `predecessor_project`, or `project` in new activity links), `activity` for the activity of `p6_driving_path` (was `target`) | Use the new names (3.8.0 already took them); an old name is refused with the new name in the message |
-| B4 | Units: days by default (`lag_d`, `threshold_d`), hours only with `explain=True` | Read the day fields; pass `explain=True` for the hours |
-| B5 | Activity rows brief by default (no null values); `detail="full"` gives every key. `detail` and `fields` on every activity-row tool (in 3.8.0 already on `p6_driving_path`, `p6_float_origin`, `p6_get_relationships`, `p6_dangling`, `p6_compare_projects`, `p6_update_integrity`, `p6_redundant_links`; `fields` on `p6_milestones`) | Pass `detail="full"` to get 3.x rows; an absent key means null |
-| B6 | Aligned defaults and paging: `include_completed` false everywhere, `baseline_dates` on `p6_compare_projects` (was `dates`), `offset` and `limit` instead of `sample_size` (`p6_progress_check`, `p6_update_integrity`, `p6_float_analysis`), one timestamp form (ISO with T) | Use `baseline_dates`, `offset` and `limit`; pass `include_completed=True` to `p6_group_summary` for the completed activities; `p6_compare_projects` compares current dates by default |
-| B7 | `p6_health_check_compare` merges into `p6_health_check(compare_with=...)` | `p6_health_check(project, compare_with="previous")` runs the check and adds `compare` (`{error}` when there is no earlier run) |
-| B8 | Compatibility code dropped: the `update_check` setting (folded into automatic updates), `skills_disabled`, configuration migrations from before 1.9, the conversion of 1.4 to 1.7 command files, the mcp 1.x shims (mcp 2.x required), the `P6_DB_PATH` "v2" layout of logs and backups beside the database (old logs still read for one release) | Settings shows a one-time notice on the first 4.0 start and offers a reset of an old configuration; a client configuration that sets `P6_DB_PATH` keeps working with the standard `%LOCALAPPDATA%` folders |
+<a id="development"></a>
+## 开发与构建
 
-## Compared with XER-only MCP servers
-
-Several MCP servers read Primavera P6 **XER files**; some can also edit an XER and export a new one to import
-back into P6. PrimaPilot works on the **P6 Professional database itself**, and reads XER files too.
-
-| | PrimaPilot | Typical XER-file MCP server |
-|---|---|---|
-| Reads XER files | Yes: inspect, import, export, XER-only mode | Yes |
-| Reads the P6 Professional database directly (every project, baselines, EPS, codes, UDFs, schedule options) | Yes | No: export an XER first |
-| Writes changes back to P6 | Yes, into the database: open P6 and press F9 | No, or edits an XER you import again |
-| Preview, confirmation token, backup before each write, restore, edit log | Yes | Not applicable, or varies |
-| Refuses to write while P6 is running, or on an untested P6 schema | Yes | Not applicable |
-| CPM engine checked against P6's own F9 dates (`p6_cpm_validate`), used for what-if and Monte Carlo risk | Yes | Varies |
-| DCMA 14-point check with the thresholds set in P6 | Yes, DCMA defaults when none are set | Varies |
-| Excel, Word and interactive HTML dashboards, Word reports, P6 skills (ready-made workflows) | Yes | Varies |
-| Installation | Windows installer with a Settings window; registers your MCP clients | Usually a Python package (pip, uvx) |
-| Runs on macOS or Linux | No: Windows only, like P6 Professional | Usually yes |
-| P6 EPPM server (on premises or Oracle Cloud) | Yes (3.0): pull, local edits, push you approve, server schedule | No (XER only) |
-| P6 Professional database on SQL Server or Oracle | Yes, read only: a local copy of the projects you choose | No (XER only) |
-
-"Varies" means some XER servers do it and others do not: check the one you are looking at.
-
-## Safety
-
-![Settings: tools and safety](docs/images/settings-tools.png)
-
-- **Tool profiles**: Basic (11 read-only tools, suited to small local models) or Full (all 104).
-- **Writes are off by default.** With the Full profile and "Allow write operations", every write takes two calls:
-  a dry run that shows the plan and returns a single-use confirmation token, then, after your explicit yes, the
-  same call with that token. Deleting a project or an activity and restoring a backup also need a confirmation
-  text. If the database changed in between, the write is refused.
-- With a **P6 EPPM server**, edits change only the local working copy. `p6_eppm_push` reads every changed object
-  on the server first and refuses on any change made there since the pull; it needs the confirmation text
-  `PUSH TO <server>`, sends one object per call and stops at the first failure, with a journal of what was sent.
-- A **P6 Professional database on SQL Server or Oracle** is never written: only SELECT statements run on the
-  server (on Oracle, inside a read-only transaction), the tools read a local copy, and every write tool is refused.
-- A **backup** is taken before every write (with a retention you choose), writes are refused while **P6 is
-  running**, and every write goes to the **edit log** with its parameters.
-- Writes are refused on a P6 schema version the server was not tested with, unless you trust it explicitly.
-- **Remote access** (claude.ai, ChatGPT in the browser; off by default): local and remote MCP share one global
-  Bearer token. Remote clients never get delete, restore or shop tools, get file exports and XER import only
-  through one-time links with **Allow file downloads and uploads** on, edit only with both write switches on,
-  and every call is in the audit log. See
-  [Remote access](#remote-access-claudeai-and-chatgpt-in-the-browser).
-- These rules are enforced by the server itself on every call, not only by the Settings window.
-
-Writes go straight to the database and **bypass P6's own application logic**. The server updates the audit
-fields (`update_date`, `update_user`, `create_*`) the way P6 does and never writes planned, early or late dates
-or float: close P6 before writing, then open it and press **F9**. See [SECURITY.md](SECURITY.md) for the list of
-what the write tools can change.
-
-## Privacy
-
-The server runs **only on your PC**: no cloud component, no telemetry. Its only network requests go to GitHub:
-the update check (releases of this repository; with automatic updates off under **Logs and updates**, only a
-release marked as a mandatory update installs by itself), and the skill shop
-(reads of its public catalog when you open the Skill shop page or ask for it, at the first start of the Settings
-app for the core set, on Restore core skills, and with automatic updates on for newer skill versions), which you
-can turn off under **Tools and safety** (the core set then comes from the copy shipped with the app).
-
-**The data returned by the tools goes to the AI model your MCP client uses**, which may be a cloud service. For
-confidential schedules, use a local model (for example in LM Studio).
-
-**Remote access** (off by default) adds one path: tool results pass through your NPS server and HTTPS
-reverse proxy on their way to the AI vendor. The database is never uploaded; with **Allow file downloads and
-uploads** on, an export you download and an XER you send from your browser pass through the same tunnel. When a
-client connects the app reads that client's public metadata document (claude.ai, chatgpt.com); with the IP
-allowlist on it reads OpenAI's published address list once a day.
-
-## P6 skills
-
-P6 skills are ready-made workflows that chain the tools into one fixed report: weekly update review, schedule
-quality audit, safe update import, update integrity audit, schedule risk, delay what-if, baseline variance, Excel
-dashboard and more. They all come from the [skill shop](#skill-shop). At its first start the Settings app installs
-the **core set** from the shop (when GitHub cannot be reached, from the copy of the core set shipped with the
-app, updated from the shop later). **Restore core skills** (Skills or Skill shop page) installs the core set
-again: missing skills come back and edited ones get the shop's version. With automatic updates on (**Logs and
-updates**), the tray app also installs newer shop versions of your shop skills, except the ones you edited here:
-those show **Update available** on the Skill shop page, and Update asks before replacing your changes.
-
-Most skills need the Full tool profile (the import also needs writes). **MCP clients > Install skills** writes
-each one as an [Agent Skills](https://agentskills.io) folder `p6-<name>` (a `SKILL.md` and its reference files);
-the client's AI uses a skill when your request matches its description, and Claude Code also runs it as
-`/p6-<name>`:
-
-| Client | Skills folder |
-|---|---|
-| Claude Code, Cursor, VS Code / VS Code Insiders | `%USERPROFILE%\.claude\skills` (one folder read by all three) |
-| Cline | `%USERPROFILE%\.cline\skills` |
-
-The app keeps them in line with the saved settings: every Save (skills turned on or off, installed from the
-shop, edited, or a change of the tool settings) and every start rewrite the files that differ, in the folders
-that already hold P6 skills. Update skills does the same for one client; Remove skills (and uninstalling)
-deletes only the files the app wrote. From the command line:
-
-```powershell
-& "$env:LOCALAPPDATA\Programs\P6 MCP\p6mcp-server.exe" clients skills install --detected
+```
+p6mcp/                 MCP 服务源码（工具、策略、计算引擎、技能、远程访问）
+p6mcp/settings_app/    桌面设置中心（PySide6）
+p6mcp/data/            内置技能（core_skills / local_skills）与 since.json
+commerce-service/      技能商店、账号订阅与程序更新服务端（FastAPI）
+packaging/             PyInstaller 与 Inno Setup 打包脚本
+tools/                 站点、文档、技能与服务器注册信息的生成脚本
+site/  site-src/       官网落地页（生成产物与源文件）
+tests/                 pytest 测试
 ```
 
-The server also offers them as MCP prompts: Claude Desktop lists them in the **+** menu, VS Code as
-`/mcp.p6mcp.<name>`, Claude Code as `/mcp__p6mcp__<name>`. Claude Desktop has no skills folder: export a skill as
-a zip file (**Skills > Export**) and upload it in Claude Desktop's settings to add it as a skill.
-
-The **Skills** page of the Settings app lists them with whether the current tool settings offer them and where
-they come from (Shop, Shop edited here, Yours). Turn a skill off, edit it, or add your own (**New**, or **Copy to
-my skills** to start from a shop skill): a name, a title, a description that says what it does and when to use it
-(clients pick a skill by it), inputs written as `{input}` in the instructions, the P6 tools to use, and up to 5
-text reference files (checklists, thresholds, examples; never scripts). The P6 rules are appended to your
-instructions. The **Instructions** page shows the instructions every client receives when it connects; turn
-built-in lines off (the two-step write rule stays on) or add your own, such as "When you show an activity, write
-it as Activity ID - Activity name". Click Save (the clients' skills folders follow) and restart the MCP client for
-the prompts.
-
-### Skill shop
-
-The **Skill shop** page lists the P6 skills of the public catalog
-[nizarhamza/p6-mcp-shop](https://github.com/nizarhamza/p6-mcp-shop): the core set maintained with the app and the
-skills other users shared. Reading it needs no account; the app reads it only when you open the page or ask your
-AI client (tools `p6_shop_search`, `p6_shop_get` and `p6_shop_install`, Full profile; an install shows the whole
-skill first and needs your confirmation). Read a skill before installing it: it is instructions for the AI, and a
-skill that uses write tools can change your schedule once you confirm the change. Turn the shop off under
-**Tools and safety**.
-
-To share one of your skills, select it on the Skills page and click **Share on GitHub**: the app copies the skill
-to the clipboard and your browser opens the GitHub share form; sign in if asked (a free GitHub account is needed),
-paste the skill in the Skill field and click Create (nothing is sent by the app itself). The maintainer reviews
-it and, once approved, a GitHub Action checks it and publishes it in the catalog under the Apache-2.0 license.
-Without a GitHub account, **Export** the skill to a zip file and send it; **Import** adds a zip (or any skill
-folder with a `SKILL.md` and text files) after you review it.
-
-## Local HTTP transport
-
-By default each client starts its own server (stdio). Under **Server** you can switch to a local HTTP server,
-hosted by the notification area app, for clients that need HTTP or to share one server:
-
-- listens on `127.0.0.1` only (`http://127.0.0.1:<port>/mcp`), with a port check;
-- every request needs `Authorization: Bearer <token>`; the token lives in the Windows Credential Manager (shown
-  masked, copy, regenerate);
-- Host and Origin headers are checked to block DNS rebinding.
-
-## Remote access (claude.ai and ChatGPT in the browser)
-
-Remote access uses the **ZiDuNet/nps** client bundled with the full Windows app. NPC opens an outbound tunnel
-from this PC to your NPS server and forwards the NPS TCP tunnel to the shared MCP listener on `127.0.0.1:39217`.
-No inbound port is opened on this PC. Local and remote MCP use the same global Bearer token.
-
-1. Enter the **NPS server address**, including its Bridge port, for example `nps.example.com:8024`, and the
-   **NPC vkey**. The app creates `%LOCALAPPDATA%\P6MCP\logs\npc.conf` containing the Bridge address and vkey.
-   The vkey is also stored in Windows Credential Manager and is masked in the UI.
-2. On the server, configure an HTTPS reverse proxy to the NPS tunnel port for that vkey. The NPS tunnel's target
-   is the shared local MCP service, `127.0.0.1:39217` by default. Preserve the public `Host` header and overwrite
-   `X-Forwarded-For` and `X-Real-IP` with the client address. The proxy may use any domain, IP or port. Enter its
-   origin under **Public MCP address (optional)** when it differs from `https://<NPS-host>`.
-3. Click **Save connection**, tick **Turn on remote access**, and save. The notification area app supervises both
-   the remote MCP server and NPC. Copy the displayed `https://<host>/mcp` address into the MCP client.
-4. In claude.ai use Customize, Connectors, Add custom connector. In ChatGPT use Settings, Apps and Connectors,
-   Advanced settings, Developer mode, then Add custom MCP server with Bearer authentication. Paste the global
-   token shown under **MCP 服务** in PrimaPilot.
-
-The app does not change your NPS server or reverse proxy. NPS tunnel ports, TLS and server-side Basic
-authentication stay under your server configuration. The NPC vkey only authenticates NPC to NPS. The MCP Bearer
-token is stored and checked by this app under **MCP 服务**. Copy its `Authorization: Bearer ...`
-value into the MCP client. If the proxy also uses Basic authentication, configure it at the proxy and preserve the
-Bearer header on the request. **Clear connection** stops local access and removes the local address and saved vkey,
-leaving server-side configuration available for inspection.
-
-What a remote client gets:
-
-- read tools; edits only with **Allow edits from remote clients** on (Remote access) and **Allow write operations** on
-  (Tools and safety), and every edit still takes the dry run and your
-  confirmation in the chat, with a backup first and an edit log entry naming the app;
-- file exports (XER, Excel, Word or HTML dashboard, look-ahead, Word reports) and XER import only with **Allow file
-  downloads and uploads** on (off by default; see below);
-- never: deleting, restoring a backup, the skill shop; `p6_sql_select` reads P6's password columns as empty;
-- local paths shown as file names; results up to 100,000 characters (long lists continue on the next page).
-
-**File downloads and uploads** (off by default; turn on **Allow file downloads and uploads** under Remote access,
-then restart remote access). A remote client cannot name a folder of your PC, so files go through one-time links:
-
-- **Exports**: ask for example "export the dashboard of DEMO-A". The file is written in a private folder of that
-  connection on the PC (`%LOCALAPPDATA%\P6MCP\remote\files`; the client may only choose the file name) and the AI
-  app shows a **download link**. It opens a page with a **Download** button in your browser; the link works once
-  and for 15 minutes, then the file is deleted. Export again for a new link.
-- **XER import**: ask the AI app to read or import an XER. It gives you an **upload link**: the page takes one
-
-## Excel dashboard
-
-Ask for example "export the dashboard of DEMO-A to D:\Reports\DEMO-A.xlsx" (Full profile). The template is built
-into the server: `p6_export_dashboard` reads the last F9 and writes a finished workbook (values and native Excel
-charts, no formulas), so press F9 in P6 first. An existing file is replaced only when you say so (`overwrite`).
-
-| Sheet | Content |
-|---|---|
-| Dashboard | One A3 landscape page, protected (no password) with its charts fixed: 7 cards (overall progress, critical and delayed activities, schedule variance, forecast completion, remaining duration, late milestones); S-curve; finish variance by level 1 WBS in working days; WBS progress (level 1) and level 2 progress, actual against baseline planned; milestones; critical and delayed activities |
-| Schedule Overview | Every activity under a band per WBS (opens folded to level 2): baseline, current and actual dates, % complete, labor units, original, remaining and actual durations |
-| Critical Path | The P6 float paths of the last F9, a bold line between paths (without stored paths: the activities with total float up to `near_critical_days`) |
-| Reports | DCMA 14 checks, sources, settings and definitions |
-
-Options: `baseline` (default the project baseline), `baseline_dates` (`planned` or `current`), `milestones`
-(Activity IDs), `near_critical_days` (10: Delayed beyond it, At risk up to it), `period` (`month` or `week`),
-`prepared_by`, `revision`, and for this export only `company` (shown in the sidebar) and `colors`
-(`"primary,accent"` in hex). Slip and variance are in working days, as P6 variance columns.
-
-**Look-ahead sheet**: "export a 3-week look-ahead of DEMO-A to D:\Reports\lookahead.xlsx" runs
-`p6_export_lookahead`: the activities `p6_lookahead` lists for the window (in progress, starting, finishing,
-spanning; completed with `include_completed`), grouped by WBS with Activity ID, name, start, finish, remaining
-duration, total float, critical and status, then a bar per activity over a day grid (up to 6 weeks, `grid="day"`
-up to 13) or a week grid: critical in red, completed in gray, milestones as a diamond, non-work days of the
-project calendar shaded, the data date marked. It prints landscape on A3, fit to the page width, with the header
-rows on every page. Options: `weeks` (default 3), `from_date`, `grid`, `critical_only`, `wbs_name_contains`,
-`code_type` / `code_value`.
-
-## Word dashboard and Word reports
-
-**Word dashboard**: give the dashboard a path ending with `.docx` ("export the dashboard of DEMO-A to
-D:\Reports\DEMO-A.docx"). Same options and the same values as the workbook, laid out as an A4 portrait report: the 7
-cards, then native Word charts (S-curve, finish variance by WBS, WBS and level 2 progress; right-click a chart and
-choose Edit Data to see or change its numbers), milestones, critical and delayed activities (the first 40), the float
-paths (the first 300 rows), the trend with `trend=`, DCMA 14 and the definitions. The full list of every activity
-stays in the workbook's Schedule Overview sheet.
-
-**Word reports**: "save this review as D:\Reports\review.docx" runs `p6_export_report` with the report the client
-wrote in Markdown: headings, paragraphs, bullet and numbered lists (nested, with task boxes), tables (header row in
-your color, repeated on each page), quotes, code, bold, italic and web or mail links. `title` (default the first
-`# ` heading), `project` (adds its name and data date), `prepared_by`, `revision`, `company` and `colors`.
-
-**Your template**: `template="D:\Templates\Company.dotx"` (a .dotx or .docx) for either export: its styles, fonts,
-page setup, header, footer and logo are kept and its body text replaced. Without one: A4 portrait, Calibri, headings
-in your primary color and page numbers in the footer. Remote clients cannot name a template (a file on the PC).
-
-## Interactive HTML dashboard
-
-"Make an HTML dashboard of DEMO-A in D:\Reports\DEMO-A.html" runs `p6_export_html_dashboard`: one self-contained
-page that opens in any browser without a server or an internet connection, so it can be mailed or put on a shared
-drive. Tabs: overview, progress and SPI (S-curves planned, earned and forecast), cost (earned value, CPI, EAC),
-resources, critical path (P6 float paths, driving links), WBS, breakdown by any activity code, activities (sortable,
-CSV download) and milestones; filters on WBS levels, codes, status, criticality and float path, kept in the link; an
-activity panel with its dates, cost, resources and links; light and dark themes; A3 print. `baseline=` (default the
-project baseline), `weight=` (what the percentages weigh: `auto` = budgeted units, else cost; `units`, `cost`,
-`duration`, `equal` or `resource:<Resource ID>`), `codes=` (the code types shown). Its figures are the server's own:
-planned % and SPI match `p6_project_summary`. Without an AI client, the
-[p6-dashboard](https://github.com/nizarhamza/p6-dashboard) command line writes the same page, or serves the projects
-of a database or XER files in the browser of this PC.
-
-## Progress update from Excel or CSV
-
-Ask for example "import the progress in D:\Updates\week-48.xlsx into DEMO-A" (Full profile, writes on).
-`p6_import_progress` reads a .csv or .xlsx file with one row per activity and writes it as `p6_update_activities`
-does: a dry run first with the plan per activity, then, after your yes, one all-or-nothing change with a backup and
-one edit log entry per activity. Then press F9 in P6.
-
-- **Columns** are found from their headers, whatever the case, spaces or accents: Activity ID (a cell such as
-  "A1010 - Excavation" works too), Actual Start, Actual Finish, Remaining Duration (days of the activity calendar)
-  and Physical % Complete (or % Complete), in English, as P6's Excel export titles them, or in French (ID
-  activité, Début réel, Fin réelle, Durée restante, % physique). The header row may sit below title rows; in P6's
-  own export the column titles under the field names are used. Other headers: give `mapping`, for example
-  `{"task_code": "Code", "physical_pct": "Progress"}`. A mapping you give is remembered for the project once the
-  import is applied, and used again when next week's file has the same columns.
-- **Dates**: ISO (2026-12-31), Excel dates, 31/12/2026 or 12/31/2026 (the order is read from all the dates of the
-  file; when every date reads both ways, pass `date_order`), 31-Dec-26 (P6's " A" flag is ignored).
-- **What is written**: empty cells and values equal to the database change nothing. Rows that cannot apply are
-  listed under `skipped` with the reason (empty row, unknown Activity ID, the same activity twice, a completed
-  activity with a remaining duration, a finish before the start). A value that cannot be read (a date such as
-  "TBD", hours instead of days, a percent above 100, an actual date after the data date without
-  `allow_after_data_date`) stops the whole import, with the row named. Up to 500 changed activities per file.
-- **Not written**: Duration, Activity and Units % Complete, suspend, resume and expected finish dates are listed
-  under `unsupported`: the activity edit path does not write them.
-- On a P6 EPPM working copy the import is a local edit like `p6_update_activities` (then `p6_eppm_push`). Remote
-  clients (claude.ai, ChatGPT) cannot use it: the file must be on the PC.
-
-## XER-only mode
-
-Under **Database > Data source**, choose **XER files only**, add one or more XER files and click **Load and
-check**. The files are read into a private read-only copy; every read tool works on it. Load two updates of the
-same schedule to compare them: a Project ID already used by the first file gets a `~2` suffix.
-
-## P6 EPPM server
-
-Under **Database > Data source**, choose **A P6 EPPM server**, click **Add server...** and give its address
-(`https://<host>`; the REST API is `/p6ws/restapi`). Enter the database name shown on P6's sign-in page, your
-P6 user and password, then **Test connection**: it signs in (a session on premises, an OAuth token on Oracle
-Cloud), counts the projects you can read and signs out. A password is kept in the Windows Credential Manager
-only once a test shows it works. Optionally add a **read-only SQL account** (SQL Server or Oracle): it reads
-every table as stored and is faster; its driver is downloaded from PyPI only when you ask, and each file is
-checked against the checksum PyPI publishes. Click **Use this server**, then **Save**.
-
-**Proxy**: by default the calls go through the proxy set in Windows (or the `HTTP_PROXY` and `HTTPS_PROXY`
-variables), with its bypass list. A server can instead use **No proxy** or **This proxy** (`http://host:port`, for
-that server only), with an optional proxy user whose password goes to the Windows Credential Manager (Basic proxy
-sign-in only, not NTLM or Kerberos). A Windows proxy setup script (PAC) is not run: enter the proxy in the server's
-settings. A server on this PC is never proxied; the SQL account always connects directly.
-
-Then, from your MCP client:
-
-1. `p6_eppm_projects` lists the projects your P6 user can read; `p6_eppm_pull` copies the ones you name, with
-   their current baseline, into a local **working copy** (by SQL, or by REST alone: the project from P6's XER
-   export, its baseline from REST objects, the schedule options from REST). Every other tool reads that copy.
-2. Edits (with "Allow write operations") change the working copy only: activity fields, relationships and
-   assignment units, each with its dry run and your confirmation. `p6_eppm_status` lists the **pending
-   changes** (netted per object and field) and whether the server changed since the pull.
-3. `p6_eppm_push` sends them: it reads each changed object on the server and refuses on any change made there
-   since the pull, then, after your yes and the text `PUSH TO <server>`, sends one object per call and stops at
-   the first failure; a journal records what reached the server, and a new push sends the rest.
-4. `p6_eppm_schedule` runs P6 EPPM's own scheduler (optionally with a new data date), returns its log and pulls
-   the projects again. It never runs by itself after a push: ask for it with `p6_eppm_push(schedule=True)`,
-   which schedules the pushed projects once every call has succeeded, under the same confirmation (the text is
-   then `PUSH TO <server> AND SCHEDULE`).
-
-Not in this version: deleting activities, UDF edits, activity code values, WBS moves, schedule options and other
-structure changes through the working copy (do them in P6 EPPM, then pull again). Tested against P6 EPPM 25.12
-on SQL Server. Oracle's Release 25 and Release 26 REST references have also been reviewed. Documentation review
-and simulated API tests do not establish live compatibility with EPPM 26 or other deployments.
-
-## P6 Professional on SQL Server or Oracle
-
-P6 Professional connected to a SQL Server or Oracle database (instead of the standalone SQLite one) uses the same
-P6 tables, so the server reads a **local read-only copy** of the projects you choose. Under **Database > Data
-source**, choose **A P6 Professional database on SQL Server or Oracle**, click **Add database...**, then enter the
-database type, the server and port, the database name (SQL Server) or service name (Oracle), the schema (the
-owner of the P6 tables: `dbo` or `ADMUSER` by default) and a database login, ideally one with read-only rights.
-Its password goes to the Windows Credential Manager once a test or a copy shows it works; the driver (`pymssql` or
-`oracledb`) is downloaded from PyPI only when you click **Install the driver**, each file checked against the
-checksum PyPI publishes. **Encrypt the connection** asks SQL Server for encryption, or connects to Oracle over
-TCPS. **Test connection** signs in, reads the P6 tables with a query that returns no row, the P6 version recorded
-in the database and the number of projects, and checks the projects you named.
-
-Name the **projects to copy** by Project ID, or an **EPS** (every project below it, templates left out), and the
-**baselines** to take (each project's baseline, every baseline, or none). **Copy now** (or `p6_pmdb_refresh` from
-your MCP client) copies them, with the calendars, codes, UDFs, resources, notebooks, steps, expenses, risks and
-schedule options the tools read, into `%LOCALAPPDATA%\P6MCP\pmdb`; a failed copy keeps the previous one. Click
-**Use this database**, then **Save**. `p6_diagnose` and the `schedule_state` of the tools give `copied_at` and
-the age of the copy; refresh it to see changes made in P6. Write tools are refused in this mode.
-
-Not tested against a real SQL Server or Oracle P6 database yet: the tests run on simulated servers (see
-CHANGELOG).
-
-## Switching the data source from your MCP client
-
-`p6_use_database` (Full profile) lists the data sources set up in Settings (SQLite databases, the XER files, P6
-EPPM working copies, SQL Server or Oracle copies) and switches the server to one of them for the rest of its
-session: ask "use the other database" and the assistant shows the plan, then switches after your yes. Only
-profiles you have already tested and confirmed in Settings are offered; a P6 EPPM or SQL Server / Oracle profile
-needs its local copy first, and nothing can be switched while `P6_DB_PATH` is set in the client's configuration.
-The switch is never saved: config.json and Settings keep your choice, and a restart of the server (or
-`p6_use_database` with source `saved`) returns to it. In HTTP mode one server process serves every client, so the
-switch applies to all of them. The tool list stays the one the server started with: write tools are refused on a
-read-only source. Remote clients (claude.ai, ChatGPT) never get this tool.
-
-## FAQ
-
-**What is an MCP server for Primavera P6?**
-MCP (Model Context Protocol) is the open standard AI assistants use to call tools. This server gives an assistant
-104 tools that read and analyse Primavera P6 schedules, so you can ask questions in plain language and get answers
-computed from the schedule rather than guessed by the model.
-
-**Can the AI change my schedule?**
-Only if you allow it. Writes are off by default; when on, each one is previewed in a dry run and applied only
-with a single-use token after your explicit yes, a backup is taken first, and P6 must be closed. Planned dates and
-float are never written: P6 computes them when you press F9.
-
-**In which language do the tools answer?**
-Simplified Chinese, English or French, following the Language setting of the Settings window (Simplified Chinese by default): errors,
-refusals, dry-run plans, notes and advice are translated; field names, codes and the confirmation text stay English.
-
-**Does my schedule leave my PC?**
-The server runs locally and sends nothing anywhere. What the tools return goes to the AI model of your MCP client;
-with a cloud model that means its provider. For confidential projects use a local model, for example in LM Studio.
-
-**Which P6 versions and databases are supported?**
-P6 Professional standalone (SQLite), tested with 25.12; other versions are read only until tested or trusted.
-XER files from P6 Professional 24.12 and from the server's own export. P6 EPPM servers through their REST API
-(and optionally a read-only SQL account), tested with P6 EPPM 25.12 on SQL Server. P6 Professional on SQL
-Server or Oracle through a local read-only copy, not yet tested on a real server.
-
-**Do I need P6 installed?**
-Not for XER files: XER-only mode analyses them without P6 or a P6 database. Not for a P6 EPPM server either: the
-server is reached over the network.
-
-**How does the DCMA 14-point check work?**
-`p6_health_check` runs the 14 DCMA checks on the last F9, with the thresholds set in P6's schedule check settings
-for the project when they exist, else the DCMA defaults. The critical path test delays an activity in the
-server's CPM engine and runs only when that engine matches P6's dates. See the
-[DCMA 14-point check guide](https://mcp-for-primavera-p6.pages.dev/guides/dcma-14-point-check-ai/).
-
-**Are the dates computed by the AI?**
-No. Dates and float come from P6's last schedule run. What-if and risk use the server's CPM engine, and
-`p6_cpm_validate` shows how closely it matches P6's own dates on your project before you rely on it. It
-explains every difference, with the calendar, constraints, links and schedule options both sides used: the
-schedule changed after its last F9 (press F9 first, or check a frozen copy), invalid input, an engine rule, or
-unknown. Matching P6 does not make a plan achievable: `p6_schedule_whatif` flags what a reviewer would question
-in the edits (deep duration cuts, open ends, hard constraints, negative lags, SS links with no lag, new
-near-critical work, DCMA checks before and after) and says that it checks logic, not crews, materials or access.
-
-**Which AI clients work?**
-Claude Desktop, Claude Code, Cursor, VS Code, LM Studio, Cline, Devin (formerly Windsurf), Zed, Continue, Gemini
-CLI and Codex are registered automatically; any MCP client that starts stdio servers or speaks Streamable HTTP
-works too. ChatGPT works through Codex or OpenAI's Secure MCP
-Tunnel (see [ChatGPT](#chatgpt)).
-
-**Does it run on macOS or Linux?**
-No. P6 Professional is a Windows program and the server is built for Windows 10 and 11.
-
-**Is it free?**
-Yes, under the Apache License 2.0.
-
-## Tested versions
-
-| Component | Tested |
-|---|---|
-| Windows | Windows 11 |
-| P6 Professional standalone (SQLite) | 25.12 (schema fingerprint in `p6mcp/schema.py`); other versions are read only until tested or trusted |
-| XER files | written by P6 Professional 24.12, and by the server's own export |
-| P6 EPPM REST API and optional SQL pull | Live integration checked against P6 EPPM 25.12 on SQL Server; Releases 25 and 26 REST documentation reviewed, with no live Release 26 check |
-| P6 Professional on SQL Server or Oracle | not yet tested on a real server: simulated SQL Server and Oracle servers in the tests |
-| MCP clients | registration tested on sample configuration files of every client listed above; stdio and HTTP tested with the MCP Python SDK client; end-to-end use with each client is in the release checklist. Codex and the ChatGPT tunnel are not tested yet |
-| MCP SDK | mcp 2.3 or later 2.x (4.0 needs 2.x) |
-
-## Troubleshooting
-
-- **"No database configured"**: open PrimaPilot Settings, select a database, Test connection, Use this
-  database, Save.
-- **A tool is "not available in the Basic (or Review) profile"**: switch to Full under Tools and safety, Save,
-  restart the client.
-- **A call is refused with "was removed in 4.0" or "was renamed ... in 4.0"**: it uses a form 4.0 removed; the
-  message names the replacement (see [Changes in 4.0](#changes-in-40)).
-- **The client does not show the tools**: restart it completely (also from the notification area), then check
-  **MCP clients**: the entry may need Repair. Ask the assistant to run `p6_diagnose`.
-- **"P6 (PM.exe) is running"**: close P6 before a write.
-- **"Unknown P6 schema"**: your P6 version was not tested; reads work. You can trust the schema under Database
-  (after a backup).
-- **HTTP server error**: Server shows the last error (often a port in use: pick another one).
-- **An install or update did not take effect** (`p6_diagnose` still shows the old behaviour): Setup writes a log
-  of each install in `%TEMP%` (`Setup Log <date> #<n>.txt`; an automatic update writes
-  `%LOCALAPPDATA%\P6MCP\updates\setup.log`). It lists every file replaced and any error.
-- Logs: **Logs and updates > Open log folder** (`%LOCALAPPDATA%\P6MCP\logs`). Settings live in
-  `%APPDATA%\P6MCP\config.json`; backups, edit log and XER copies in `%LOCALAPPDATA%\P6MCP`.
-
-Versions 1.x were called **P6 MCP**: the install folder, the program names and the settings folders keep that
-name, so updates and client registrations carry over.
-
-## Uninstall
-
-Windows Settings > Apps > PrimaPilot. The uninstaller removes the program, the `p6mcp` entries from your
-MCP clients and the startup entry. Your settings, backups and logs are kept.
-
-## Development
-
 ```powershell
-python -m venv .venv
-.venv\Scripts\pip install -e .[dev]
-.venv\Scripts\python -m pytest -q
-.venv\Scripts\python -m p6mcp.settings_app      # Settings window
-.venv\Scripts\python tools\gen_docs.py          # tool tables of README.md and site/llms.txt
-.venv\Scripts\python tools\build_site.py        # landing site pages from site-src/pages
-.venv\Scripts\python tools\serve_site.py        # preview site/ with its headers on http://127.0.0.1:8642
+pip install -e .[dev]
+pytest                      # 全量测试
+ruff check .                # 代码检查
+python tools/gen_docs.py --check    # README 工具表与 site/llms.txt 是否最新
+python tools/build_site.py --check  # 官网页面是否最新
+
+# 打包商业版（需要 PyInstaller 与 Inno Setup 6）
+$env:P6MCP_CLOUD_URL = "https://p6c.pagep.cn"
+$env:P6MCP_CLOUD_PUBLIC_KEY = "<服务中心 Ed25519 公钥 PEM>"
+powershell -ExecutionPolicy Bypass -File packaging\build.ps1 -Commercial
 ```
 
-Tests run on a synthetic P6 database and synthetic XER files built by the tests (`tests/fixtures/make_db.py`).
-Never commit a real schedule, database, XER file or log. Building the installer and releasing:
-[docs/RELEASING.md](docs/RELEASING.md). The landing site in [site/](site/) is generated from
-[site-src/pages](site-src/pages) by `tools/build_site.py` (a test fails when the two are out of step): edit the
-sources, never the generated pages.
+产物输出到 `packaging\dist\`：`PrimaPilot-Setup-<版本>.exe`（安装版）、`PrimaPilot-<版本>-portable.zip`（便携版）、`p6mcp-<版本>.mcpb`（MCP 客户端一键包）与 `SHA256SUMS.txt`。
 
-To contribute, start with an issue: see [CONTRIBUTING.md](CONTRIBUTING.md) and the
-[code of conduct](CODE_OF_CONDUCT.md). Accessibility: [ACCESSIBILITY.md](ACCESSIBILITY.md).
+服务端 `commerce-service/` 负责账号登录、设备席位、订阅与套餐、支付（易支付）、技能商店、版本发布与自动更新；部署方式见 [commerce-service/README.md](commerce-service/README.md)。
 
-## License
+<a id="license"></a>
+## 许可
 
-[Apache License 2.0](LICENSE). Copyright 2026 Nizar Hamza. See [NOTICE](NOTICE).
-
-Primavera and P6 are trademarks of Oracle. This project is not affiliated with or endorsed by Oracle.
+- 本项目基于 Apache License 2.0 发布，详见 [LICENSE](LICENSE) 与 [NOTICE](NOTICE)；上游版权归 Nizar Hamza 所有。
+- 安装包内置 Python、Qt for Python（PySide6）及其他第三方组件，各自遵循其许可；内网穿透客户端 NPC 来自 [ZiDuNet/nps](https://github.com/ZiDuNet/nps)（GPL-3.0），其许可文本随安装包附带。
+- Primavera、P6 是 Oracle 的商标；本项目与 Oracle 无关。
