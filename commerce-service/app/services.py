@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import hashlib
 import io
 import json
 import re
@@ -7,6 +8,7 @@ import secrets
 import struct
 import zipfile
 from datetime import UTC, datetime, timedelta
+from pathlib import Path
 
 from .db import iso, now
 from .security import entitlement_payload, hash_password, token, token_hash
@@ -184,6 +186,26 @@ def approve_device(con, user_code: str, user_id: int) -> bool:
         (user_id, normalized, iso()),
     )
     return cur.rowcount == 1
+
+
+def release_package(data_dir: Path, release) -> Path:
+    """Return the stored installer for a release after verifying it stays inside data_dir and
+    still matches the SHA-256 recorded when it was uploaded.
+
+    Raises FileNotFoundError when the path escapes the data directory or the file is missing,
+    and ValueError when the bytes no longer match the recorded hash.
+    """
+    root = data_dir.resolve()
+    path = (root / release["storage_path"]).resolve()
+    if not path.is_relative_to(root) or not path.is_file():
+        raise FileNotFoundError("更新文件缺失")
+    digest = hashlib.sha256()
+    with path.open("rb") as source:
+        for chunk in iter(lambda: source.read(1024 * 1024), b""):
+            digest.update(chunk)
+    if digest.hexdigest() != release["sha256"]:
+        raise ValueError("更新包哈希不匹配，已停止下载")
+    return path
 
 
 def issue_device_session(con, user_id: int, device_uid: str, device_name: str) -> dict:

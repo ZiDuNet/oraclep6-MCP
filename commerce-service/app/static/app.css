@@ -391,3 +391,61 @@ details summary { cursor: pointer; font-weight: 600; color: var(--blue); }
   .pay-form-actions .btn { flex: 1 1 auto; }
   .copy-row { flex-wrap: wrap; }
 }
+
+/* 官网下载页 */
+.download-heading { max-width: 720px; margin-bottom: 26px; }
+.download-heading h1 { margin: 10px 0 12px; }
+.download-heading p { color: var(--muted); margin: 0; }
+.download-list { display: grid; gap: 16px; margin-bottom: 22px; }
+.download-card { display: flex; align-items: center; justify-content: space-between; gap: 24px; }
+.download-main { min-width: 0; }
+.download-title { display: flex; align-items: center; gap: 9px; flex-wrap: wrap; margin-bottom: 7px; }
+.download-title h2 { margin: 0; font-size: 21px; }
+.download-meta { margin: 0 0 8px; font-size: 13px; color: var(--muted); }
+.download-notes { margin: 0 0 10px; font-size: 13px; color: #2f4658; white-space: pre-line; }
+.download-card .mono { color: var(--muted); }
+.download-action { display: flex; flex-direction: column; align-items: center; gap: 8px; flex: 0 0 auto; }
+.download-action small { font-size: 11px; text-align: center; max-width: 220px; }
+.download-empty { text-align: center; margin-bottom: 22px; padding: 42px 25px; }
+.download-empty h2 { margin-bottom: 8px; }
+.download-empty p { margin: 0; }
+.download-steps { margin-top: 4px; }
+.download-guide { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 16px; counter-reset: step; }
+.download-guide li { position: relative; border: 1px solid var(--line); border-radius: 9px; padding: 16px 16px 16px 50px; background: #fbfcfd; counter-increment: step; }
+.download-guide li::before { content: counter(step); position: absolute; left: 16px; top: 16px; display: grid; place-items: center; width: 24px; height: 24px; border-radius: 50%; background: #e8f1f7; color: var(--blue); font-size: 12px; font-weight: 700; }
+.download-guide strong { display: block; font-size: 13.5px; margin-bottom: 4px; }
+.download-guide small { line-height: 1.65; }
+
+/* 版本管理与公开下载开关 */
+.switch-field { display: flex; align-items: flex-start; white-space: normal; margin: 6px 0 16px; padding: 10px 12px; border: 1px solid #d5e5f0; border-radius: 8px; background: #f6fafd; line-height: 1.6; }
+.switch-field input { flex: 0 0 15px; margin-top: 3px; }
+.switch-field small { margin-top: 2px; line-height: 1.55; font-weight: 400; }
+.row-actions .btn { white-space: nowrap; }
+.admin-table-panel td .sub-line { margin-bottom: 4px; }
+.admin-table-panel td form { margin: 4px 0 0; }
+
+/* 设备席位管理 */
+.seat-cell { min-width: 150px; }
+.seat-cell .btn { margin-top: 7px; }
+.device-summary { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 10px; margin-bottom: 16px; }
+.device-summary > div { border: 1px solid var(--line); border-radius: 8px; background: #f9fbfc; padding: 10px 12px; }
+.device-summary span { display: block; font-size: 11px; color: var(--muted); }
+.device-summary strong { display: block; font-size: 16px; line-height: 1.5; }
+.device-dialog .device-row { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; }
+.device-dialog .device-row form { margin: 0; }
+.device-info { flex: 1 1 220px; min-width: 0; }
+.device-info strong { display: block; font-size: 13.5px; }
+.device-info .status { margin-left: 5px; vertical-align: 1px; }
+.device-info small { line-height: 1.6; }
+.device-empty { padding: 14px 0 4px; }
+.device-seat-note { color: var(--muted); font-size: 12.5px; margin: -8px 0 4px; }
+.device-row { display: flex; align-items: center; justify-content: space-between; gap: 12px; flex-wrap: wrap; }
+.device-row form { margin: 0; }
+.device-row .btn { margin-top: 0; }
+@media (max-width: 800px) {
+  .download-card { flex-direction: column; align-items: stretch; }
+  .download-action { align-items: stretch; }
+  .download-action small { max-width: none; }
+  .download-guide { grid-template-columns: 1fr; }
+  .device-summary { grid-template-columns: 1fr; }
+}

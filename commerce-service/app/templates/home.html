@@ -25,6 +25,7 @@
         <a href="#tools">工具</a>
         <a href="#skills">技能商店</a>
         <a href="/skills">技能广场</a>
+        <a href="/download" class="nav-download">下载</a>
         {% if user %}
         <a href="/account">个人中心</a>
         {% if user.role == 'admin' %}<a href="/admin">管理后台</a>{% endif %}
@@ -234,7 +235,7 @@
   <footer class="site-foot">
     <div class="wrap">
       <span>PrimaPilot · 本地 MCP Server for Oracle Primavera P6</span>
-      <span class="foot-links"><a href="/skills">技能广场</a>{% if user %}<a href="/account">个人中心</a>{% else %}<a href="/login?next=%2Faccount">登录</a>{% endif %}<a href="#top">回到顶部 ↑</a></span>
+      <span class="foot-links"><a href="/download">下载客户端</a><a href="/skills">技能广场</a>{% if user %}<a href="/account">个人中心</a>{% else %}<a href="/login?next=%2Faccount">登录</a>{% endif %}<a href="#top">回到顶部 ↑</a></span>
     </div>
   </footer>
   <script src="/static/home/data.js?v={{ version }}"></script>

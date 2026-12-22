@@ -100,7 +100,8 @@ CREATE TABLE IF NOT EXISTS releases (
     notes TEXT NOT NULL DEFAULT '', mandatory INTEGER NOT NULL DEFAULT 0,
     file_name TEXT NOT NULL, sha256 TEXT NOT NULL, size INTEGER NOT NULL,
     storage_path TEXT NOT NULL, min_app_version TEXT, revoked INTEGER NOT NULL DEFAULT 0,
-    percent INTEGER NOT NULL DEFAULT 100, published_at TEXT, created_at TEXT NOT NULL,
+    percent INTEGER NOT NULL DEFAULT 100, public_download INTEGER NOT NULL DEFAULT 0,
+    published_at TEXT, created_at TEXT NOT NULL,
     UNIQUE(version, channel)
 );
 CREATE TABLE IF NOT EXISTS settings (key TEXT PRIMARY KEY, value TEXT NOT NULL);
@@ -141,19 +142,25 @@ class Database:
 
     @staticmethod
     def _migrate(con: sqlite3.Connection) -> None:
-        """为已有数据库补上订阅生命周期新增的列（幂等）。"""
-        columns = {row[1] for row in con.execute("PRAGMA table_info(subscriptions)")}
-        additions = {
-            "source": "TEXT NOT NULL DEFAULT 'manual'",
-            "granted_days": "INTEGER NOT NULL DEFAULT 0",
-            "note": "TEXT NOT NULL DEFAULT ''",
-            "operator": "TEXT NOT NULL DEFAULT ''",
-            "replaced_at": "TEXT",
-            "cancelled_at": "TEXT",
+        """为已有数据库补上后续版本新增的列（幂等）。"""
+        additions: dict[str, dict[str, str]] = {
+            "subscriptions": {
+                "source": "TEXT NOT NULL DEFAULT 'manual'",
+                "granted_days": "INTEGER NOT NULL DEFAULT 0",
+                "note": "TEXT NOT NULL DEFAULT ''",
+                "operator": "TEXT NOT NULL DEFAULT ''",
+                "replaced_at": "TEXT",
+                "cancelled_at": "TEXT",
+            },
+            "releases": {
+                "public_download": "INTEGER NOT NULL DEFAULT 0",
+            },
         }
-        for name, ddl in additions.items():
-            if name not in columns:
-                con.execute(f"ALTER TABLE subscriptions ADD COLUMN {name} {ddl}")
+        for table, columns in additions.items():
+            existing = {row[1] for row in con.execute(f"PRAGMA table_info({table})")}
+            for name, ddl in columns.items():
+                if name not in existing:
+                    con.execute(f"ALTER TABLE {table} ADD COLUMN {name} {ddl}")
 
     @contextmanager
     def transaction(self, immediate: bool = False) -> Iterator[sqlite3.Connection]:

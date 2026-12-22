@@ -69,6 +69,7 @@ def test_pages_and_admin_authentication(client):
         "/admin/payments",
         "/admin/updates",
         "/admin/audit",
+        "/download",
         "/api/health",
     ):
         response = client.get(path)

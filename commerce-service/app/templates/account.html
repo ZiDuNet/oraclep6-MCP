@@ -2,13 +2,13 @@
 {% block title %}个人中心 · PrimaPilot{% endblock %}
 {% block content %}
 <div class="page-heading">
-  <div><span class="eyebrow">个人工作空间</span><h1>{{ user.name or user.email }}，你好</h1><p>查看软件权益，管理登录设备和专属技能。</p></div>
+  <div><span class="eyebrow">个人工作空间</span><h1>{{ user.name or user.email }}，你好</h1><p>查看软件权益，管理登录设备与设备席位，查看专属技能。{% if groups %}所属分组：{{ groups|join('、') }}。{% endif %}</p></div>
   <a class="btn secondary" href="/activate">授权新设备</a>
 </div>
 <div class="stat-grid three">
   <div class="stat"><span>当前订阅</span><strong>{{ view.current.plan_name if view.current else '未开通' }}</strong><small>{% if view.current %}{{ view.current.feature_text }}{% elif view.past %}「{{ view.past.plan_name }}」已于 {{ view.past.expires_local[:10] }} 到期{% else %}请联系管理员开通{% endif %}</small></div>
   <div class="stat"><span>有效期至（北京时间）</span><strong class="date-value">{{ view.current.expires_local[:10] if view.current else '—' }}</strong><small>{% if view.current %}剩余 {{ view.current.remaining_days }} 天{% elif view.scheduled %}预约 {{ view.scheduled[0].starts_local[:10] }} 生效{% else %}—{% endif %}</small></div>
-  <div class="stat"><span>设备席位</span><strong>{{ devices|selectattr('revoked_at','none')|list|length }} / {{ sub.seats if sub else 0 }}</strong><small>用户组：{{ groups|join('、') if groups else '默认用户' }}</small></div>
+  <div class="stat"><span>设备席位</span><strong>{{ active_devices|length }} / {{ seat_limit }}</strong><small>{% if not seat_limit %}当前没有有效订阅，不占用设备席位{% elif active_devices|length > seat_limit %}已超出套餐席位 {{ (active_devices|length) - seat_limit }} 台，请解绑多余设备{% elif active_devices|length == seat_limit %}席位已用满，更换设备请先解绑旧设备{% else %}还可再绑定 {{ seat_limit - (active_devices|length) }} 台设备{% endif %}</small></div>
 </div>
 {% if view.scheduled %}
 <div class="scheduled-banner">
@@ -43,16 +43,20 @@
     <div class="table-wrap"><table><thead><tr><th>订单号</th><th>商品</th><th>金额</th><th>状态</th><th>创建时间</th><th></th></tr></thead><tbody>{% for o in orders %}<tr><td class="mono">{{ o.order_no }}</td><td>{{ o.product_name }}</td><td>¥{{ '%.2f'|format(o.amount_fen/100) }}</td><td><span class="status {{ o.status }}">{{ {'pending':'待支付','paid':'已支付','cancelled':'已取消','refunded':'已退款'}[o.status] }}</span></td><td>{{ o.created_at[:16].replace('T',' ') }}</td><td><a href="/account/orders/{{ o.id }}">查看</a></td></tr>{% else %}<tr><td colspan="6" class="empty">还没有订单</td></tr>{% endfor %}</tbody></table></div>
   </section>
   <section class="panel">
-    <div class="panel-heading"><h2>设备管理</h2><span>{{ devices|selectattr('revoked_at','none')|list|length }} 台使用中</span></div>
+    <div class="panel-heading"><h2>设备管理</h2><span>{{ active_devices|length }} 台使用中 · 共 {{ seat_limit }} 个席位</span></div>
+    <p class="device-seat-note">每个席位对应一台授权设备。更换电脑或重装系统前，先解绑旧设备即可释放席位。</p>
     {% for d in devices %}
     <div class="device-row">
-      <strong>{{ d.name }}</strong>
-      <small>{{ '最近活动 ' + d.last_seen_at[:16].replace('T',' ') if not d.revoked_at else '已解绑 · ' + d.last_seen_at[:16].replace('T',' ') }}</small>
+      <div class="device-info">
+        <strong>{{ d.name }} <span class="status {{ '' if d.revoked_at else 'paid' }}">{{ '已解绑' if d.revoked_at else '使用中' }}</span></strong>
+        <small>设备标识 <span class="mono">{{ d.device_uid[:12] }}{% if d.device_uid|length > 12 %}…{% endif %}</span></small>
+        <small>{% if d.revoked_at %}解绑时间 {{ d.revoked_at|localtime }}（北京时间）{% else %}最近活动 {{ d.last_seen_at|localtime }}（北京时间）{% endif %}</small>
+      </div>
       {% if not d.revoked_at %}
       <form method="post" action="/account/devices/{{ d.id }}/revoke" data-confirm="解绑后，这台设备需要重新登录才能使用云端服务。确认解绑？"><button class="btn small secondary" type="submit">解绑设备</button></form>
       {% endif %}
     </div>
-    {% else %}<p class="muted">还没有授权桌面设备。</p>{% endfor %}
+    {% else %}<p class="muted">还没有授权桌面设备。打开桌面客户端登录后，会在这里显示。</p>{% endfor %}
   </section>
 </div>
 {% endblock %}

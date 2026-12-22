@@ -24,6 +24,7 @@ from .services import (
     group_names,
     installer_product_version,
     refresh_session,
+    release_package,
     revoke_reused_refresh,
     subscription,
     version_tuple,
@@ -496,13 +497,10 @@ def download_update(
         raise HTTPException(400, str(exc)) from exc
     if not _release_eligible(release, current_tuple, session["device_uid"]):
         raise HTTPException(403, "当前设备不符合此更新的渠道、版本或灰度条件")
-    path = (settings.data_dir / release["storage_path"]).resolve()
-    if not path.is_relative_to(settings.data_dir.resolve()) or not path.is_file():
-        raise HTTPException(404, "更新文件缺失")
-    digest = hashlib.sha256()
-    with path.open("rb") as source:
-        for chunk in iter(lambda: source.read(1024 * 1024), b""):
-            digest.update(chunk)
-    if digest.hexdigest() != release["sha256"]:
-        raise HTTPException(500, "更新包哈希不匹配，已停止下载")
+    try:
+        path = release_package(settings.data_dir, release)
+    except FileNotFoundError as exc:
+        raise HTTPException(404, "更新文件缺失") from exc
+    except ValueError as exc:
+        raise HTTPException(500, "更新包哈希不匹配，已停止下载") from exc
     return FileResponse(path, filename=release["file_name"], media_type="application/octet-stream")

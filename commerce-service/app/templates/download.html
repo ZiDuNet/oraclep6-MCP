@@ -1,0 +1,44 @@
+{% extends "base.html" %}
+{% block title %}下载客户端 · PrimaPilot{% endblock %}
+{% block content %}
+<section class="download-heading">
+  <span class="eyebrow">PrimaPilot 桌面客户端</span>
+  <h1>下载 PrimaPilot</h1>
+  <p>Windows 安装包由官方服务中心直接提供。安装后使用已开通订阅的账号登录，即可在 WorkBuddy、Codex 等 AI 客户端中连接 Primavera P6。</p>
+</section>
+{% if releases %}
+<section class="download-list">
+  {% for r in releases %}
+  <article class="panel download-card">
+    <div class="download-main">
+      <div class="download-title">
+        <h2>PrimaPilot {{ r.version }}</h2>
+        <span class="tag">{{ channel_labels.get(r.channel, r.channel) }}</span>
+        {% if r.id == featured_id %}<span class="status paid">最新正式版</span>{% endif %}
+      </div>
+      <p class="download-meta">{{ r.file_name }} · {{ '%.1f'|format(r.size/1048576) }} MB · 发布于 {{ r.published_at[:10] if r.published_at else '—' }}</p>
+      {% if r.notes %}<p class="download-notes">{{ r.notes }}</p>{% endif %}
+      <small class="mono">SHA-256 {{ r.sha256 }}</small>
+    </div>
+    <div class="download-action">
+      <a class="btn primary large" href="/download/{{ r.id }}">下载安装包 <span aria-hidden="true">↓</span></a>
+      <small>Windows 安装版 · 完整性校验</small>
+    </div>
+  </article>
+  {% endfor %}
+</section>
+{% else %}
+<section class="panel empty download-empty">
+  <h2>暂无公开下载的版本</h2>
+  <p class="muted">管理员尚未在后台开放安装包公开下载。已订阅用户可以通过桌面客户端内的更新检查获取新版本。</p>
+</section>
+{% endif %}
+<section class="panel download-steps">
+  <div class="panel-heading"><h2>安装与登录</h2><span>三步开始使用</span></div>
+  <ol class="download-guide">
+    <li><strong>下载并安装</strong><small>运行安装包完成安装，桌面与开始菜单会出现 PrimaPilot 图标。</small></li>
+    <li><strong>登录并授权设备</strong><small>打开软件后使用管理员开通的账号登录，并在浏览器中确认本机授权，占用一个设备席位。</small></li>
+    <li><strong>连接 AI 客户端</strong><small>在「MCP 客户端」中选择 WorkBuddy、Codex 等并一键安装，随后即可用自然语言操作 P6。</small></li>
+  </ol>
+</section>
+{% endblock %}

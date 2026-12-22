@@ -9,7 +9,7 @@ from pathlib import Path
 from uuid import uuid4
 
 from fastapi import Depends, File, Form, HTTPException, Request, UploadFile
-from fastapi.responses import JSONResponse
+from fastapi.responses import FileResponse, JSONResponse
 
 from . import payments
 from .db import iso
@@ -20,6 +20,7 @@ from .services import (
     installer_product_version,
     normalize_login,
     parse_skill,
+    release_package,
     validate_skill,
     version_tuple,
 )
@@ -29,6 +30,7 @@ from .subscriptions import (
     cancel_scheduled,
     plan_view,
     quote_grant,
+    subscription,
     subscription_view,
     terminate_subscriptions,
 )
@@ -56,6 +58,7 @@ AUDIT_LABELS = {
     "release.publish": "发布软件版本",
     "release.update": "编辑软件版本",
     "release.revoke": "撤回软件版本",
+    "release.download_policy": "设置公开下载",
     "device.revoke": "解绑设备",
 }
 
@@ -212,7 +215,12 @@ def users_page(request: Request, user=Depends(admin)):
         groups = con.execute("SELECT * FROM groups ORDER BY name").fetchall()
         plans = con.execute("SELECT * FROM plans ORDER BY id").fetchall()
         memberships = con.execute("SELECT * FROM user_groups").fetchall()
+        devices = con.execute("SELECT * FROM devices ORDER BY user_id, id DESC").fetchall()
         views = {row["id"]: subscription_view(con, row["id"]) for row in users}
+        seat_limits = {}
+        for row in users:
+            current = subscription(con, row["id"])
+            seat_limits[row["id"]] = int(current["seats"]) if current else 0
     return render(
         request,
         "admin/users.html",
@@ -221,9 +229,36 @@ def users_page(request: Request, user=Depends(admin)):
         plans=plans,
         plan_options=[plan_view(row) for row in plans],
         memberships=memberships,
+        devices=devices,
+        seat_limits=seat_limits,
         views=views,
         user=user,
     )
+
+
+@app.post("/admin/users/{user_id}/devices/{device_id}/revoke")
+def admin_revoke_device(request: Request, user_id: int, device_id: int, user=Depends(admin)):
+    """管理员解绑用户设备：设备立即失效、会话吊销并释放一个设备席位。"""
+    with db.transaction(immediate=True) as con:
+        device = con.execute(
+            "SELECT id,device_uid,name FROM devices WHERE id=? AND user_id=? AND revoked_at IS NULL",
+            (device_id, user_id),
+        ).fetchone()
+        if not device:
+            raise HTTPException(404, "设备不存在或已解绑")
+        stamp = iso()
+        con.execute("UPDATE devices SET revoked_at=? WHERE id=?", (stamp, device_id))
+        con.execute("UPDATE sessions SET revoked_at=? WHERE device_id=?", (stamp, device_id))
+        occupied = con.execute(
+            "SELECT COUNT(*) FROM devices WHERE user_id=? AND revoked_at IS NULL", (user_id,)
+        ).fetchone()[0]
+    db.audit(
+        user["email"],
+        "device.revoke",
+        str(device_id),
+        {"user_id": user_id, "device_uid": device["device_uid"], "name": device["name"], "by": "admin"},
+    )
+    return flash(request, f"已解绑设备「{device['name']}」，该用户当前占用 {occupied} 个设备席位")
 
 
 @app.post("/admin/users/create")
@@ -840,6 +875,7 @@ async def release_upload(
     mandatory: int = Form(0),
     percent: int = Form(100),
     min_app_version: str = Form(""),
+    public_download: int = Form(0),
     user=Depends(admin),
 ):
     temp_path: Path | None = None
@@ -853,6 +889,8 @@ async def release_upload(
             raise ValueError("渠道或灰度比例无效")
         if not 1 <= percent <= 100 or mandatory not in (0, 1):
             raise ValueError("渠道、灰度比例或强制更新参数无效")
+        if public_download not in (0, 1):
+            raise ValueError("公开下载选项无效")
         if len(notes) > 20000:
             raise ValueError("发行说明不能超过 20000 个字符")
         filename = Path(file.filename or "").name
@@ -885,7 +923,8 @@ async def release_upload(
                 raise ValueError("该版本在此渠道已经存在")
             con.execute(
                 """INSERT INTO releases(version,channel,notes,mandatory,file_name,sha256,size,storage_path,
-                           min_app_version,percent,published_at,created_at) VALUES(?,?,?,?,?,?,?,?,?,?,?,?)""",
+                           min_app_version,percent,public_download,published_at,created_at)
+                   VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?)""",
                 (
                     version,
                     channel,
@@ -897,6 +936,7 @@ async def release_upload(
                     str(final_path.relative_to(settings.data_dir)),
                     minimum or None,
                     percent,
+                    public_download,
                     iso(),
                     iso(),
                 ),
@@ -904,8 +944,14 @@ async def release_upload(
             os.replace(temp_path, final_path)
             temp_path = None
         published = True
-        db.audit(user["email"], "release.publish", version, {"channel": channel, "sha256": digest.hexdigest()})
-        return flash(request, f"版本 {version} 已发布到 {channel} 渠道")
+        db.audit(
+            user["email"],
+            "release.publish",
+            version,
+            {"channel": channel, "sha256": digest.hexdigest(), "public_download": public_download},
+        )
+        suffix = "，并已开放官网公开下载" if public_download else ""
+        return flash(request, f"版本 {version} 已发布到 {channel} 渠道{suffix}")
     except (ValueError, OSError) as exc:
         return flash(request, f"发布失败：{exc}", True)
     finally:
@@ -931,6 +977,7 @@ def release_update(
     percent: int = Form(100),
     min_app_version: str = Form(""),
     revoked: int = Form(0),
+    public_download: int = Form(0),
     user=Depends(admin),
 ):
     try:
@@ -939,8 +986,12 @@ def release_update(
             raise ValueError("发布渠道无效")
         if not 1 <= percent <= 100 or mandatory not in (0, 1) or revoked not in (0, 1):
             raise ValueError("灰度比例、强制更新或发布状态无效")
+        if public_download not in (0, 1):
+            raise ValueError("公开下载选项无效")
         if len(notes) > 20000:
             raise ValueError("发行说明不能超过 20000 个字符")
+        if revoked:
+            public_download = 0  # withdrawn releases are never publicly downloadable
         if minimum:
             version_tuple(minimum)
         with db.transaction(immediate=True) as con:
@@ -956,15 +1007,15 @@ def release_update(
                 raise ValueError("该版本号在目标渠道已经存在")
             con.execute(
                 """UPDATE releases SET channel=?,notes=?,mandatory=?,percent=?,min_app_version=?,
-                   revoked=? WHERE id=?""",
-                (channel, notes.strip(), mandatory, percent, minimum or None, revoked, release_id),
+                   revoked=?,public_download=? WHERE id=?""",
+                (channel, notes.strip(), mandatory, percent, minimum or None, revoked, public_download, release_id),
             )
         db.audit(
             user["email"],
             "release.update",
             str(release_id),
             {"version": release["version"], "channel": channel, "percent": percent,
-             "mandatory": mandatory, "revoked": revoked},
+             "mandatory": mandatory, "revoked": revoked, "public_download": public_download},
         )
         return flash(request, "版本设置已保存")
     except HTTPException:
@@ -984,6 +1035,51 @@ def revoke_release(request: Request, release_id: int, user=Depends(admin)):
         con.execute("UPDATE releases SET revoked=1 WHERE id=?", (release_id,))
     db.audit(user["email"], "release.revoke", str(release_id))
     return flash(request, "版本已撤回，客户端不会再收到或下载该版本")
+
+
+@app.post("/admin/releases/{release_id}/public-download")
+def release_download_policy(
+    request: Request,
+    release_id: int,
+    public_download: int = Form(),
+    user=Depends(admin),
+):
+    """开关某个版本的官网公开下载；只影响公开下载页，客户端自动更新仍按订阅与灰度鉴权。"""
+    if public_download not in (0, 1):
+        return flash(request, "公开下载设置无效", True)
+    with db.transaction(immediate=True) as con:
+        release = con.execute(
+            "SELECT id,version,revoked FROM releases WHERE id=?", (release_id,)
+        ).fetchone()
+        if not release:
+            raise HTTPException(404, "版本不存在")
+        if public_download and release["revoked"]:
+            return flash(request, "已撤回的版本不能开放公开下载", True)
+        con.execute("UPDATE releases SET public_download=? WHERE id=?", (public_download, release_id))
+    db.audit(
+        user["email"],
+        "release.download_policy",
+        str(release_id),
+        {"version": release["version"], "public_download": public_download},
+    )
+    action = "已开放官网公开下载" if public_download else "已从官网下载页隐藏"
+    return flash(request, f"PrimaPilot {release['version']} {action}")
+
+
+@app.get("/admin/releases/{release_id}/download")
+def admin_release_download(release_id: int, user=Depends(admin)):
+    """管理员直接下载任意已上传的安装包，不受公开下载开关和灰度限制。"""
+    with db.read() as con:
+        release = con.execute("SELECT * FROM releases WHERE id=?", (release_id,)).fetchone()
+    if not release:
+        raise HTTPException(404, "版本不存在")
+    try:
+        path = release_package(settings.data_dir, release)
+    except FileNotFoundError as exc:
+        raise HTTPException(404, "安装包文件缺失或路径无效") from exc
+    except ValueError as exc:
+        raise HTTPException(500, "安装包哈希不匹配，已停止下载") from exc
+    return FileResponse(path, filename=release["file_name"], media_type="application/octet-stream")
 
 
 @app.get("/admin/audit")

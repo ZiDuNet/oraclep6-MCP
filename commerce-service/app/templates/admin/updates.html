@@ -5,10 +5,11 @@
 <div class="admin-actions">
   <button class="btn primary" data-open="upload-release">发布新版本</button>
   <button class="btn secondary" data-open="public-key">签名公钥</button>
+  <a class="btn secondary" href="/download" target="_blank" rel="noopener">下载页 ↗</a>
 </div>
 <section class="panel admin-table-panel">
   <div class="table-wrap"><table>
-    <thead><tr><th>版本</th><th>渠道</th><th>安装包</th><th>大小</th><th>灰度</th><th>发布日期</th><th>状态</th><th>操作</th></tr></thead>
+    <thead><tr><th>版本</th><th>渠道</th><th>安装包</th><th>大小</th><th>灰度</th><th>发布日期</th><th>状态</th><th>官网下载</th><th>操作</th></tr></thead>
     <tbody>{% for r in releases %}<tr>
       <td><strong>{{r.version}}</strong>{% if r.mandatory %}<span class="tag">安全更新</span>{% endif %}<small>{{r.notes or '无发行说明'}}</small></td>
       <td>{{r.channel}}</td>
@@ -16,8 +17,19 @@
       <td>{{'%.1f'|format(r.size/1048576)}} MB</td><td>{{r.percent}}%</td>
       <td>{{r.published_at[:10] if r.published_at else '未发布'}}</td>
       <td><span class="status {{ '' if r.revoked else 'paid' }}">{{'已撤回' if r.revoked else '已发布'}}</span></td>
-      <td><div class="row-actions"><button class="btn small secondary" type="button" data-open="edit-release-{{r.id}}">编辑</button>{% if not r.revoked %}<form method="post" action="/admin/releases/{{r.id}}/revoke" data-confirm="撤回后客户端不能再下载此版本。确认撤回？"><button class="btn small danger">撤回</button></form>{% endif %}</div></td>
-    </tr>{% else %}<tr><td colspan="8" class="empty">尚未发布版本</td></tr>{% endfor %}</tbody>
+      <td>
+        {% if r.revoked %}
+        <span class="status">不可下载</span>
+        {% elif r.public_download %}
+        <div class="sub-line"><span class="status paid">对外公开</span></div>
+        <form method="post" action="/admin/releases/{{r.id}}/public-download" data-confirm="取消后，官网下载页将不再显示此版本。确认取消公开？"><input type="hidden" name="public_download" value="0"><button class="btn small danger" type="submit">取消公开</button></form>
+        {% else %}
+        <div class="sub-line"><span class="status">仅站内</span></div>
+        <form method="post" action="/admin/releases/{{r.id}}/public-download"><input type="hidden" name="public_download" value="1"><button class="btn small secondary" type="submit">开放下载</button></form>
+        {% endif %}
+      </td>
+      <td><div class="row-actions"><a class="btn small secondary" href="/admin/releases/{{r.id}}/download">下载</a><button class="btn small secondary" type="button" data-open="edit-release-{{r.id}}">编辑</button>{% if not r.revoked %}<form method="post" action="/admin/releases/{{r.id}}/revoke" data-confirm="撤回后客户端不能再下载此版本。确认撤回？"><button class="btn small danger">撤回</button></form>{% endif %}</div></td>
+    </tr>{% else %}<tr><td colspan="9" class="empty">尚未发布版本</td></tr>{% endfor %}</tbody>
   </table></div>
 </section>
 
@@ -33,6 +45,7 @@
   </div>
   <label>发行说明<textarea name="notes" maxlength="20000">{{r.notes}}</textarea></label>
   <input type="hidden" name="mandatory" value="0"><label class="check"><input type="checkbox" name="mandatory" value="1" {% if r.mandatory %}checked{% endif %}>安全修复，要求客户端优先升级</label>
+  <input type="hidden" name="public_download" value="0"><label class="check switch-field"><input type="checkbox" name="public_download" value="1" {% if r.public_download %}checked{% endif %}><span>允许官网公开下载<small>勾选后，该版本会出现在官网菜单的「下载」页面，未登录访客也可以下载安装包。客户端自动更新仍按渠道、灰度与订阅鉴权。</small></span></label>
   <button class="btn primary full">保存版本设置</button>
 </form></dialog>
 {% endfor %}
@@ -48,6 +61,7 @@
   </div>
   <label>发行说明<textarea name="notes" placeholder="本次版本的变化、兼容范围和升级注意事项"></textarea></label>
   <label class="check"><input type="checkbox" name="mandatory" value="1">安全修复，要求客户端优先升级</label>
+  <label class="check switch-field"><input type="checkbox" name="public_download" value="1"><span>允许官网公开下载<small>勾选后，该版本会立即出现在官网菜单的「下载」页面；之后也可以随时在版本列表里取消公开。</small></span></label>
   <button class="btn primary full">上传并发布</button>
 </form></dialog>
 <dialog id="public-key"><div class="panel-heading"><h2>客户端验签公钥</h2><button type="button" class="close" data-close aria-label="关闭">×</button></div>

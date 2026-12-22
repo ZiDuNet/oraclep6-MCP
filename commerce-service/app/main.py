@@ -13,22 +13,33 @@ from pathlib import Path
 from urllib.parse import urlencode, urlsplit
 
 from fastapi import Depends, FastAPI, Form, HTTPException, Request
-from fastapi.responses import HTMLResponse, JSONResponse, RedirectResponse
+from fastapi.responses import FileResponse, HTMLResponse, JSONResponse, RedirectResponse
 from fastapi.staticfiles import StaticFiles
 from fastapi.templating import Jinja2Templates
 
 from . import __version__, payments
 from .db import Database, iso
 from .security import Signer, verify_password
-from .services import catalog, create_user, create_web_session, group_names, subscription, web_user
+from .services import (
+    catalog,
+    create_user,
+    create_web_session,
+    group_names,
+    release_package,
+    subscription,
+    web_user,
+)
 from .settings import get_settings, validate_settings
-from .subscriptions import subscription_view
+from .subscriptions import format_local, subscription_view
 
 settings = get_settings()
 validate_settings(settings)
 db = Database(settings.data_dir / "commerce.db")
 signer = Signer(settings.data_dir / "keys")
 templates = Jinja2Templates(directory=str(Path(__file__).parent / "templates"))
+templates.env.filters["localtime"] = format_local
+
+
 @asynccontextmanager
 async def lifespan(_app):
     init()
@@ -46,6 +57,7 @@ app.state.attempts_lock = threading.Lock()
 LOGIN_WINDOW_SECONDS = 300
 LOGIN_MAX_ATTEMPTS = 8
 LOGIN_MAX_KEYS = 1024
+CHANNEL_LABELS = {"stable": "正式版", "beta": "测试版", "lts": "长期支持版", "pilot": "试点版"}
 
 
 def init() -> None:
@@ -282,6 +294,45 @@ def skill_square(request: Request, q: str = "", category: str = ""):
                   q=q.strip(), selected_category=category)
 
 
+@app.get("/download", response_class=HTMLResponse)
+def download_page(request: Request):
+    """Public installer downloads. Only releases explicitly opened by an administrator appear here."""
+    with db.read() as con:
+        releases = con.execute(
+            """SELECT id,version,channel,notes,file_name,sha256,size,published_at
+               FROM releases
+               WHERE published_at IS NOT NULL AND revoked=0 AND public_download=1
+               ORDER BY CASE channel WHEN 'stable' THEN 0 ELSE 1 END, published_at DESC, id DESC"""
+        ).fetchall()
+    featured_id = next((row["id"] for row in releases if row["channel"] == "stable"), None)
+    return render(
+        request,
+        "download.html",
+        releases=releases,
+        channel_labels=CHANNEL_LABELS,
+        featured_id=featured_id,
+    )
+
+
+@app.get("/download/{release_id}")
+def download_release(release_id: int):
+    with db.read() as con:
+        release = con.execute(
+            """SELECT * FROM releases
+               WHERE id=? AND published_at IS NOT NULL AND revoked=0 AND public_download=1""",
+            (release_id,),
+        ).fetchone()
+    if not release:
+        raise HTTPException(404, "安装包不存在或未开放下载")
+    try:
+        path = release_package(settings.data_dir, release)
+    except FileNotFoundError as exc:
+        raise HTTPException(404, "安装包文件缺失") from exc
+    except ValueError as exc:
+        raise HTTPException(500, "安装包校验失败，已停止下载") from exc
+    return FileResponse(path, filename=release["file_name"], media_type="application/octet-stream")
+
+
 @app.get("/login", response_class=HTMLResponse)
 def login_page(request: Request, next: str = "/account"):
     return render(request, "login.html", next=next if next.startswith("/") else "/account")
@@ -330,6 +381,8 @@ def account(request: Request, user=Depends(member)):
         skills = catalog(con, user["id"])
         products = con.execute("SELECT * FROM products WHERE active=1 ORDER BY sort_order,price_fen").fetchall()
         groups = group_names(con, user["id"])
+    active_devices = [device for device in devices if not device["revoked_at"]]
+    seat_limit = int(sub["seats"]) if sub else 0
     return render(
         request,
         "account.html",
@@ -337,6 +390,8 @@ def account(request: Request, user=Depends(member)):
         view=view,
         orders=orders,
         devices=devices,
+        active_devices=active_devices,
+        seat_limit=seat_limit,
         skills=skills,
         products=products,
         groups=groups,
@@ -372,13 +427,20 @@ def activated(request: Request, user=Depends(member)):
 def revoke_device(request: Request, device_id: int, user=Depends(member)):
     with db.transaction(immediate=True) as con:
         device = con.execute(
-            "SELECT id FROM devices WHERE id=? AND user_id=? AND revoked_at IS NULL", (device_id, user["id"])
+            "SELECT id,device_uid,name FROM devices WHERE id=? AND user_id=? AND revoked_at IS NULL",
+            (device_id, user["id"]),
         ).fetchone()
         if not device:
             raise HTTPException(404, "设备不存在或已解绑")
-        con.execute("UPDATE devices SET revoked_at=? WHERE id=?", (iso(), device_id))
-        con.execute("UPDATE sessions SET revoked_at=? WHERE device_id=?", (iso(), device_id))
-    db.audit(user["email"], "device.revoke", str(device_id))
+        stamp = iso()
+        con.execute("UPDATE devices SET revoked_at=? WHERE id=?", (stamp, device_id))
+        con.execute("UPDATE sessions SET revoked_at=? WHERE device_id=?", (stamp, device_id))
+    db.audit(
+        user["email"],
+        "device.revoke",
+        str(device_id),
+        {"user_id": user["id"], "device_uid": device["device_uid"], "name": device["name"], "by": "self"},
+    )
     return flash(request, "设备已解绑，该设备的登录令牌已失效")
 
 

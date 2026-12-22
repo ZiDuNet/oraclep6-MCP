@@ -4,7 +4,7 @@
 <p class="page-intro">分组决定技能可见范围，套餐决定设备席位、服务期限及功能上限。续期与套餐变更均先给出结果预览，再写入办理记录与操作审计。</p>
 <div class="admin-actions"><button class="btn primary" data-open="create-user">新建用户</button><button class="btn secondary" data-open="create-group">新建分组</button></div>
 <section class="panel admin-table-panel"><div class="table-wrap"><table class="users-table">
-  <thead><tr><th>用户</th><th>订阅与有效期</th><th>分组、角色与状态</th><th>操作</th></tr></thead>
+  <thead><tr><th>用户</th><th>订阅与有效期</th><th>分组、角色与状态</th><th>设备席位</th><th>操作</th></tr></thead>
   <tbody>{% for u in users %}{% set v = views[u.id] %}<tr>
     <td><strong>{{ u.name or '未填写姓名' }}</strong><small>{{ u.email }} · ID {{ u.id }}</small></td>
     <td class="sub-cell">
@@ -26,6 +26,20 @@
       <div class="check-grid">{% for g in groups %}<label class="check"><input type="checkbox" name="groups" value="{{ g.id }}" {% if memberships|selectattr('user_id','equalto',u.id)|selectattr('group_id','equalto',g.id)|list %}checked{% endif %}> {{ g.name }}</label>{% endfor %}</div>
       <div class="inline"><select name="role" aria-label="角色"><option value="user" {% if u.role=='user' %}selected{% endif %}>普通用户</option><option value="admin" {% if u.role=='admin' %}selected{% endif %}>管理员</option></select><select name="active" aria-label="账号状态"><option value="1" {% if u.active %}selected{% endif %}>正常</option><option value="0" {% if not u.active %}selected{% endif %}>停用</option></select></div>
     </form></td>
+    {% set ud = devices|selectattr('user_id','equalto',u.id)|list %}
+    {% set active_ud = ud|selectattr('revoked_at','none')|list %}
+    {% set seat_limit = seat_limits[u.id] %}
+    <td class="seat-cell">
+      <div class="sub-line">
+        <strong>{{ active_ud|length }} / {{ seat_limit }}</strong>
+        {% if not seat_limit %}<span class="sub-state">未开通</span>
+        {% elif active_ud|length > seat_limit %}<span class="sub-state expired">超出 {{ (active_ud|length) - seat_limit }} 台</span>
+        {% elif active_ud|length == seat_limit %}<span class="sub-state warn">已用满</span>
+        {% else %}<span class="sub-state ok">可用</span>{% endif %}
+      </div>
+      <small>{% if active_ud %}{% for d in active_ud[:2] %}{{ d.name }}{% if not loop.last %}、{% endif %}{% endfor %}{% if active_ud|length > 2 %} 等 {{ active_ud|length }} 台{% endif %}{% else %}暂无绑定设备{% endif %}</small>
+      <button class="btn small secondary" type="button" data-open="devices-{{u.id}}">设备管理{% if ud %}（{{ ud|length }}）{% endif %}</button>
+    </td>
     <td><div class="row-actions"><button class="btn small primary" type="button" data-open="manage-sub-{{u.id}}">订阅管理</button><button class="btn small secondary" type="button" data-open="edit-user-{{u.id}}">编辑资料</button><button class="btn small secondary" form="user-{{u.id}}">保存权限</button></div></td>
   </tr>{% endfor %}</tbody>
 </table></div></section>
@@ -121,6 +135,40 @@
     <label>重置密码（留空则不修改）<input name="password" type="password" autocomplete="new-password" minlength="10"><small>至少 10 个字符。为其他用户重置密码后，其现有登录状态会立即失效。</small></label>
     <button class="btn primary full">保存用户资料</button>
   </form>
+</dialog>
+{% endfor %}
+
+{% for u in users %}
+{% set ud = devices|selectattr('user_id','equalto',u.id)|list %}
+{% set active_ud = ud|selectattr('revoked_at','none')|list %}
+{% set seat_limit = seat_limits[u.id] %}
+<dialog id="devices-{{u.id}}" class="wide-dialog device-dialog">
+  <div class="panel-heading">
+    <div><span class="eyebrow">设备席位</span><h2>{{ u.name or u.email }}</h2></div>
+    <button type="button" class="close" data-close aria-label="关闭">×</button>
+  </div>
+  <div class="device-summary">
+    <div><span>已占用席位</span><strong>{{ active_ud|length }} / {{ seat_limit }}</strong></div>
+    <div><span>绑定记录</span><strong>{{ ud|length }}</strong></div>
+    <div><span>当前套餐</span><strong>{{ views[u.id].current.plan_name if views[u.id].current else '未开通' }}</strong></div>
+  </div>
+  {% if seat_limit and active_ud|length > seat_limit %}<p class="sub-warning">当前在用设备数已超过套餐席位，请解绑多余设备。</p>{% endif %}
+  {% for d in ud %}
+  <div class="device-row">
+    <div class="device-info">
+      <strong>{{ d.name }}</strong>
+      <small>设备标识 <span class="mono">{{ d.device_uid[:12] }}{% if d.device_uid|length > 12 %}…{% endif %}</span> · 最近活动 {{ d.last_seen_at|localtime }}（北京时间）</small>
+      {% if d.revoked_at %}<small>解绑时间 {{ d.revoked_at|localtime }}（北京时间）</small>{% endif %}
+    </div>
+    <span class="status {{ '' if d.revoked_at else 'paid' }}">{{ '已解绑' if d.revoked_at else '使用中' }}</span>
+    {% if not d.revoked_at %}
+    <form method="post" action="/admin/users/{{u.id}}/devices/{{d.id}}/revoke" data-confirm="解绑后，该设备上的登录令牌会立即失效，下次使用需要重新授权。确认解绑「{{ d.name }}」？"><button class="btn small danger" type="submit">解绑设备</button></form>
+    {% endif %}
+  </div>
+  {% else %}
+  <p class="muted device-empty">该用户尚未绑定任何设备。</p>
+  {% endfor %}
+  <p class="form-note">解绑会立即吊销该设备的会话并释放一个席位；用户下次打开客户端时需重新通过浏览器授权登录。</p>
 </dialog>
 {% endfor %}
 

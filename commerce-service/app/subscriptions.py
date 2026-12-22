@@ -127,6 +127,17 @@ def _fmt_date(value: datetime | str | None) -> str:
     return parsed.astimezone(BEIJING).strftime("%Y-%m-%d")
 
 
+def format_local(value: datetime | str | None) -> str:
+    """把数据库中的 ISO 时间格式化为北京时间，供网页模板展示。"""
+    if not value:
+        return "—"
+    try:
+        parsed = _parse(value) if isinstance(value, str) else _utc(value)
+    except ValueError:
+        return str(value)
+    return _fmt(parsed)
+
+
 def _validate_days(days: int) -> None:
     if isinstance(days, bool) or not isinstance(days, int) or not MIN_DAYS <= days <= MAX_DAYS:
         raise ValueError(f"授权天数应为 {MIN_DAYS} 至 {MAX_DAYS} 天的整数")
