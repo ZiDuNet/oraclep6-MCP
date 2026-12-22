@@ -16,7 +16,7 @@ from PySide6.QtWidgets import QApplication, QDialog, QMessageBox, QPushButton  #
 from test_settings_app import env, make, three_skills  # noqa: E402, F401  (env: a fixture)
 
 from p6mcp import i18n  # noqa: E402
-from p6mcp.settings_app import a11y, cards, common, tray  # noqa: E402
+from p6mcp.settings_app import a11y, cards, common, theme, tray  # noqa: E402
 from p6mcp.settings_app.guidance_pages import FileDialog, SkillDialog, SkillsPage  # noqa: E402
 from p6mcp.settings_app.pages import DatabasePage, ToolsPage  # noqa: E402
 from p6mcp.settings_app.skill_details import Action, SkillDetails  # noqa: E402
@@ -286,6 +286,37 @@ def test_high_contrast_drops_our_colours(qtbot, env, monkeypatch):  # noqa: F811
     finally:
         app.setStyle(style)
         app.setPalette(app_pal)
+
+
+# ----------------------------------------------------------------- always light
+
+def test_workspace_asks_qt_for_the_light_colour_scheme():
+    """The Settings window is always light: it asks Qt for the Light colour scheme instead of following a dark
+    Windows theme (which would turn the Windows 11 style and the palette we draw from dark)."""
+    class Hints:
+        scheme = None
+
+        def setColorScheme(self, scheme):
+            self.scheme = scheme
+
+    class App:
+        hints = Hints()
+
+        def styleHints(self):
+            return self.hints
+
+    app = App()
+    theme.force_light_mode(app)
+    assert app.hints.scheme == Qt.ColorScheme.Light
+
+
+def test_older_qt_without_a_colour_scheme_setter_is_kept_light():
+    """Qt before 6.8 has no setColorScheme and its Windows style never follows a dark theme: nothing to call."""
+    class App:
+        def styleHints(self):
+            return object()
+
+    theme.force_light_mode(App())  # no AttributeError
 
 
 # ----------------------------------------------------------------- reflow

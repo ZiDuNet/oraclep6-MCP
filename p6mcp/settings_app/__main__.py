@@ -39,6 +39,7 @@ def main(argv=None) -> int:
     app.setApplicationName("PrimaPilot")
     app.setOrganizationName("P6MCP")
     from p6mcp.settings_app import a11y, theme
+    theme.force_light_mode(app)  # the workspace is always light: never follow a dark Windows theme
     a11y.apply_contrast_mode(app)  # Windows high contrast: the classic style and the system colours
     theme.install_fonts(app)
     a11y.FocusRing.install(app)

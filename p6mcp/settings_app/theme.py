@@ -1,7 +1,8 @@
 """Visual system for the desktop workspace.
 
 The palette deliberately stays separate from the controls' behaviour. Windows high contrast uses the system
-palette exclusively, so no application colours are installed in that mode.
+palette exclusively, so no application colours are installed in that mode. Otherwise the workspace is always
+light: it never follows a dark Windows theme.
 """
 
 from __future__ import annotations
@@ -20,6 +21,16 @@ BORDER = "#dde5eb"
 CANVAS = "#f5f7fa"
 WHITE = "#ffffff"
 NAVY = "#142c40"
+
+
+def force_light_mode(app: QApplication) -> None:
+    """Keep the workspace light whatever Windows is set to: ask Qt for the Light colour scheme instead of
+    following the system, so the Windows 11 style and the palette derived from it (cards, pills, dialogs, menus,
+    title bars) stay light in a dark Windows theme. Windows high contrast themes are separate: they keep the
+    system colours (a11y.apply_contrast_mode). Qt before 6.8 ignores this call; its Windows style is always light."""
+    setter = getattr(app.styleHints(), "setColorScheme", None)
+    if setter is not None:
+        setter(Qt.ColorScheme.Light)
 
 
 def install_fonts(app: QApplication) -> None:

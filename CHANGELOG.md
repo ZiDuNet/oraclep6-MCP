@@ -5,6 +5,14 @@ All notable changes to MCP for Primavera P6 (called P6 MCP before 2.0). The form
 
 ## [Unreleased]
 
+## [4.5.6] - 2026-12-22
+
+4.5.6: the Settings window is always light and no longer turns dark with Windows. All 4.5.5 calls work as they did. 104 tools.
+
+### Changed
+
+- The desktop app always keeps its light workspace: it asks Qt for the light colour scheme instead of following the system, so a dark Windows theme no longer turns the Windows 11 style, dialogs, menus, the title bar, and the cards and status pills drawn from the palette dark. Windows high contrast themes still use the system colours (accessibility).
+
 ## [4.5.5] - 2026-12-22
 
 4.5.5: the Windows build now ships all 33 skills and matches the cloud skill shop. All 4.5.4 calls work as they did. 104 tools.
