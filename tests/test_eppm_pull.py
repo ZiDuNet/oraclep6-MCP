@@ -364,15 +364,12 @@ def test_local_edits_become_pending_changes(p6, eppm_env, monkeypatch):
     assert p6.call("p6_eppm_status", check_server=False)["pending"]["count"] == 1
     # the golden database (the "server" here) never changed
     assert rows(e["golden"], "SELECT task_name FROM TASK ORDER BY task_id") == before_golden
-    for tool, kw, msg in (("p6_delete_activity", {"project": "DEMO-A", "task_code": a}, "not deleted through"),
-                          ("p6_create_eps", {"name": "X"}, "not available on a P6 EPPM working copy"),
+    for tool, kw, msg in (("p6_create_eps", {"name": "X"}, "not available on a P6 EPPM working copy"),
                           ("p6_update_activity_codes", {"project": "DEMO-A", "items": [
                               {"task_code": a, "code_type": "Area", "code_value": "N"}]},
                            "Activity code values are not sent"),
-                          ("p6_move_activities", {"project": "DEMO-A", "items": [{"task_code": a, "wbs": "ENG"}]},
-                           "WBS moves are not sent"),
-                          ("p6_add_activities", {"project": "DEMO-A", "items": [{"task_code": "N1", "task_name": "N"}]},
-                           "not created through")):
+                          ("p6_create_baseline", {"project": "DEMO-A", "name": "B"},
+                           "not available on a P6 EPPM working copy")):
         with pytest.raises(ValueError, match=msg):
             p6.call(tool, **kw)
     with pytest.raises(ValueError, match="1 local change"):

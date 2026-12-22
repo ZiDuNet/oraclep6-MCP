@@ -133,4 +133,6 @@ def test_refusals_are_all_or_nothing(p6):
 def test_policy_of_the_tool():
     assert policy.kind("p6_add_activities") == policy.WRITE and policy.remote_kind("p6_add_activities") == "write"
     from p6mcp.core.constants import EPPM_EDIT_TOOLS
-    assert "p6_add_activities" not in EPPM_EDIT_TOOLS  # the push does not create activities
+    # on a P6 EPPM working copy the activity is added locally and p6_eppm_push creates it on the server
+    assert {"p6_add_activities", "p6_move_activities", "p6_delete_activity", "p6_add_assignments",
+            "p6_delete_assignments"} <= EPPM_EDIT_TOOLS

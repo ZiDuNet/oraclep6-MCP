@@ -411,7 +411,17 @@ def test_clients_page_legacy_entry_and_snippet(qtbot, env, tmp_path):
     page.kind.setCurrentIndex(page.kind.findData("vscode"))
     assert '"servers"' in page.text.toPlainText()
     page.kind.setCurrentIndex(page.kind.findData("http"))
-    assert "Bearer " + TOKEN in page.copy_snippet() and TOKEN not in page.text.toPlainText()
+    # the HTTP snippet shows this PC's real token at once (no placeholder to replace), and copies it
+    assert "Bearer " + TOKEN in page.text.toPlainText() and TOKEN in page.copy_snippet()
+    assert "<access token>" not in page.text.toPlainText()
+    # the AI instructions carry the connector and the exported skills folder (another AI installs them)
+    page.kind.setCurrentIndex(page.kind.findData("ai"))
+    ai = page.text.toPlainText()
+    assert "PrimaPilot" in ai and "mcpServers" in ai and "SKILL.md" in ai
+    exported = os.path.join(os.environ["LOCALAPPDATA"], "P6MCP", "agent-skills")
+    assert exported in ai and os.path.isdir(exported)
+    page.kind.setCurrentIndex(page.kind.findData("stdio"))
+    assert TOKEN not in page.text.toPlainText()
 
 
 def test_unreadable_client_config_asks_for_attention(qtbot, env, tmp_path):

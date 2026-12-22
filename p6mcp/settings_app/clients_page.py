@@ -40,7 +40,8 @@ class SkillFolderAdapter(clients.Adapter):
 
 
 class ClientsPage(QWidget):
-    KINDS = (("stdio", "cl.snippet.stdio"), ("http", "cl.snippet.http"), ("vscode", "cl.snippet.vscode"))
+    KINDS = (("ai", "cl.snippet.ai"), ("stdio", "cl.snippet.stdio"), ("http", "cl.snippet.http"),
+             ("vscode", "cl.snippet.vscode"))
     MIN_ROWS = 4  # rows shown while the scan runs or when few clients are installed
     MAX_ROWS = 8  # rows shown at once; further clients scroll inside the table
 
@@ -207,7 +208,8 @@ class ClientsPage(QWidget):
         a11y.name(self.text, tr("cl.snippet.text"))
         sl.addWidget(self.text)
         snippet_note = note(
-            "选择目标客户端支持的配置格式，复制后粘贴到其 MCP 配置中。"
+            "选择目标客户端支持的格式：“AI 安装说明”可直接发给其他 AI 安装连接器和技能；JSON 配置已包含本机访问令牌，"
+            "请勿分享给他人。"
             if commercial.managed() else tr("cl.snippet.note")
         )
         sl.addWidget(snippet_note)
@@ -587,17 +589,39 @@ class ClientsPage(QWidget):
 
     # -- snippets for other clients
     def show_snippet(self) -> None:
+        kind = self.kind.currentData()
         port = int(self.win.data.get("http_port", 39217))
-        self.text.setPlainText(clients.snippet(self.kind.currentData(), port=port))
+        if kind == "ai":
+            self.text.setPlainText(self._ai_instruction(port))
+            return
+        token = None
+        if kind == "http":  # the token this PC's HTTP server requires: shown by default, never a placeholder
+            try:
+                token = credentials.http_token(create=True)
+            except credentials.SecretStoreError as e:
+                self.win.error(tr("srv.token.error", err=e))
+        self.text.setPlainText(clients.snippet(kind, port=port, token=token))
+
+    def _ai_instruction(self, port: int) -> str:
+        """The message for another AI agent: the connector in the transport this app uses, and the folder of
+        exported P6 skills for the agent to install into its own skills directory (exported now)."""
+        transport = self.win.data.get("transport") or "stdio"
+        token = None
+        if transport == "http":
+            try:
+                token = credentials.http_token(create=True)
+            except credentials.SecretStoreError as e:
+                self.win.error(tr("srv.token.error", err=e))
+        try:
+            exported = clients.export_skills()
+        except OSError as e:
+            self.win.error(tr("cl.ai.export_failed", err=e))
+            exported = {"root": None, "written": []}
+        return clients.agent_instruction(port=port, token=token, transport=transport,
+                                         skills_root=exported["root"], skill_names=exported["written"])
 
     def copy_snippet(self) -> str:
         text = self.text.toPlainText()
-        if self.kind.currentData() == "http":
-            try:
-                text = clients.snippet("http", port=int(self.win.data.get("http_port", 39217)),
-                                       token=credentials.http_token(create=True))
-            except credentials.SecretStoreError as e:
-                self.win.error(tr("srv.token.error", err=e))
         QGuiApplication.clipboard().setText(text)
         self.win.flash(tr("cl.snippet.copied"))
         return text

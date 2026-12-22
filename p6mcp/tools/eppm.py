@@ -17,7 +17,7 @@ from p6mcp.core.constants import REL_TYPES_REV
 from p6mcp.registry import DateTimeStr, _plan_gate, _tool
 from p6mcp.core.db import _alive, _check_page, _cols, _connect, _now_str, _parse_dt, _slice, _stamp_cols
 from p6mcp.core.editlog import _log_entries, _log_ts, _log_write, _undone_fn
-from p6mcp.core.writes import _commit, REL_LOG_COLS, _write_session
+from p6mcp.core.writes import ACT_SNAPSHOT, REL_LOG_COLS, _act_delete_rows, _commit, _write_session
 from p6mcp.messages import _join, _t
 
 
@@ -53,7 +53,8 @@ def _eppm_pending() -> list[dict]:
         return []
     es = _log_entries()
     ignored = list(dict.fromkeys(list(m.get("pushed_entries", [])) + list(m.get("discarded_entries", []))))
-    return pending.net(pending.entries_since(es, m.get("pulled_ts") or m["pulled_at"], _undone_fn(es), ignored))
+    return pending.net(pending.entries_since(es, m.get("pulled_ts") or m["pulled_at"], _undone_fn(es), ignored),
+                       m.get("id_map"))
 
 
 def _eppm_session(p: dict):
@@ -165,7 +166,7 @@ def _srv_time(v: Any) -> str:
     return str(v or "").replace("T", " ")[:19]
 
 
-def _eppm_pushed_stamps(sess, sent: list[dict]) -> dict[str, str]:
+def _eppm_pushed_stamps(sess, sent: list[dict], created: Optional[dict] = None) -> dict[str, str]:
     """{activity ObjectId: server LastUpdateDate} read back just after a push, for the activities its calls touched
     (updated ones, both ends of a relationship, the activity of an assignment). p6_eppm_status leaves an activity
     out of the server changes while its LastUpdateDate is still this one. A read failure only loses that filter."""
@@ -173,11 +174,11 @@ def _eppm_pushed_stamps(sess, sent: list[dict]) -> dict[str, str]:
     ids: set[int] = set()
     for x in sent:
         if x["table"] == "TASK":
-            ids.add(int(x["object_id"]))
+            ids.add(int(x.get("server_id") or x["object_id"]))  # a new activity: the ObjectId the server gave it
         for k in ("task_id", "pred_task_id"):
             v = (x["change"].get("refs") or {}).get(k)
             if v is not None:
-                ids.add(int(v))
+                ids.add(int((created or {}).get(("TASK", int(v)), v)))  # a new activity named by its local id
     out: dict[str, str] = {}
     todo = sorted(ids)
     try:
@@ -206,7 +207,7 @@ def p6_eppm_status(check_server: bool = True) -> dict:
     from p6mcp.eppm import pending
     changes = _eppm_pending()
     out["pending"] = {"count": len(changes), "by_table": pending.summary(changes),
-                      "changes": [{k: v for k, v in c.items() if k not in ("entries", "rollups")}
+                      "changes": [{k: v for k, v in c.items() if k not in ("entries", "rollups", "restore")}
                                   for c in changes[:50]],
                       "truncated": len(changes) > 50}
     if m.get("pushes"):
@@ -327,9 +328,12 @@ def p6_eppm_push(schedule: bool = False, new_data_date: Optional[DateTimeStr] = 
     """P6 EPPM mode: send the pending changes of the working copy to the server (see p6_eppm_status).
     The dry run reads every changed object on the server and lists the calls; a change made on the
     server since the pull is a conflict and refuses the push (pull again, or drop the local change).
-    Calls go one object at a time (relationship deletes, activity updates, new relationships,
-    relationship updates, assignments) and the first failure stops the push: the result and the journal
-    say what reached the server, and a new push sends the rest.
+    Calls go one object at a time in a fixed order (relationship deletes, assignment deletes, activity
+    updates and WBS moves, new activities, new and updated relationships, new and updated assignments,
+    activity deletes) and the first failure stops the push: the result and the journal say what reached
+    the server, and a new push sends the rest. An activity or assignment added in the working copy is
+    created by the server; its ObjectId (new_ids) is written into the working copy, and relationships or
+    assignments of the new activity that follow in the same push name the server's id.
     schedule: once every call has succeeded, also schedule the pushed projects on the server with P6's
     own scheduler (as p6_eppm_schedule: new_data_date moves the data date, YYYY-MM-DD [HH:MM]; pull_after
     pulls them again so the tools read the new dates); the same confirmation covers both steps, and a push
@@ -386,23 +390,25 @@ def p6_eppm_push(schedule: bool = False, new_data_date: Optional[DateTimeStr] = 
                 return {"applied": False, "error": _t("The push is refused: {reasons}", reasons=_join("; ", reasons))}
             journal = os.path.join(_eppm_store.store_dir(p["name"]), f"push_{datetime.now():%Y%m%d_%H%M%S}.jsonl")
             res = _push.apply(sess, pl["calls"], journal)
-            mine = _eppm_pushed_stamps(sess, res["sent"])
+            mine = _eppm_pushed_stamps(sess, res["sent"], res["created"])
     except rest.EppmError as e:
         raise ValueError(str(e)) from None
-    # what reached the server (or was there already) no longer counts as pending; new relationships take their ids
+    # what reached the server (or was there already) no longer counts as pending; the objects the server created
+    # take the ObjectIds it answered
     created = dict(res["created"])
-    created.update({x["object_id"]: x["server_id"] for x in pl["already_done"] if x.get("server_id")})
+    created.update({(x["table"], x["object_id"]): x["server_id"] for x in pl["already_done"] if x.get("server_id")})
+    id_map = {f"{table}:{local}": server_id for (table, local), server_id in created.items()}
     if created:
         with closing(_connect(readonly=False)) as con:
-            for local, server_id in created.items():
-                con.execute("UPDATE TASKPRED SET task_pred_id = ? WHERE task_pred_id = ?", (server_id, local))
+            for (table, local), server_id in created.items():
+                _push.remap(con, table, local, server_id)
             con.commit()
         _engine_cache_clear()
     done = [e for x in res["sent"] + pl["already_done"] for e in x["change"]["entries"]]
     record = {"at": datetime.now().isoformat(timespec="seconds"), "sent": len(res["sent"]),
               "already_done": len(pl["already_done"]), "failed": (res["failed"] or {}).get("label"),
               "journal": journal}
-    _eppm_store.update_manifest(p["name"], pushed_entries=done, push=record, pushed_activities=mine)
+    _eppm_store.update_manifest(p["name"], pushed_entries=done, push=record, pushed_activities=mine, id_map=id_map)
     try:
         _log_write([{"ts": _log_ts(), "commit": uuid.uuid4().hex[:12], "db": os.path.basename(_state.DB_PATH),
                      "tool": "p6_eppm_push", "operation": "push_eppm", "project": None, "proj_id": None,
@@ -413,7 +419,7 @@ def p6_eppm_push(schedule: bool = False, new_data_date: Optional[DateTimeStr] = 
     _refresh()
     out = {"applied": res["failed"] is None, "server": p["name"], "sent": [x["label"] for x in res["sent"]],
            "already_done": [x["label"] for x in pl["already_done"]], "journal": journal,
-           "new_ids": {str(k): v for k, v in created.items()},
+           "new_ids": {f"{table}:{local}": server for (table, local), server in sorted(created.items())},
            "next": _t("The server is not rescheduled: schedule the project in P6 EPPM (or with p6_eppm_schedule), "
                       "then pull it again to read the new dates.")}
     if res["failed"]:
@@ -461,6 +467,52 @@ def _eppm_revert(con, c: dict) -> dict:
                 "log": [{"operation": "update_activity", "proj_id": c.get("proj_id"), "table": "TASK",
                          "keys": {"task_id": tid, "task_code": lb.get("task_code")}, "before": before,
                          "after": sets, "summary": "discard: " + plan}]}
+    if t == "TASK" and act == "create":  # added locally: removed with every row its delete owns
+        tid, code = int(keys["task_id"]), lb.get("task_code", keys["task_id"])
+        row = con.execute("SELECT * FROM TASK WHERE task_id = ?", (tid,)).fetchone()
+        if row is None:
+            raise ValueError(_t("activity {code} is no longer in the working copy", code=code))
+        before = {k: row[k] for k in ACT_SNAPSHOT if k in row.keys()}
+        _act_delete_rows(con, [tid])
+        plan = _t("activity {code}: added locally, removed", code=code)
+        return {"plan": plan, "projects": [c.get("proj_id")],
+                "log": [{"operation": "delete_activity", "proj_id": c.get("proj_id"), "table": "TASK",
+                         "keys": {"task_id": tid, "task_code": code}, "before": {"task": before}, "after": None,
+                         "summary": "discard: " + plan}]}
+    if t == "TASK" and act == "delete":  # deleted locally: its rows put back from the snapshot the delete logged
+        tid, code = int(keys["task_id"]), lb.get("task_code", keys["task_id"])
+        snap = c.get("restore")
+        if not isinstance(snap, dict) or not isinstance(snap.get("rows"), dict):
+            raise ValueError(_t("activity {code}: the delete logged no snapshot to put it back from (written by an "
+                                "older version): pull again with discard_pending=True to get it back.",
+                                code=code))
+        if con.execute("SELECT 1 FROM TASK WHERE task_id = ?", (tid,)).fetchone():
+            raise ValueError(_t("activity {code}: id {tid} is in use again in the working copy; pull again to get "
+                                "it back.", code=code, tid=tid))
+        for tname, rows in snap["rows"].items():
+            cols = _cols(con, tname)
+            if not cols:
+                continue
+            for r in rows:
+                ks = [k for k in r if k in cols]
+                con.execute(f'INSERT INTO "{tname}" ({", ".join(chr(34) + k + chr(34) for k in ks)}) VALUES '
+                            f'({", ".join("?" * len(ks))})', [r[k] for k in ks])
+        for cl in snap.get("cleared") or []:
+            con.execute(f'UPDATE "{cl["table"]}" SET "{cl["column"]}" = ? WHERE rowid = ?', (cl["value"], cl["rowid"]))
+        # edits of the activity made before its delete in the copy (a WBS move, a rename) go back to pulled values
+        tcols = _cols(con, "TASK")
+        undo = {k: v["pulled"] for k, v in fields.items() if k in tcols}
+        if undo:
+            con.execute(f"UPDATE TASK SET {', '.join(k + ' = ?' for k in undo)} WHERE task_id = ?",
+                        [*undo.values(), tid])
+        trow = con.execute("SELECT * FROM TASK WHERE task_id = ?", (tid,)).fetchone()
+        after = {k: trow[k] for k in ACT_SNAPSHOT if k in trow.keys()}
+        after.update({k: v for k, v in undo.items() if k not in after})
+        plan = _t("activity {code}: deleted locally, put back", code=code)
+        return {"plan": plan, "projects": [c.get("proj_id")],
+                "log": [{"operation": "add_activity", "proj_id": c.get("proj_id"), "table": "TASK",
+                         "keys": {"task_id": tid, "task_code": code}, "before": None, "after": after,
+                         "summary": "discard: " + plan}]}
     if t == "TASKRSRC" and act == "update":
         rid, tid = int(keys["taskrsrc_id"]), refs.get("task_id")
         row = con.execute("SELECT * FROM TASKRSRC WHERE taskrsrc_id = ?", (rid,)).fetchone()
@@ -491,6 +543,62 @@ def _eppm_revert(con, c: dict) -> dict:
                                   "resource": lb.get("resource"), "role": lb.get("role")},
                          "before": {**before, **{f"TASK.{k}": v for k, v in tbefore.items()}},
                          "after": {**sets, **{f"TASK.{k}": v for k, v in tafter.items()}},
+                         "summary": "discard: " + plan}]}
+    if t == "TASKRSRC" and act == "create":  # added locally: removed
+        rid = int(keys["taskrsrc_id"])
+        row = con.execute("SELECT * FROM TASKRSRC WHERE taskrsrc_id = ?", (rid,)).fetchone()
+        if row is None:
+            raise ValueError(_t("assignment {rid} is no longer in the working copy", rid=rid))
+        full = {k: row[k] for k in row.keys()}
+        if {"fk_id", "udf_type_id"} <= _cols(con, "UDFVALUE") and _cols(con, "UDFTYPE"):
+            con.execute("DELETE FROM UDFVALUE WHERE fk_id = ? AND udf_type_id IN (SELECT udf_type_id FROM UDFTYPE "
+                        "WHERE table_name = 'TASKRSRC')", (rid,))
+        for dt in ("TRSRCFIN", "RSRCHOUR", "ASGNMNTACAT"):
+            if "taskrsrc_id" in _cols(con, dt):
+                con.execute(f"DELETE FROM {dt} WHERE taskrsrc_id = ?", (rid,))
+        con.execute("DELETE FROM TASKRSRC WHERE taskrsrc_id = ?", (rid,))
+        tid = refs.get("task_id", row["task_id"])
+        tcols = _cols(con, "TASK")
+        for col, v in (c.get("rollups") or {}).items():  # the activity totals the new assignment moved
+            if col in tcols:
+                con.execute(f"UPDATE TASK SET {col} = ? WHERE task_id = ?", (v.get("pulled"), tid))
+        who = lb.get("resource") or lb.get("role") or rid
+        code = lb.get("task_code", tid)
+        plan = _t("assignment {code} {who}: added locally, removed", code=code, who=who)
+        return {"plan": plan, "projects": [],
+                "log": [{"operation": "delete_assignment", "proj_id": c.get("proj_id"), "table": "TASKRSRC",
+                         "keys": {"taskrsrc_id": rid, "task_id": tid, "task_code": code, "resource": lb.get("resource"),
+                                  "role": lb.get("role")}, "before": full, "after": None,
+                         "summary": "discard: " + plan}]}
+    if t == "TASKRSRC" and act == "delete":  # deleted locally: put back with its server id and every column
+        rid = int(keys["taskrsrc_id"])
+        restore = c.get("restore")
+        if not isinstance(restore, dict):
+            raise ValueError(_t("assignment {rid}: the delete logged no snapshot to put it back from (written by an "
+                                "older version): pull again with discard_pending=True to get it back.", rid=rid))
+        if con.execute("SELECT 1 FROM TASKRSRC WHERE taskrsrc_id = ?", (rid,)).fetchone():
+            raise ValueError(_t("assignment {rid}: id {rid} is in use again in the working copy; pull again to get "
+                                "it back.", rid=rid))
+        cols = _cols(con, "TASKRSRC")
+        row = {k: v for k, v in restore.items() if k in cols}
+        for k, v in fields.items():  # an edit made before the delete (a swap) goes back to its pulled value too
+            if k in cols:
+                row[k] = v["pulled"]
+        con.execute(f"INSERT INTO TASKRSRC ({', '.join(chr(34) + k + chr(34) for k in row)}) VALUES "
+                    f"({', '.join('?' * len(row))})", list(row.values()))
+        tid = row.get("task_id", refs.get("task_id"))
+        tcols = _cols(con, "TASK")
+        for col, v in (c.get("rollups") or {}).items():  # the activity totals the delete moved: back to before
+            if col in tcols and "pulled" in v:
+                con.execute(f"UPDATE TASK SET {col} = ? WHERE task_id = ?", (v["pulled"], tid))
+        code = lb.get("task_code", tid)
+        who = lb.get("resource") or lb.get("role") or rid
+        plan = _t("assignment {code} {who}: deleted locally, put back", code=code, who=who)
+        return {"plan": plan, "projects": [],
+                "log": [{"operation": "add_assignment", "proj_id": c.get("proj_id"), "table": "TASKRSRC",
+                         "keys": {"taskrsrc_id": rid, "task_id": tid, "task_code": code, "resource": lb.get("resource"),
+                                  "role": lb.get("role")}, "before": None,
+                         "after": {k: row[k] for k in fields if k in row and not isinstance(row[k], (dict, list))},
                          "summary": "discard: " + plan}]}
     if t == "TASKPRED":
         pid = int(keys["task_pred_id"])
@@ -575,6 +683,16 @@ def p6_eppm_discard(changes: list[str], confirm: bool = False) -> dict:
         sel = [by_id[w] for w in want]
     if not sel:
         return {"applied": False, "error": _t("No pending change to drop.")}
+    chosen = {x["id"] for x in sel}
+    for c in sel:  # an activity added locally: its own new relationships and assignments go with it
+        if c["table"] == "TASK" and c["action"] == "create":
+            tid = c["keys"]["task_id"]
+            deps = [x["id"] for x in pend if x["id"] not in chosen and x["table"] in ("TASKPRED", "TASKRSRC")
+                    and tid in ((x.get("refs") or {}).get("task_id"), (x.get("refs") or {}).get("pred_task_id"))]
+            if deps:
+                raise ValueError(_t("activity {code} has pending relationships or assignments of its own ({ids}): "
+                                    "drop them in the same call, or drop ['all'].", code=c["labels"].get("task_code", tid),
+                                    ids=", ".join(deps[:10])))
     with _write_session(confirm) as (con, backup):
         plan, log, projects = [], [], set()
         for c in sel:

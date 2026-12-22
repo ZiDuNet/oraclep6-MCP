@@ -1,15 +1,23 @@
 """Push of the pending changes of a working copy to the P6 EPPM server (docs/EPPM_PLAN.md section 4).
 
-Version 1 sends what was measured on P6 EPPM 25.12: activity fields (PUT /activity), relationship creation, update
-and deletion (POST, PUT, DELETE /relationship) and assignment units (PUT /resourceAssignment). The server has no
-optimistic lock (a stale LastUpdateDate is accepted), so the conflict check is ours: each object is read live just
-before the push and compared with the value pulled:
+What is sent, as measured on P6 EPPM 25.12 and on the 25.x test server (docs/EPPM_PLAN.md section 14):
+- activities: PUT /activity (edited fields, a WBS move), POST /activity (a new activity), DELETE /activity
+  (a deleted activity, with what P6 hangs on it);
+- relationships: POST, PUT and DELETE /relationship;
+- resource assignments: PUT /resourceAssignment (units, another resource or role), POST /resourceAssignment (a new
+  assignment), DELETE /resourceAssignment (a deleted assignment).
+What P6 recalculates itself from those (costs of an assignment after a reprice, unit rollups of an activity) is not
+sent. The server has no optimistic lock (a stale LastUpdateDate is accepted), so the conflict check is ours: each
+object is read live just before the push and compared with the value pulled:
   live = pulled -> the call is sent; live = local -> already done (nothing sent); else -> conflict, and the whole
   push is refused until the user pulls again (or drops the local change).
-REST has no transaction: the calls go in a fixed order (relationship deletes, activity updates, relationship
-creations, relationship updates, assignments), one object per call, and the first failure stops the push. A journal
-line per call (`push_<stamp>.jsonl` beside the working copy) records what reached the server; a new push sends the
-rest, since the pushed edits no longer count as pending.
+REST has no transaction: the calls go in a fixed order (relationship and assignment deletes, activity updates and
+creations, relationship creations and updates, assignment creations and updates, activity deletes), one object per
+call, and the first failure stops the push. A journal line per call (`push_<stamp>.jsonl` beside the working copy)
+records what reached the server; a new push sends the rest, since the pushed edits no longer count as pending.
+An object added locally carries a local id (store.LOCAL_ID_BASE). The server answers its creation with the new
+ObjectId; later calls of the same push that name it (a relationship or an assignment of the new activity) are sent
+with the server's id, and remap() writes the server ids into the working copy once the push is done.
 """
 
 from __future__ import annotations
@@ -22,8 +30,10 @@ from typing import Any, Optional
 from p6mcp.eppm import mapping
 from p6mcp.messages import _join, _t
 
-ORDER = (("TASKPRED", "delete"), ("TASK", "update"), ("TASKPRED", "create"), ("TASKPRED", "update"),
-         ("TASKRSRC", "update"))
+# the order of the calls: deletes that free logic and units first, then edits, creations, and activity deletes last
+ORDER = (("TASKPRED", "delete"), ("TASKRSRC", "delete"), ("TASK", "update"), ("TASK", "create"),
+         ("TASKPRED", "create"), ("TASKPRED", "update"), ("TASKRSRC", "create"), ("TASKRSRC", "update"),
+         ("TASK", "delete"))
 ENTITY = {"TASK": "activity", "TASKPRED": "relationship", "TASKRSRC": "resourceAssignment"}
 SPEC = {"TASK": mapping.ACTIVITY, "TASKPRED": mapping.RELATIONSHIP, "TASKRSRC": mapping.ASSIGNMENT}
 # local column -> REST field, for the columns the edit tools write (others are recomputed by P6: rollups, costs)
@@ -31,9 +41,26 @@ PUSHED = {
     "TASK": {"task_name": "Name", "target_drtn_hr_cnt": "PlannedDuration", "remain_drtn_hr_cnt": "RemainingDuration",
              "cstr_type": "PrimaryConstraintType", "cstr_date": "PrimaryConstraintDate",
              "act_start_date": "ActualStartDate", "act_end_date": "ActualFinishDate",
-             "phys_complete_pct": "PhysicalPercentComplete", "status_code": "Status"},
+             "phys_complete_pct": "PhysicalPercentComplete", "status_code": "Status",
+             "wbs_id": "WBSObjectId"},  # p6_move_activities
     "TASKPRED": {"pred_type": "Type", "lag_hr_cnt": "Lag"},
-    "TASKRSRC": {"target_qty": "PlannedUnits", "act_reg_qty": "ActualRegularUnits", "remain_qty": "RemainingUnits"},
+    "TASKRSRC": {"target_qty": "PlannedUnits", "act_reg_qty": "ActualRegularUnits", "remain_qty": "RemainingUnits",
+                 "target_qty_per_hr": "PlannedUnitsPerTime", "remain_qty_per_hr": "RemainingUnitsPerTime",
+                 "rsrc_id": "ResourceObjectId", "role_id": "RoleObjectId", "rsrc_type": "ResourceType"},
+}
+# local column -> REST field of the body that creates an object (POST /activity, POST /resourceAssignment). Values
+# the local creation leaves empty are not sent: the server fills P6's defaults.
+CREATE = {
+    "TASK": (("task_code", "Id"), ("task_name", "Name"), ("task_type", "Type"), ("wbs_id", "WBSObjectId"),
+             ("clndr_id", "CalendarObjectId"), ("target_drtn_hr_cnt", "PlannedDuration"),
+             ("remain_drtn_hr_cnt", "RemainingDuration"), ("duration_type", "DurationType"),
+             ("complete_pct_type", "PercentCompleteType"), ("cstr_type", "PrimaryConstraintType"),
+             ("cstr_date", "PrimaryConstraintDate"), ("act_start_date", "ActualStartDate"),
+             ("act_end_date", "ActualFinishDate"), ("phys_complete_pct", "PhysicalPercentComplete")),
+    "TASKRSRC": (("rsrc_id", "ResourceObjectId"), ("role_id", "RoleObjectId"), ("rsrc_type", "ResourceType"),
+                 ("target_qty", "PlannedUnits"), ("remain_qty", "RemainingUnits"),
+                 ("act_reg_qty", "ActualRegularUnits"), ("target_qty_per_hr", "PlannedUnitsPerTime"),
+                 ("remain_qty_per_hr", "RemainingUnitsPerTime")),
 }
 TEXT = {  # P6 code -> the REST text
     "pred_type": {"PR_FS": "Finish to Start", "PR_SS": "Start to Start", "PR_FF": "Finish to Finish",
@@ -43,8 +70,21 @@ TEXT = {  # P6 code -> the REST text
                   "CS_ALAP": "As Late As Possible", "CS_MANDSTART": "Mandatory Start",
                   "CS_MANDFIN": "Mandatory Finish"},
     "status_code": {"TK_NotStart": "Not Started", "TK_Active": "In Progress", "TK_Complete": "Completed"},
+    "task_type": {"TT_Task": "Task Dependent", "TT_Rsrc": "Resource Dependent", "TT_LOE": "Level of Effort",
+                  "TT_Mile": "Start Milestone", "TT_FinMile": "Finish Milestone", "TT_WBS": "WBS Summary"},
+    "duration_type": {"DT_FixedDUR2": "Fixed Duration and Units/Time", "DT_FixedDrtn": "Fixed Duration and Units",
+                      "DT_FixedQty": "Fixed Units", "DT_FixedRate": "Fixed Units/Time"},
+    "complete_pct_type": {"CP_Phys": "Physical", "CP_Drtn": "Duration", "CP_Units": "Units"},
+    "rsrc_type": {"RT_Labor": "Labor", "RT_Equip": "Nonlabor", "RT_Mat": "Material"},
 }
 ID_FIELD = {"TASK": "ObjectId", "TASKPRED": "ObjectId", "TASKRSRC": "ObjectId"}
+# where the ObjectId the server gives a created object goes in the working copy: (table, column)
+REMAP = {"TASK": (("TASK", "task_id"), ("TASKPRED", "task_id"), ("TASKPRED", "pred_task_id"),
+                  ("TASKRSRC", "task_id"), ("TASKACTV", "task_id"), ("TASKMEMO", "task_id"),
+                  ("TASKPROC", "task_id"), ("PROJCOST", "task_id")),
+         "TASKPRED": (("TASKPRED", "task_pred_id"),),
+         "TASKRSRC": (("TASKRSRC", "taskrsrc_id"), ("TRSRCFIN", "taskrsrc_id"), ("RSRCHOUR", "taskrsrc_id"),
+                      ("ASGNMNTACAT", "taskrsrc_id"))}
 
 
 class PushError(ValueError):
@@ -97,6 +137,89 @@ def _label(c: dict) -> str:
     return _t("assignment {code}", code=code or who) if code or who else _t("assignment")
 
 
+def _create_body(table: str, c: dict) -> tuple[dict, list[str]]:
+    """(the REST body that creates the object, the local columns no REST field takes)."""
+    have = c.get("fields") or {}
+    body: dict = {}
+    for col, rest in CREATE[table]:
+        if col not in have:
+            continue
+        v = to_rest(table, col, have[col]["local"])
+        if v is None or v == "":
+            continue
+        body[rest] = v
+    return body, sorted(set(have) - {col for col, _ in CREATE[table]})
+
+
+def _plan_create(sess, table: str, c: dict, item: dict, calls: list, done: list, conflicts: list,
+                 local_base: int) -> None:
+    """One object added locally: the POST call that creates it, or what keeps it from being sent."""
+    refs = c.get("refs") or {}
+    if table == "TASKPRED":
+        if not refs.get("task_id") or not refs.get("pred_task_id"):
+            conflicts.append(dict(item, reason=_t("the activities of the new relationship are unknown")))
+            return
+        links = {col: f for col, f in PUSHED[table].items() if col in c["fields"]}
+        body = {"PredecessorActivityObjectId": int(refs["pred_task_id"]),
+                "SuccessorActivityObjectId": int(refs["task_id"])}
+        body.update({f: to_rest(table, col, c["fields"][col]["local"]) for col, f in links.items()})
+        existing = sess.read("relationship", ["ObjectId", "Type", "Lag"],
+                             f"PredecessorActivityObjectId :eq: {body['PredecessorActivityObjectId']} :and: "
+                             f"SuccessorActivityObjectId :eq: {body['SuccessorActivityObjectId']}")
+        hit = next((r for r in existing if r.get("Type") == body.get("Type")), None)
+        if hit:
+            if same(table, "lag_hr_cnt", mapping.value(hit.get("Lag"), "num"),
+                    c["fields"].get("lag_hr_cnt", {}).get("local", 0.0)):
+                done.append(dict(item, server_id=int(hit["ObjectId"]),
+                                 reason=_t("the same relationship exists on the server")))
+            else:
+                conflicts.append(dict(item, reason=_t("a relationship of this type already links these "
+                                                      "activities on the server, with another lag")))
+            return
+        calls.append(dict(item, method="POST", path=f"/{ENTITY[table]}", body=[body]))
+        return
+    body, unsent = _create_body(table, c)
+    if unsent:
+        item["not_sent"] = unsent
+    if table == "TASK":
+        if c.get("proj_id") is not None:
+            body["ProjectObjectId"] = int(c["proj_id"])
+        missing = [f for f in ("ProjectObjectId", "Id", "Name", "WBSObjectId") if body.get(f) in (None, "")]
+        if missing:
+            conflicts.append(dict(item, reason=_t("the new activity lacks {fields}", fields=", ".join(missing))))
+            return
+        code = str(body["Id"])
+        if "'" not in code:  # a quote cannot be written in the filter of the duplicate check
+            rows = sess.read("activity", ["ObjectId", "Id"],
+                             f"ProjectObjectId :eq: {body['ProjectObjectId']} :and: Id :eq: '{code}'")
+            hit = next((r for r in rows if r.get("Id") == code), None)
+            if hit:
+                conflicts.append(dict(item, reason=_t("an activity {code} already exists on the server (ObjectId "
+                                                      "{oid})", code=code, oid=hit.get("ObjectId"))))
+                return
+        calls.append(dict(item, method="POST", path="/activity", body=[body]))
+        return
+    # TASKRSRC: a new assignment
+    tid = refs.get("task_id")
+    if tid is None:
+        conflicts.append(dict(item, reason=_t("the activity of the new assignment is unknown")))
+        return
+    body["ActivityObjectId"] = int(tid)
+    if body.get("ResourceObjectId") in (None, ""):
+        conflicts.append(dict(item, reason=_t("the new assignment names no resource (ResourceObjectId)")))
+        return
+    if int(tid) < int(local_base):  # an activity the server has: is this resource and role already on it?
+        rows = sess.read("resourceAssignment", ["ObjectId", "ResourceObjectId", "RoleObjectId"],
+                         f"ActivityObjectId :eq: {int(tid)}")
+        hit = next((r for r in rows if int(r.get("ResourceObjectId") or 0) == int(body["ResourceObjectId"])
+                    and int(r.get("RoleObjectId") or 0) == int(body.get("RoleObjectId") or 0)), None)
+        if hit:
+            conflicts.append(dict(item, reason=_t("this resource and role are already assigned to the activity on "
+                                                  "the server (ObjectId {oid})", oid=hit.get("ObjectId"))))
+            return
+    calls.append(dict(item, method="POST", path="/resourceAssignment", body=[body]))
+
+
 def plan(sess, changes: list[dict], local_base: int) -> dict:
     """Read the live objects and classify every change. Returns {calls, already_done, conflicts, unsupported, plan}
     (plan = the lines shown to the user; the confirmation token is bound to them)."""
@@ -117,34 +240,19 @@ def plan(sess, changes: list[dict], local_base: int) -> dict:
     for table, action in ORDER:
         for c in (c for c in todo if c["table"] == table and c["action"] == action):
             oid = int(c["keys"][list(c["keys"])[0]])
-            fields = {col: f for col, f in PUSHED[table].items() if col in c["fields"]}
-            skipped = sorted(set(c["fields"]) - set(fields))
             item = {"table": table, "action": action, "object_id": oid, "label": _label(c), "project": c.get("project"),
                     "change": c}
+            if action == "create":
+                _plan_create(sess, table, c, item, calls, done, conflicts, local_base)
+                continue
+            fields = {col: f for col, f in PUSHED[table].items() if col in c["fields"]}
+            skipped = sorted(set(c["fields"]) - set(fields))
             if skipped:
                 item["not_sent"] = skipped  # recomputed by P6 from what is sent
-            if action == "create":
-                refs = c.get("refs") or {}
-                if not refs.get("task_id") or not refs.get("pred_task_id"):
-                    conflicts.append(dict(item, reason=_t("the activities of the new relationship are unknown")))
-                    continue
-                body = {"PredecessorActivityObjectId": int(refs["pred_task_id"]),
-                        "SuccessorActivityObjectId": int(refs["task_id"])}
-                body.update({f: to_rest(table, col, c["fields"][col]["local"]) for col, f in fields.items()})
-                existing = sess.read("relationship", ["ObjectId", "Type", "Lag"],
-                                     f"PredecessorActivityObjectId :eq: {body['PredecessorActivityObjectId']} :and: "
-                                     f"SuccessorActivityObjectId :eq: {body['SuccessorActivityObjectId']}")
-                hit = next((r for r in existing if r.get("Type") == body.get("Type")), None)
-                if hit:
-                    if same(table, "lag_hr_cnt", mapping.value(hit.get("Lag"), "num"),
-                            c["fields"].get("lag_hr_cnt", {}).get("local", 0.0)):
-                        done.append(dict(item, server_id=int(hit["ObjectId"]),
-                                         reason=_t("the same relationship exists on the server")))
-                    else:
-                        conflicts.append(dict(item, reason=_t("a relationship of this type already links these "
-                                                              "activities on the server, with another lag")))
-                    continue
-                calls.append(dict(item, method="POST", path=f"/{ENTITY[table]}", body=[body]))
+            if action == "update" and not fields:
+                # only values P6 recalculates itself (the cost reprice of an assignment after another assignment of
+                # its activity was added, deleted or swapped)
+                done.append(dict(item, reason=_t("recalculated by P6 EPPM itself (nothing to send)")))
                 continue
             row = live.get((table, oid))
             if row is None:
@@ -178,16 +286,19 @@ def plan(sess, changes: list[dict], local_base: int) -> dict:
                 body = {ID_FIELD[table]: oid}
                 body.update({f: to_rest(table, col, c["fields"][col]["local"]) for col, f in fields.items()})
                 calls.append(dict(item, method="PUT", path=f"/{ENTITY[table]}", body=[body]))
+    # the fields sent, without the ids that only say which object or activities are meant (the label names them)
+    ids_only = ("ObjectId", "ProjectObjectId", "ActivityObjectId", "PredecessorActivityObjectId",
+                "SuccessorActivityObjectId")
     lines = [_t("{n}. {method} {label}{rest}", n=i + 1, method=x["method"], label=x["label"],
                 rest=(f" ({x['project']})" if x.get("project") else "")
-                + (": " + ", ".join(f"{k} = {v!r}" for k, v in x["body"][0].items() if not k.endswith("ObjectId"))
+                + (": " + ", ".join(f"{k} = {v!r}" for k, v in x["body"][0].items() if k not in ids_only)
                    if x["body"] else "")) for i, x in enumerate(calls)]
     return {"calls": calls, "already_done": done, "conflicts": conflicts, "unsupported": unsupported,
             "plan": lines or [_t("Nothing to send.")]}
 
 
 def _created_id(answer: Any) -> Optional[int]:
-    """One relationship per call. Release 25 documents a string, 26 a string array."""
+    """One object per call. Release 25 documents a string, 26 a string array."""
     if isinstance(answer, list):
         if len(answer) != 1:
             return None
@@ -203,23 +314,43 @@ def _created_id(answer: Any) -> Optional[int]:
     return None
 
 
+def _resolve(body: Optional[list], created: dict) -> Optional[list]:
+    """A call's body with the local ids of activities created earlier in this push replaced by the server's."""
+    if not body or not created:
+        return body
+    new_tasks = {local: server for (table, local), server in created.items() if table == "TASK"}
+    if not new_tasks:
+        return body
+    out = []
+    for row in body:
+        row = dict(row)
+        for k in ("PredecessorActivityObjectId", "SuccessorActivityObjectId", "ActivityObjectId"):
+            v = row.get(k)
+            if type(v) is int and v in new_tasks:
+                row[k] = new_tasks[v]
+        out.append(row)
+    return out
+
+
 def apply(sess, calls: list[dict], journal: str) -> dict:
     """Send the calls in order, stop at the first failure. Every outcome is appended to the journal (JSON lines).
-    Returns {sent: [...], failed: {...} or None, created: {local id: server id}}."""
+    Returns {sent: [...], failed: {...} or None, created: {(table, local id): server id}}."""
     sent, created = [], {}
     os.makedirs(os.path.dirname(journal), exist_ok=True)
     with open(journal, "a", encoding="utf-8") as fh:
         for x in calls:
+            body = _resolve(x["body"], created)
             rec = {"ts": datetime.now().isoformat(timespec="milliseconds"), "method": x["method"],
                    "table": x["table"], "action": x["action"], "object_id": x["object_id"], "label": x["label"],
-                   "body": x["body"]}
+                   "body": body}
+            server_id = None
             try:
-                res = sess.call(x["method"], x["path"], body=x["body"], name=f"push {x['label']}")
+                res = sess.call(x["method"], x["path"], body=body, name=f"push {x['label']}")
                 if x["action"] == "create":
                     server_id = _created_id(res)
                     if server_id is None:
                         raise PushError(_t("the server did not return the new ObjectId: {answer!r}", answer=res))
-                    created[x["object_id"]] = server_id
+                    created[(x["table"], x["object_id"])] = server_id
                     rec["server_id"] = server_id
                 elif res is not True:
                     raise PushError(_t("The server did not confirm {method} with true. Check the change in P6 EPPM.",
@@ -231,5 +362,13 @@ def apply(sess, calls: list[dict], journal: str) -> dict:
             rec["ok"] = True
             fh.write(json.dumps(rec, default=str) + "\n")
             fh.flush()
-            sent.append(x)
+            sent.append(dict(x, body=body, **({"server_id": server_id} if server_id is not None else {})))
     return {"sent": sent, "failed": None, "created": created}
+
+
+def remap(con, table: str, local: int, server: int) -> None:
+    """Give an object created on the server its ObjectId in the working copy: its row and what names it."""
+    for t, col in REMAP.get(table, ()):
+        have = {r[1].lower() for r in con.execute(f'PRAGMA table_info("{t}")')}
+        if col in have:
+            con.execute(f'UPDATE "{t}" SET {col} = ? WHERE {col} = ?', (server, local))

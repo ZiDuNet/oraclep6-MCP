@@ -1559,11 +1559,45 @@ ACT_DEL_OWN = {"task_id": "_dt", "pred_task_id": "_dt", "taskrsrc_id": "_dr"}  #
 ACT_DEL_UDF = {"TASK": "_dt", "TASKRSRC": "_dr", "TASKPROC": ("proc_id", "task_id", "_dt"),
                "PROJCOST": ("cost_item_id", "task_id", "_dt")}
 ACT_SNAPSHOT = ("task_code", "task_name", "task_type", "status_code", "wbs_id", "clndr_id", "target_drtn_hr_cnt",
-                "remain_drtn_hr_cnt", "cstr_type", "cstr_date", "act_start_date", "act_end_date", "phys_complete_pct")
+                "remain_drtn_hr_cnt", "duration_type", "complete_pct_type", "cstr_type", "cstr_date",
+                "act_start_date", "act_end_date", "phys_complete_pct")
 
 
 def _act_del_where(con, t: str) -> list[str]:
     return _owned_where(con, t, ACT_DEL_OWN, ACT_DEL_UDF)
+
+
+def _act_deleted_rows(con, task_ids: Iterable[int]) -> dict:
+    """Every row a delete of these activities removes, for p6_eppm_discard (on a P6 EPPM working copy a delete
+    can be dropped before it is pushed). Taken before _act_delete_rows. Returns {rows: {table: [row dicts]},
+    cleared: [{table, column, rowid, value}]} (rows ACT_DEL_CLEAR keeps with the activity link cleared)."""
+    _temp_id_sets(con, ("_dt", "_dr"))
+    con.executemany("INSERT OR IGNORE INTO temp._dt VALUES (?)", [(int(i),) for i in task_ids])
+    con.execute("INSERT OR IGNORE INTO temp._dr SELECT taskrsrc_id FROM TASKRSRC WHERE task_id IN "
+                "(SELECT id FROM temp._dt)")
+    rows: dict[str, list[dict]] = {}
+    cleared: list[dict] = []
+    for t, c in ACT_DEL_CLEAR:
+        if c not in _cols(con, t):
+            continue
+        try:
+            hit = con.execute(f"SELECT rowid, {c} FROM {t} WHERE {c} IN (SELECT id FROM temp._dt)").fetchall()
+        except sqlite3.OperationalError:  # no rowid (WITHOUT ROWID table): nothing this helper can put back
+            hit = []
+        cleared += [{"table": t, "column": c, "rowid": int(r[0]), "value": r[1]} for r in hit]
+    if "discussion_id" in _cols(con, "DISCUSSION_READ") and {"discussion_id", "task_id"} <= _cols(con, "DISCUSSION"):
+        hit = con.execute("SELECT * FROM DISCUSSION_READ WHERE discussion_id IN (SELECT discussion_id FROM DISCUSSION "
+                          "WHERE task_id IN (SELECT id FROM temp._dt))").fetchall()
+        if hit:
+            rows["DISCUSSION_READ"] = [dict(r) for r in hit]
+    for t in _db_tables(con):
+        conds = _act_del_where(con, t)
+        if not conds:
+            continue
+        hit = con.execute(f"SELECT * FROM {t} WHERE {' OR '.join(conds)}").fetchall()
+        if hit:
+            rows[t] = [dict(r) for r in hit]
+    return {"rows": rows, "cleared": cleared}
 
 
 def _act_delete_rows(con, task_ids: Iterable[int]) -> tuple[dict[str, int], dict[str, int], dict[str, int]]:
@@ -2277,11 +2311,19 @@ def _asg_add(con, project: str, it: Mapping, now: str) -> dict:
     if repriced:
         parts.append(_t("costs of {n} other assignment(s) at the current price", n=len(repriced)))
     plan = _join("; ", parts)
+    # the after values are what a push to a P6 EPPM server sends to create the assignment (resource, role, units)
+    asg_snap = ("target_qty", "remain_qty", "act_reg_qty", "target_qty_per_hr", "remain_qty_per_hr", "rsrc_id",
+                "role_id", "rsrc_type", "cost_per_qty")
+    # what the new assignment did to the activity's totals (P6 recomputes them: never pushed; a discard in a
+    # P6 EPPM working copy puts them back to their before values)
+    roll = {f"TASK.{k}": t[k] for k in tsets}
     log = [{"operation": "add_assignment", "proj_id": t["proj_id"], "table": "TASKRSRC",
             "keys": {"taskrsrc_id": row["taskrsrc_id"], "task_id": t["task_id"], "task_code": code,
                      "resource": r["rsrc_short_name"] if r is not None else None,
                      "role": ro["role_short_name"] if ro is not None else None},
-            "before": None, "after": {k: row[k] for k in ("target_qty", "remain_qty", "act_reg_qty", "cost_per_qty")},
+            "before": roll or None,
+            "after": {**{k: row[k] for k in asg_snap if k in acols and k in row},
+                      **{f"TASK.{k}": v for k, v in tsets.items()}},
             "summary": plan}]
     log += [{"operation": "reprice_assignment", "proj_id": t["proj_id"], "table": "TASKRSRC",
              "keys": {"taskrsrc_id": x["taskrsrc_id"], "task_code": code}, "before": x["before"], "after": x["after"],
@@ -2340,10 +2382,14 @@ def _asg_delete(con, project: str, it: Mapping, allow_actuals: bool, now: str) -
         parts.append(_t("costs of {n} other assignment(s) at the current price", n=len(repriced)))
     plan = _join("; ", parts)
     keep = ("rsrc_id", "role_id", "target_qty", "remain_qty", "act_reg_qty", "target_cost", "remain_cost", "act_reg_cost")
+    before = {k: a[k] for k in keep if k in acols}
+    before.update({f"TASK.{k}": t[k] for k in tsets})  # the activity totals the delete moves (from their before values)
+    if _state.SETTINGS.eppm:  # the whole row: p6_eppm_discard puts the assignment back from it
+        before["full"] = {k: a[k] for k in acols}
     log = [{"operation": "delete_assignment", "proj_id": t["proj_id"], "table": "TASKRSRC",
             "keys": {"taskrsrc_id": tid, "task_id": t["task_id"], "task_code": t["task_code"],
                      "resource": a["rsrc_short_name"], "role": a["role_short_name"]},
-            "before": {k: a[k] for k in keep if k in acols}, "after": None, "summary": plan}]
+            "before": before, "after": None, "summary": plan}]
     log += [{"operation": "reprice_assignment", "proj_id": t["proj_id"], "table": "TASKRSRC",
              "keys": {"taskrsrc_id": x["taskrsrc_id"], "task_code": t["task_code"]}, "before": x["before"],
              "after": x["after"], "summary": _t("{code}: costs at the current price", code=t["task_code"])}

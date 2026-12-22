@@ -582,3 +582,210 @@ def test_diagnose_reports_the_proxy_without_secrets(push_env, monkeypatch):
     assert px["mode"] == "custom" and px["url"] is None and px["bypassed"] and px["user"] == "me"
     assert "proxy-secret" not in json.dumps(p6.call("p6_diagnose"))
     assert p6.call("p6_eppm_status")["changed_on_server"]["activities"] == {"DEMO-A": 0}  # direct, and it works
+
+
+# ---- activities and assignments added, moved or deleted in the working copy (push and discard)
+
+def add_resource(wc, rid=900, name="DEV"):
+    con = sqlite3.connect(wc)
+    cols = {r[1] for r in con.execute("PRAGMA table_info(RSRC)")}
+    row = {k: v for k, v in {"rsrc_id": rid, "rsrc_short_name": name, "rsrc_name": name + " team",
+                             "rsrc_type": "RT_Labor", "clndr_id": 1, "def_qty_per_hr": 1.0}.items() if k in cols}
+    con.execute(f"INSERT INTO RSRC ({', '.join(row)}) VALUES ({', '.join('?' * len(row))})", list(row.values()))
+    con.commit()
+    con.close()
+
+
+def stable(wc, table):
+    """Every row of the table (all columns but the edit stamps, which a discard's own edit rewrites)."""
+    con = sqlite3.connect(wc)
+    cols = [r[1] for r in con.execute(f"PRAGMA table_info({table})")
+            if r[1].lower() not in ("update_date", "update_user", "create_date", "create_user", "last_update_date")]
+    out = con.execute(f"SELECT {', '.join(cols)} FROM {table} ORDER BY 1").fetchall()
+    con.close()
+    return out
+
+
+def test_push_creates_an_activity_with_its_link_and_assignment(push_env):
+    p6, H = push_env
+    wc = store.store_path("srv")
+    add_resource(wc)
+    ids = dict(rows(wc, "SELECT task_code, task_id FROM TASK WHERE proj_id = 2"))
+    res = p6.apply("p6_add_activities", project="DEMO-A", items=[
+        {"task_code": "N100", "task_name": "Added review", "wbs": "ENG", "original_days": 10,
+         "predecessors": [{"task_code": "A1020"}]}])
+    assert res["applied"]
+    new_tid = rows(wc, "SELECT task_id FROM TASK WHERE task_code = 'N100'")[0][0]
+    assert new_tid >= store.LOCAL_ID_BASE
+    assert p6.apply("p6_add_assignments", project="DEMO-A", items=[{"task_code": "N100", "resource": "DEV"}])["applied"]
+    pend = p6.call("p6_eppm_status", check_server=False)["pending"]
+    assert pend["by_table"] == {"TASK": {"create": 1}, "TASKPRED": {"create": 1}, "TASKRSRC": {"create": 1}}
+    assert all("restore" not in x for x in pend["changes"])
+    dry = p6.call("p6_eppm_push")
+    assert not dry.get("would_refuse"), dry
+    assert dry["calls"] == 3 and [x.split(" ")[1] for x in dry["would_do"]] == ["POST", "POST", "POST"]
+    _dry, out = push(p6)
+    assert out["applied"] and len(out["sent"]) == 3
+    assert [(m, e) for m, e, _b in H.calls] == [("POST", "activity"), ("POST", "relationship"),
+                                                ("POST", "resourceAssignment")]
+    srv_tid = out["new_ids"][f"TASK:{new_tid}"]
+    act = H.live["activity"][str(srv_tid)]
+    assert act["Name"] == "Added review" and act["WBSObjectId"] == "11" and float(act["PlannedDuration"]) == 80.0
+    link = next(v for v in H.live["relationship"].values() if v["SuccessorActivityObjectId"] == str(srv_tid))
+    assert link["PredecessorActivityObjectId"] == str(ids["A1020"]) and link["Type"] == "Finish to Start"
+    asg = next(v for v in H.live["resourceAssignment"].values() if v["ActivityObjectId"] == str(srv_tid))
+    assert asg["ResourceObjectId"] == "900" and float(asg["PlannedUnits"]) == 80.0
+    # the working copy now names the server's ObjectIds everywhere, and nothing is pending
+    assert rows(wc, f"SELECT COUNT(*) FROM TASK WHERE task_id >= {store.LOCAL_ID_BASE}") == [(0,)]
+    assert rows(wc, f"SELECT COUNT(*) FROM TASKPRED WHERE task_id >= {store.LOCAL_ID_BASE} OR "
+                    f"pred_task_id >= {store.LOCAL_ID_BASE}") == [(0,)]
+    assert rows(wc, f"SELECT COUNT(*) FROM TASKRSRC WHERE taskrsrc_id >= {store.LOCAL_ID_BASE}") == [(0,)]
+    assert rows(wc, "SELECT task_id FROM TASK WHERE task_code = 'N100'") == [(srv_tid,)]
+    assert p6.call("p6_eppm_status", check_server=False)["pending"]["count"] == 0
+    assert p6.call("p6_eppm_push")["refuse_reasons"] == ["No pending change to push."]
+
+
+def test_push_deletes_and_moves_an_activity(push_env):
+    p6, H = push_env
+    wc = store.store_path("srv")
+    ids = dict(rows(wc, "SELECT task_code, task_id FROM TASK WHERE proj_id = 2"))
+    assert p6.apply("p6_delete_activity", project="DEMO-A", task_code="A1060")["applied"]
+    assert p6.apply("p6_move_activities", project="DEMO-A", items=[{"task_code": "A1010", "wbs": "CON"}])["applied"]
+    pend = p6.call("p6_eppm_status", check_server=False)["pending"]
+    assert pend["by_table"] == {"TASK": {"delete": 1, "update": 1}}
+    dry = p6.call("p6_eppm_push")
+    assert not dry.get("would_refuse") and dry["calls"] == 2
+    _dry, out = push(p6)
+    assert out["applied"] and out["sent"] == ["activity A1010", "activity A1060"]
+    assert [(m, e) for m, e, _b in H.calls] == [("PUT", "activity"), ("DELETE", "activity")]
+    assert str(ids["A1060"]) not in H.live["activity"]
+    assert H.live["activity"][str(ids["A1010"])]["WBSObjectId"] == "12"
+    assert p6.call("p6_eppm_status", check_server=False)["pending"]["count"] == 0
+
+
+def test_push_sends_a_swapped_resource_and_a_deleted_assignment(push_env):
+    p6, H = push_env
+    wc = store.store_path("srv")
+    add_resource(wc, 900, "DEV")
+    add_resource(wc, 901, "DEV2")
+    ids = dict(rows(wc, "SELECT task_code, task_id FROM TASK WHERE proj_id = 2"))
+    rid = 800
+    H.live["resourceAssignment"][str(rid)] = {
+        "ObjectId": str(rid), "ActivityObjectId": str(ids["A1030"]), "ProjectObjectId": "2",
+        "ResourceObjectId": "900", "ResourceType": "Labor", "PlannedUnits": "200.0", "RemainingUnits": "200.0",
+        "ActualRegularUnits": "0.0", "PlannedUnitsPerTime": "1.0", "RemainingUnitsPerTime": "1.0"}
+    con = sqlite3.connect(wc)
+    cols = {r[1] for r in con.execute("PRAGMA table_info(TASKRSRC)")}
+    row = {k: v for k, v in {"taskrsrc_id": rid, "task_id": ids["A1030"], "proj_id": 2, "rsrc_id": 900, "role_id": None,
+                             "rsrc_type": "RT_Labor", "target_qty": 200.0, "remain_qty": 200.0, "act_reg_qty": 0.0,
+                             "target_qty_per_hr": 1.0, "remain_qty_per_hr": 1.0, "cost_per_qty": 0.0,
+                             "cost_per_qty_source_type": "ST_Rsrc", "cost_qty_link_flag": "Y"}.items() if k in cols}
+    con.execute(f"INSERT INTO TASKRSRC ({', '.join(row)}) VALUES ({', '.join('?' * len(row))})", list(row.values()))
+    con.commit()
+    con.close()
+    assert p6.apply("p6_update_assignments", project="DEMO-A", items=[{"taskrsrc_id": rid, "new_resource": "DEV2"}])[
+        "applied"]
+    pend = p6.call("p6_eppm_status", check_server=False)["pending"]
+    assert pend["by_table"]["TASKRSRC"]["update"] == 1
+    dry = p6.call("p6_eppm_push")
+    assert not dry.get("would_refuse"), dry
+    assert dry["calls"] == 1 and "ResourceObjectId = 901" in dry["would_do"][0]
+    _dry, out = push(p6)
+    assert out["applied"] and [(m, e) for m, e, _b in H.calls] == [("PUT", "resourceAssignment")]
+    live = H.live["resourceAssignment"][str(rid)]
+    assert live["ResourceObjectId"] == "901" and float(live["PlannedUnitsPerTime"]) == 1.0
+    # now delete the assignment in the copy: one DELETE /resourceAssignment
+    assert p6.apply("p6_delete_assignments", project="DEMO-A", items=[{"taskrsrc_id": rid}])["applied"]
+    dry = p6.call("p6_eppm_push")
+    assert dry["calls"] == 1 and dry["would_do"][0].startswith("1. DELETE assignment")
+    _dry, out = push(p6)
+    assert out["applied"] and str(rid) not in H.live["resourceAssignment"]
+    assert p6.call("p6_eppm_status", check_server=False)["pending"]["count"] == 0
+
+
+def test_a_push_that_stops_after_creating_resolves_the_server_ids_on_resume(push_env):
+    p6, H = push_env
+    wc = store.store_path("srv")
+    p6.apply("p6_add_activities", project="DEMO-A", items=[
+        {"task_code": "N100", "task_name": "Added review", "wbs": "ENG", "original_days": 10,
+         "predecessors": [{"task_code": "A1020"}]}])
+    new_tid = rows(wc, "SELECT task_id FROM TASK WHERE task_code = 'N100'")[0][0]
+    H.fail_on.add(("POST", "relationship"))
+    _dry, res = push(p6)
+    assert res["applied"] is False and res["sent"] == ["activity N100"]
+    assert res["failed"]["what"].startswith("relationship")
+    srv_tid = int(res["new_ids"][f"TASK:{new_tid}"])
+    assert str(srv_tid) in H.live["activity"]
+    assert rows(wc, "SELECT task_id FROM TASK WHERE task_code = 'N100'") == [(srv_tid,)]
+    # the rest is still pending, named by the server's ObjectId now
+    pend = p6.call("p6_eppm_status", check_server=False)["pending"]
+    assert pend["by_table"] == {"TASKPRED": {"create": 1}}
+    assert pend["changes"][0]["refs"]["task_id"] == srv_tid
+    H.fail_on.clear()
+    H.calls.clear()
+    _dry, res = push(p6)
+    assert res["applied"] and len(res["sent"]) == 1
+    link = next(v for v in H.live["relationship"].values() if v["SuccessorActivityObjectId"] == str(srv_tid))
+    assert link["PredecessorActivityObjectId"] == "103"
+    assert p6.call("p6_eppm_status", check_server=False)["pending"]["count"] == 0
+
+
+def test_discard_drops_an_added_activity_and_put_back_a_deleted_one(push_env):
+    p6, H = push_env
+    wc = store.store_path("srv")
+    tables = ("TASK", "TASKPRED", "TASKRSRC")
+    snap = {t: stable(wc, t) for t in tables}
+    p6.apply("p6_add_activities", project="DEMO-A", items=[
+        {"task_code": "N100", "task_name": "Added review", "wbs": "ENG", "original_days": 10,
+         "predecessors": [{"task_code": "A1020"}]}])
+    p6.apply("p6_delete_activity", project="DEMO-A", task_code="A1060")
+    p6.apply("p6_move_activities", project="DEMO-A", items=[{"task_code": "A1010", "wbs": "CON"}])
+    pend = p6.call("p6_eppm_status", check_server=False)["pending"]
+    assert pend["by_table"] == {"TASK": {"create": 1, "delete": 1, "update": 1}, "TASKPRED": {"create": 1}}
+    # dropping only the new activity needs its own new relationship dropped too
+    add_id = next(x["id"] for x in pend["changes"] if x["action"] == "create" and x["table"] == "TASK")
+    with pytest.raises(ValueError, match="drop them in the same call"):
+        p6.call("p6_eppm_discard", changes=[add_id])
+    res = p6.apply("p6_eppm_discard", changes=["all"])
+    assert res["applied"]
+    for t in tables:  # every row back as pulled: the deleted activity with its links, the move undone
+        assert stable(wc, t) == snap[t], t
+    assert p6.call("p6_eppm_status", check_server=False)["pending"]["count"] == 0
+    assert H.calls == []
+
+
+def test_discard_puts_back_a_deleted_assignment_and_undoes_a_swap(push_env):
+    p6, H = push_env
+    wc = store.store_path("srv")
+    add_resource(wc, 900, "DEV")
+    add_resource(wc, 901, "DEV2")
+    ids = dict(rows(wc, "SELECT task_code, task_id FROM TASK WHERE proj_id = 2"))
+    rid = 800
+    H.live["resourceAssignment"][str(rid)] = {
+        "ObjectId": str(rid), "ActivityObjectId": str(ids["A1030"]), "ProjectObjectId": "2",
+        "ResourceObjectId": "900", "ResourceType": "Labor", "PlannedUnits": "200.0", "RemainingUnits": "200.0",
+        "ActualRegularUnits": "0.0", "PlannedUnitsPerTime": "1.0", "RemainingUnitsPerTime": "1.0"}
+    con = sqlite3.connect(wc)
+    cols = {r[1] for r in con.execute("PRAGMA table_info(TASKRSRC)")}
+    row = {k: v for k, v in {"taskrsrc_id": rid, "task_id": ids["A1030"], "proj_id": 2, "rsrc_id": 900, "role_id": None,
+                             "rsrc_type": "RT_Labor", "target_qty": 200.0, "remain_qty": 200.0, "act_reg_qty": 0.0,
+                             "target_qty_per_hr": 1.0, "remain_qty_per_hr": 1.0, "cost_per_qty": 0.0,
+                             "cost_per_qty_source_type": "ST_Rsrc", "cost_qty_link_flag": "Y"}.items() if k in cols}
+    con.execute(f"INSERT INTO TASKRSRC ({', '.join(row)}) VALUES ({', '.join('?' * len(row))})", list(row.values()))
+    con.commit()
+    con.close()
+    before_asg = stable(wc, "TASKRSRC")
+    before_task = stable(wc, "TASK")
+    p6.apply("p6_update_assignments", project="DEMO-A", items=[{"taskrsrc_id": rid, "new_resource": "DEV2"}])
+    assert rows(wc, "SELECT rsrc_id FROM TASKRSRC WHERE taskrsrc_id = 800") == [(901,)]
+    p6.apply("p6_delete_assignments", project="DEMO-A", items=[{"taskrsrc_id": rid}])
+    p6.apply("p6_add_assignments", project="DEMO-A", items=[{"task_code": "A1040", "resource": "DEV"}])
+    pend = p6.call("p6_eppm_status", check_server=False)["pending"]
+    assert pend["by_table"]["TASKRSRC"] == {"delete": 1, "create": 1}
+    assert all("restore" not in x for x in pend["changes"])  # the snapshots are not shown by status
+    res = p6.apply("p6_eppm_discard", changes=["all"])
+    assert res["applied"]
+    assert stable(wc, "TASKRSRC") == before_asg
+    assert stable(wc, "TASK") == before_task
+    assert p6.call("p6_eppm_status", check_server=False)["pending"]["count"] == 0
+    assert H.calls == []

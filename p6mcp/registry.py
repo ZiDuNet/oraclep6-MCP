@@ -235,20 +235,12 @@ refuse_removed(mcp)
 
 
 def _eppm_refusal(tool: str) -> str:
-    if tool == "p6_delete_activity":
-        return _t("Activities are not deleted through a P6 EPPM working copy in this version: delete it in P6 EPPM, "
-                  "then pull again.")
-    if tool in ("p6_update_activity_codes", "p6_move_activities"):
-        if tool == "p6_update_activity_codes":
-            return _t("Activity code values are not sent to the P6 EPPM server by the push in this version ({tool} is "
-                      "not available on a P6 EPPM working copy): change them in P6 EPPM, then pull again.", tool=tool)
-        return _t("WBS moves are not sent to the P6 EPPM server by the push in this version ({tool} is not available "
-                  "on a P6 EPPM working copy): change them in P6 EPPM, then pull again.", tool=tool)
-    if tool == "p6_add_activities":
-        return _t("Activities are not created through a P6 EPPM working copy in this version: add them in P6 EPPM, "
-                  "then pull again.")
-    return _t("{tool} is not available on a P6 EPPM working copy: the push to the server supports activity, "
-              "relationship and assignment edits only. Do it in P6 EPPM, then pull again.", tool=tool)
+    if tool == "p6_update_activity_codes":
+        return _t("Activity code values are not sent to the P6 EPPM server by the push in this version ({tool} is "
+                  "not available on a P6 EPPM working copy): change them in P6 EPPM, then pull again.", tool=tool)
+    return _t("{tool} is not available on a P6 EPPM working copy: the push to the server sends activity edits, "
+              "moves, additions and deletions, relationships, and resource assignment additions, deletions, edits "
+              "and resource or role swaps only. Do it in P6 EPPM, then pull again.", tool=tool)
 
 
 TOOL_HINTS: dict[str, dict[str, bool]] = {}

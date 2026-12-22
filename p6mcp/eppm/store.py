@@ -30,11 +30,14 @@ from p6mcp.eppm import sql as _sql
 from p6mcp.messages import _t
 
 MANIFEST_FILE = "pull.json"
-STORE_VERSION = 2  # 2: the file is named after the profile (the edit log keys its entries by file name)
+STORE_VERSION = 3  # 2: the file is named after the profile (the edit log keys its entries by file name);
+#                    3: NEXTKEY also seeds TASK and TASKRSRC for activities and assignments added in the copy
 # Rows created locally (a new relationship) get ids from here up, above every server ObjectId: the push sends them
 # as creations and maps them to the ObjectIds the server returns. Seeded in NEXTKEY for each LOCAL_KEYS table.
 LOCAL_ID_BASE = 2_000_000_000
-LOCAL_KEYS = (("TASKPRED", "task_pred_id"),)
+# activities, relationships and assignments the user adds locally get ids above the server's; the push creates
+# them on the server and writes the server's ObjectIds back (eppm.push.remap)
+LOCAL_KEYS = (("TASKPRED", "task_pred_id"), ("TASK", "task_id"), ("TASKRSRC", "taskrsrc_id"))
 BATCH = 1000
 
 # (table, WHERE clause with {S} = the pulled project ids, optional table)
@@ -119,10 +122,13 @@ def read_manifest(profile_name: str) -> Optional[dict]:
 
 
 def update_manifest(profile_name: str, pushed_entries: Iterable[str] = (), push: Optional[dict] = None,
-                    pushed_activities: Optional[dict] = None, discarded_entries: Iterable[str] = ()) -> dict:
+                    pushed_activities: Optional[dict] = None, discarded_entries: Iterable[str] = (),
+                    id_map: Optional[dict] = None) -> dict:
     """Record a push in pull.json: the edit log entries it sent (no longer pending), a short summary and
     pushed_activities = {activity ObjectId: its server LastUpdateDate read just after the push}, so that
-    p6_eppm_status does not report the user's own push as a change made by someone else on the server."""
+    p6_eppm_status does not report the user's own push as a change made by someone else on the server.
+    id_map = {"TABLE:<local id>": server ObjectId}: objects created in the copy that a push sent to the server
+    (pending.net and the push read later changes of theirs with the server's id)."""
     m = read_manifest(profile_name)
     if m is None:
         raise PullError(_t("No working copy to update."))
@@ -134,6 +140,8 @@ def update_manifest(profile_name: str, pushed_entries: Iterable[str] = (), push:
         m["pushed_activities"] = {**m.get("pushed_activities", {}), **pushed_activities}
     if push:
         m["pushes"] = (m.get("pushes", []) + [push])[-20:]
+    if id_map:
+        m["id_map"] = {**m.get("id_map", {}), **id_map}
     path = os.path.join(store_dir(profile_name), MANIFEST_FILE)
     tmp = path + ".tmp"
     with open(tmp, "w", encoding="utf-8") as fh:

@@ -20,7 +20,8 @@ from p6mcp.core.db import _alive, _cols, _connect, _now_str, _project_id, _task
 from p6mcp.core.props import _sched_options
 from p6mcp.core.read import _act_details, _rel_row_fn, _rel_sql
 from p6mcp.core.writes import (
-    _act_add_batch, _act_delete_rows, ACT_SNAPSHOT, _act_update, _asg_add, _asg_delete, _asg_skip, ASG_SWAP_KEYS,
+    _act_add_batch, _act_delete_rows, _act_deleted_rows, ACT_SNAPSHOT, _act_update, _asg_add, _asg_delete, _asg_skip,
+    ASG_SWAP_KEYS,
     _asg_swap, _asg_update, _batch, _batch_commit, _rsrc_create, _skip, _where_head, _where_items,
     _commit, _items_arg, _link_batch, MAX_BATCH, NEW_DATES_NOTE, _rel_add, _rel_delete, _rel_update,
     _side_effects, _sum_plan, _summaries_stale, _udf_next, _udf_set, _write_session,
@@ -388,6 +389,8 @@ def p6_delete_activity(project: ProjectId, task_code: ActivityId, force: bool = 
             warnings.append(_t("It is the key activity of the project's schedule options (multiple float paths): pick "
                                "another one in P6 or with p6_set_schedule_options."))
         snap = {k: t[k] for k in ACT_SNAPSHOT if k in _cols(con, "TASK")}
+        # on a P6 EPPM working copy the delete can be dropped before it is pushed: keep every row it removes
+        gone = _act_deleted_rows(con, [tid]) if _state.SETTINGS.eppm else None
         counts, cleared, left = _act_delete_rows(con, [tid])
         if left:
             raise RuntimeError(_t("Rows still naming the activity after the delete: {left} (nothing written)",
@@ -414,6 +417,7 @@ def p6_delete_activity(project: ProjectId, task_code: ActivityId, force: bool = 
         log = [{"operation": "delete_activity", "proj_id": pid, "table": "TASK",
                 "keys": {"task_id": tid, "task_code": task_code},
                 "before": {"task": snap, "rows": counts, "cleared": cleared,
+                           **({"full": gone} if gone else {}),
                            "relationships": [{k: x[k] for k in ("direction", "task_pred_id", "other_code", "other_project",
                                                                 "type", "lag_h")} for x in links]},
                 "after": None, "summary": plan[0]}]

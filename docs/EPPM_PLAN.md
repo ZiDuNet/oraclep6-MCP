@@ -148,13 +148,17 @@ present, from REST objects. A pull built from REST object reads alone is not imp
   the ones a local restore undid (`_undone_fn`).
 - Net change per server object and field: the first `before`, the last `after`; a field set back to its
   pulled value drops out; an object created then deleted locally drops out.
-- Supported in version 1: activity fields written by `p6_update_activities`, relationships (add, update,
-  delete), assignment units (`p6_update_assignments`). Activity UDF values are not: the UDF tools are outside
-  `server.EPPM_EDIT_TOOLS` until their REST calls are checked on a server.
-- Refused in EPPM mode (the tools stay listed only for the standalone database): `p6_delete_activity` (D5),
-  `p6_import_xer`,
-  `p6_create_eps`, `p6_delete_project`, `p6_set_schedule_options` (until the REST schedule options object is
-  confirmed), `p6_backup_database` of the server (local backups only).
+- Supported: activity fields written by `p6_update_activities`, creating activities (`p6_add_activities`,
+  with their WBS), moving activities to another WBS (`p6_move_activities`), deleting an activity
+  (`p6_delete_activity`), relationships (add, update, delete), assignment units (`p6_update_assignments`),
+  adding an assignment (`p6_add_assignments`), deleting one (`p6_delete_assignments`) and swapping the
+  resource or role of an existing assignment (`new_resource` / `new_role`, mapped to an `update` of
+  TASKRSRC). Activity UDF values are not: the UDF tools are outside `server.EPPM_EDIT_TOOLS` until their
+  REST calls are checked on a server.
+- Refused in EPPM mode (the tools stay listed only for the standalone database): `p6_update_activity_codes`,
+  `p6_import_xer`, `p6_create_eps`, `p6_delete_project`, `p6_set_schedule_options` (until the REST schedule
+  options object is confirmed), `p6_backup_database` of the server (local backups only). See 14 for what was
+  added and verified on a live server on 2026-12-23.
 
 ### 4.2 Conflict check
 
@@ -181,8 +185,11 @@ window short.
   and the changed fields only; answer `true`),
   DELETE takes `ObjectId=1,2,3` in the query string (answer `true`). A PUT of RemainingDuration on a not
   started activity also moves PlannedDuration (P6's rule) and moves no date until a schedule run. Relationships need
-  `PredecessorActivityObjectId` and `SuccessorActivityObjectId`; a new activity would need `ProjectObjectId`
-  and `WBSObjectId` (not in version 1).
+  `PredecessorActivityObjectId` and `SuccessorActivityObjectId`. A new activity is posted with `ProjectObjectId`,
+  `WBSObjectId`, `Id`, `Name`, `Type`, `CalendarObjectId`, `PlannedDuration`, `RemainingDuration`,
+  `DurationType`, `PercentCompleteType` and `PhysicalPercentComplete`; the server ObjectId of a created object
+  is stored in the manifest `id_map` (`TABLE:local -> server ObjectId`) so later changes and later pushes use
+  the server id (see 14).
 - Create response compatibility: the Release 25 OpenAPI describes a single string ObjectId, while Release 26
   describes an array of strings. The private 25.12 deployment returned an array. The push accepts either a
   non-empty scalar string or a one-item array and refuses an ambiguous response. Tests cover both documented
@@ -191,9 +198,11 @@ window short.
   The private 25.12 deployment returned HTTP 200 with an XER body. The pull accepts both statuses and validates
   that the body has an XER ERMHDR header. No live Release 26 server has been tested.
 - REST has no transaction across calls. So the dry run checks everything first (mapping, conflicts, user
-  rights by a read of each object), and the apply sends the calls in a fixed order (relationship deletes,
-  activity updates, relationship creates and updates, assignments, UDF values), grouped per object type and
-  verb where the API takes arrays.
+  rights by a read of each object), and the apply sends the calls in a fixed order: relationship deletes,
+  assignment deletes, activity updates, activity creates, relationship creates, relationship updates,
+  assignment creates, assignment updates, activity deletes (a created activity is on the server before the
+  relationships and assignments that point to it), grouped per object type and verb where the API takes
+  arrays.
 - The first failed call stops the push. A push journal (`push_<ts>.jsonl` beside the working copy) records
   each applied change, so the result says exactly what reached the server and a new push resumes with the rest.
 - After an apply: the pushed entries are marked in the journal, the edit log gets a `push_eppm` entry, and the
@@ -392,6 +401,8 @@ Decided by the user on 2026-11-24, after the spike:
 - D6. **No automatic schedule after a push**: the push result says the project needs scheduling;
   `schedule=True` on the push or `p6_eppm_schedule` runs it when the user asks.
 - D7. The EPPM backend ships as **3.0.0**.
+- D5 is superseded since 2026-12-23: creating, moving and deleting activities and adding, deleting and
+  swapping assignments are pushed too; section 14 lists what was verified on the live server.
 
 ## 11. Risks
 
@@ -458,3 +469,35 @@ checked.
 | Writes | PUT activity, POST and DELETE relationship as in 4.3; no optimistic lock (stale stamp accepted). |
 | Schedule job | As in 4.4: Pending, then Complete after 5 s; scheduling log readable; P6 dates = this server's engine dates (0 differences on 214 activities, early and late dates, total and free float). |
 | Baseline | `POST /project/assignProjectAsBaseline?OriginalProjectObjectId=<baseline project>&TargetProjectObjectId=<project>` turns the first project into a baseline of the second (it leaves the project list); `CurrentBaselineProjectObjectId` stays empty until `PUT /project` sets it. P6 web's Define Baselines Add created a copy even though the dialog was cancelled. |
+
+## 14. Create, move and delete in a push (live test server, 2026-12-23)
+
+Server: the P6 EPPM 25.12 test deployment at `http://192.168.14.18:8206` (context `p6ws`, database
+`P6EPPM`), project `P6MCP-T01` (ObjectId 369, WBS `P6MCP-T01.ROOT.T1` 3684 / `T2` 3685, activities
+A1000-A1030 35845-35848, resource `R-ENG` 1316, role `ROLE-ENG` 332). Driven through the product's own tools
+(`p6_add_activities`, `p6_add_relationships`, `p6_add_assignments`, `p6_update_activities`,
+`p6_move_activities`, `p6_update_assignments`, `p6_delete_assignments`, `p6_delete_activity`,
+`p6_eppm_discard`, `p6_eppm_push`, `p6_eppm_schedule`) over the REST route; every result was read back from
+the server with REST reads.
+
+| Scenario | Result |
+|---|---|
+| Create | Two activities (L1000 in T1, 5 d; L1010 in T2, 3 d), two relationships (A1030 -> L1000 FS, L1000 -> L1010 SS +1 d) and one assignment (L1000 R-ENG / ROLE-ENG). The push dry run listed 5 POSTs; the apply returned `new_ids` `TASK:2000000000` 35850, `TASK:2000000001` 35851, `TASKPRED:2000000000` 1234, `TASKPRED:2000000001` 1235, `TASKRSRC:2000000000` 6642. Read back: activities 35850 / 35851 with `WBSObjectId` 3684 / 3685, `CalendarObjectId` 597, planned and remaining duration 40 / 24; relationships 1234 (35848 -> 35850, Finish to Start, lag 0.0) and 1235 (35850 -> 35851, Start to Start, lag 8.0); assignment 6642 resource 1316, role 332, `PlannedUnits` 320.0, `RemainingUnits` 320.0, `PlannedUnitsPerTime` 8.0. |
+| Server schedule | `p6_eppm_schedule` on the project: job Complete, log 6 activities / 5 relationships, pull afterwards TASK 6, TASKPRED 5, TASKRSRC 3. Recalculated dates: A1000 12-01 08:00 -> 12-07 17:00, A1010 12-08 -> 12-10, A1020 12-11 -> 12-11, A1030 (milestone) 12-11 17:00, L1000 12-14 08:00 -> 12-18 17:00 (FS after A1030, through the weekend), L1010 12-15 08:00 -> 12-17 17:00 (SS +1 d after L1000, total float 1 d). |
+| Update and move | L1010 renamed and `original_days` 3 -> 4, moved T2 -> T1 (`p6_move_activities`), L1000 assignment units 320 -> 360. The push dry run showed one PUT for the activity (`Name`, `PlannedDuration` 32.0, `RemainingDuration` 32.0, `WBSObjectId` 3684) and one PUT for the assignment (`PlannedUnits` 360.0, `RemainingUnits` 360.0, `PlannedUnitsPerTime` 9.0, `RemainingUnitsPerTime` 9.0); the read back equalled both. |
+| Swap resource and role | A second resource/role (R-DES 1317, ROLE-DES 333) was assigned to A1020 on the server first so that the pull carried it (see the note below). `p6_update_assignments` on A1000 with `new_resource` R-DES / `new_role` ROLE-DES then `new_resource` R-ENG / `new_role` ROLE-ENG. Each was one PUT of `TASKRSRC` 6639; read back after the first: resource 1317, role 333, `PlannedUnits` 320.0, `PlannedUnitsPerTime` 8.0; after the second the resource/role ids returned to 1316 / 332. |
+| Delete assignment | L1000 R-ENG (6642) and the temporary A1020 R-DES (6643): one DELETE each, both absent from later REST reads. |
+| Delete activity | L1000 (35850) with its two relationships: `p6_delete_activity` removed the relationships locally and the pending list had only the `TASK` delete. After the push the REST reads showed the activity gone and its two relationships (1234, 1235) removed by the server itself (cascade); the project kept A1000-A1030 and L1010 with relationships 1231-1233. |
+| Discard | A created activity (L1020) discarded: row removed, pending 0. A deleted activity (L1010) discarded: row restored with its edited fields (new name, 4 days, WBS T1). A created relationship and a created assignment discarded together: both removed. The server was never called in these three cases. |
+
+Notes:
+
+- The pull brings only the resources and roles the project actually uses (RSRC 1 before R-DES was assigned on
+  the server, 2 afterwards). A swap can therefore only target a resource or role that is already in the
+  working copy; a resource never used on the project is not known locally.
+- `p6_eppm_status` `rows` is the per-table count of the last pull, not a live count of the working copy: after
+  local edits and discards it still showed the pull's numbers until the next pull.
+- Leftover test data on the server: L1010 remains in `P6MCP-T01` as "联调-安装施工(已改名)", 4 days, in WBS T1,
+  with no predecessor (early 12-01, finish 12-04, total float 5 d after the final schedule). The temporary
+  A1020 assignment and the L1000 activity, its relationships and its assignment were removed.
+- Only this one 25.12 deployment was used; Release 26 and OCI/OAuth were not tested live.

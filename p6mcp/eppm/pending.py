@@ -12,9 +12,14 @@ from __future__ import annotations
 import json
 from typing import Callable, Iterable, Optional
 
-# edit log operation -> what it does to its object (the push supports these in version 1)
+# edit log operation -> what it does to its object. The push sends these (docs/EPPM_PLAN.md section 4): activity
+# edits and moves, new and deleted activities, relationships, resource assignments (new, deleted, edited, swapped;
+# the cost reprice that follows is P6's own arithmetic and is not sent).
 OPERATIONS = {"update_activity": "update", "update_assignment": "update", "update_udf": "set", "clear_udf": "delete",
-              "add_relationship": "create", "update_relationship": "update", "delete_relationship": "delete"}
+              "add_relationship": "create", "update_relationship": "update", "delete_relationship": "delete",
+              "add_activity": "create", "delete_activity": "delete", "move_activity": "update",
+              "add_assignment": "create", "delete_assignment": "delete", "swap_assignment": "update",
+              "reprice_assignment": "update"}
 ID_KEYS = {"TASK": ("task_id",), "TASKPRED": ("task_pred_id",), "TASKRSRC": ("taskrsrc_id",),
            "UDFVALUE": ("udf_type_id", "fk_id")}
 # labels kept for the user next to the ids (Activity IDs, resource, UDF name)
@@ -40,19 +45,29 @@ def entries_since(entries: Iterable[dict], pulled_at: str, undone: Callable[[dic
             and ident(e) not in done and e.get("operation") in OPERATIONS]
 
 
-def _key(e: dict) -> Optional[tuple]:
+def _key(e: dict, id_map: Optional[dict] = None) -> Optional[tuple]:
+    """Identity of the object an edit log entry names. With id_map, an object that a push created on the server
+    (it had a local id when the entry was logged) is named by the server's ObjectId."""
     t, keys = e.get("table"), e.get("keys") or {}
     ids = ID_KEYS.get(t)
     if not ids or any(keys.get(k) is None for k in ids):
         return None
-    return (t,) + tuple(keys[k] for k in ids)
+    return (t,) + tuple(_mapped(keys[k], t, id_map) for k in ids)
 
 
-def net(entries: Iterable[dict]) -> list[dict]:
-    """Net changes per object, in the order of their first edit."""
+def _mapped(v, table: str, id_map: Optional[dict]):
+    """The server's ObjectId today for a local id a push has since created on the server, else v."""
+    if not id_map or v is None:
+        return v
+    return id_map.get(f"{table}:{v}", v)
+
+
+def net(entries: Iterable[dict], id_map: Optional[dict] = None) -> list[dict]:
+    """Net changes per object, in the order of their first edit. id_map (manifest "id_map"): the server ObjectIds
+    of objects a push created on the server, so that what names or edits one of them afterwards is its change."""
     objs: dict[tuple, dict] = {}
     for e in entries:
-        k = _key(e)
+        k = _key(e, id_map)
         if k is None:
             continue
         kind = OPERATIONS[e["operation"]]
@@ -71,8 +86,14 @@ def net(entries: Iterable[dict]) -> list[dict]:
         o.setdefault("entries", []).append(ident(e))
         if kind == "delete":
             o["deleted"] = True
-            for f, v in before.items():  # the values the object had (for the conflict check of a delete)
-                o["pulled"].setdefault(f, v)
+            # the values the object had (for the conflict check of a delete). A deleted activity's log entry keeps
+            # the TASK row's snapshot under "task" beside what else its delete removed.
+            values = before["task"] if isinstance(before.get("task"), dict) else before
+            for f, v in values.items():
+                if not isinstance(v, (dict, list)):  # "full": a snapshot for a discard, not a TASK column
+                    o["pulled"].setdefault(f, v)
+            if isinstance(before.get("full"), dict):  # what p6_eppm_discard puts back (EPPM working copy only)
+                o.setdefault("restore", before["full"])
             continue
         if o["deleted"]:  # a UDF value cleared then set again: a set
             o["deleted"] = False
@@ -81,6 +102,9 @@ def net(entries: Iterable[dict]) -> list[dict]:
         for f, v in after.items():
             o["pulled"].setdefault(f, before.get(f))
             o["local"][f] = v
+    # an activity deleted (or added and deleted) in the copy took its relationships and assignments with it: pending
+    # edits of those are no longer changes to send (the delete change itself carries what the server needs)
+    gone = {k[1] for k, o in objs.items() if k[0] == "TASK" and o["deleted"]}
     out = []
     for o in objs.values():
         if o["created"] and o["deleted"]:
@@ -105,14 +129,27 @@ def net(entries: Iterable[dict]) -> list[dict]:
             fields = {f: {"pulled": v, "local": None} for f, v in o["pulled"].items() if not f.startswith("TASK.")}
             if all(v["pulled"] is None for v in fields.values()):
                 continue  # nothing existed at the pull (a UDF value set then cleared locally)
-        rollups = {f[5:]: {"pulled": o["pulled"].get(f), "local": v} for f, v in o["local"].items()
-                   if f.startswith("TASK.") and action == "update" and not _same(o["pulled"].get(f), v)}
-        out.append({"id": change_id(o["table"], o["keys"]), "table": o["table"], "action": action,
-                    "keys": o["keys"], "refs": o.get("refs", {}),
-                    "labels": o["labels"],
-                    "project": o["project"], "proj_id": o["proj_id"], "fields": fields, "edits": o["edits"],
-                    "first_edit": str(o["first_ts"])[:19], "last_edit": str(o["last_ts"])[:19],
-                    "entries": o["entries"], "rollups": rollups})
+        # activity totals the edit moved (TASK.<column> keys of the log entries): P6 recomputes them from the
+        # assignment change, they are never sent; a discard puts them back to their before values
+        if action == "delete":
+            rollups = {f[5:]: {"pulled": v, "local": None} for f, v in o["pulled"].items() if f.startswith("TASK.")}
+        else:
+            rollups = {f[5:]: {"pulled": o["pulled"].get(f), "local": v} for f, v in o["local"].items()
+                       if f.startswith("TASK.") and not _same(o["pulled"].get(f), v)}
+        ch = {"id": change_id(o["table"], o["keys"]), "table": o["table"], "action": action,
+              "keys": o["keys"],
+              "refs": {n: (_mapped(v, "TASK", id_map) if n in ("task_id", "pred_task_id") else v)
+                       for n, v in o.get("refs", {}).items()},
+              "labels": o["labels"],
+              "project": o["project"], "proj_id": o["proj_id"], "fields": fields, "edits": o["edits"],
+              "first_edit": str(o["first_ts"])[:19], "last_edit": str(o["last_ts"])[:19],
+              "entries": o["entries"], "rollups": rollups}
+        if o.get("restore") is not None:  # what p6_eppm_discard puts back (not shown by p6_eppm_status)
+            ch["restore"] = o["restore"]
+        if ch["table"] in ("TASKPRED", "TASKRSRC") and any(v in gone for k, v in ch["refs"].items()
+                                                           if k in ("task_id", "pred_task_id")):
+            continue  # its activity was deleted in the copy: the relationship or assignment went with it
+        out.append(ch)
     return out
 
 
