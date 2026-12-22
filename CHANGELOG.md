@@ -7,7 +7,15 @@ All notable changes to MCP for Primavera P6 (called P6 MCP before 2.0). The form
 
 ### Added
 
-- Release 4.5.2 republishes the 4.5.1 Windows updater fix after the cloud service's 4.5.1 record was revoked during release administration.
+- The updater now shows real download progress: a progress bar, percentage and transferred size. Responses without a Content-Length show an indeterminate animation, and the completed download is shown as being verified before installation starts.
+
+## [4.5.3] - 2026-12-22
+
+4.5.3: updating from the desktop app now shows download progress and the verification stage. All 4.5.2 calls work as they did. 104 tools.
+
+### Added
+
+- Update downloads report bytes received and total size from the server, or from the signed cloud release manifest when the response has no Content-Length. The settings window displays the progress without blocking the interface.
 
 ## [4.5.2] - 2026-12-22
 

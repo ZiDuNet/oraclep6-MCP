@@ -124,7 +124,8 @@ def _cloud_check(current: str, opener) -> dict:
             # Treat a stale or mismatched release as unavailable instead of prompting a downgrade.
             return out
         out.update(latest=data["version"], newer=True, mandatory=bool(data["mandatory"]),
-                   url=data["url"], assets={name: data["url"]}, cloud=True, sha256=data["sha256"])
+                   url=data["url"], assets={name: data["url"]}, cloud=True, sha256=data["sha256"],
+                   size=int(data.get("size") or 0))
         # Existing callers use this convenience field for the download. Read
         # the token obtained by the request without forcing another refresh.
         out["access_token"] = commercial.access_token_if_valid()
@@ -172,17 +173,49 @@ def updates_dir() -> str:
     return os.path.join(config.localdata_dir(), "updates")
 
 
-def _fetch(url: str, dest: str, opener) -> str:
-    """Download url to dest (through dest.part) and return the SHA256 of the bytes."""
+def _content_length(response) -> int:
+    """Total response bytes when the server provides a usable Content-Length, else 0."""
+    try:
+        value = int(response.headers.get("Content-Length") or 0)
+    except (AttributeError, TypeError, ValueError):
+        return 0
+    return value if value > 0 else 0
+
+
+def _progress(callback, downloaded: int, total: int) -> None:
+    """Report bytes without allowing a presentation callback to abort an update."""
+    if callback is not None:
+        try:
+            callback(downloaded, total)
+        except Exception:
+            pass
+
+
+def _fetch(url: str, dest: str, opener, progress=None) -> str:
+    """Download url to dest (through dest.part) and return the SHA256 of the bytes.
+
+    progress(downloaded_bytes, total_bytes) is called as data arrives; total is 0 when
+    the server does not send a Content-Length. It is intentionally best-effort: a UI
+    callback must never leave a partially downloaded installer behind.
+    """
     if not url.startswith(DOWNLOAD_PREFIX):
         raise ValueError(f"refusing to download from {url!r}: not a release of {REPO}")
     h, tmp = hashlib.sha256(), dest + ".part"
     req = urllib.request.Request(url, headers={"User-Agent": f"p6mcp/{__version__}"})
     try:
         with opener(req, timeout=DOWNLOAD_TIMEOUT) as resp, open(tmp, "wb") as fh:
+            total = _content_length(resp)
+            downloaded = 0
+            _progress(progress, downloaded, total)
             for chunk in iter(lambda: resp.read(1 << 16), b""):
                 fh.write(chunk)
                 h.update(chunk)
+                downloaded += len(chunk)
+                _progress(progress, downloaded, total)
+        if downloaded:
+            # Throttling in the UI may have skipped the final chunk. Make the
+            # completed byte count the last callback, with or without a length.
+            _progress(progress, downloaded, total)
         os.replace(tmp, dest)
     except BaseException:
         if os.path.exists(tmp):
@@ -249,7 +282,7 @@ def _require_installer_version(path: str, expected: str, current: Optional[str] 
         raise ValueError(f"拒绝降级或重复安装：当前 {current}，安装包 {actual}")
 
 
-def download(info: dict, folder: Optional[str] = None, opener=urllib.request.urlopen) -> str:
+def download(info: dict, folder: Optional[str] = None, opener=urllib.request.urlopen, progress=None) -> str:
     """Installer of the release in info (a check() result), verified against the release's
     SHA256SUMS.txt; returns its path. A file already there with the right hash is reused; a
     mismatch deletes the file and raises."""
@@ -274,7 +307,7 @@ def download(info: dict, folder: Optional[str] = None, opener=urllib.request.url
         os.makedirs(folder, exist_ok=True)
         dest = os.path.join(folder, name)
         temporary = dest + f".{os.getpid()}.download"
-        got = _fetch_cloud(source, temporary, opener, info.get("access_token"))
+        got = _fetch_cloud(source, temporary, opener, info.get("access_token"), progress=progress)
         if got != info.get("sha256"):
             if os.path.exists(temporary):
                 os.remove(temporary)
@@ -313,7 +346,7 @@ def download(info: dict, folder: Optional[str] = None, opener=urllib.request.url
     if os.path.isfile(dest) and sha256_file(dest) == want:
         _require_installer_version(dest, version, __version__)
         return dest
-    got = _fetch(assets[name], dest, opener)
+    got = _fetch(assets[name], dest, opener, progress=progress)
     if got != want:
         os.remove(dest)
         raise ValueError(f"{name}: SHA256 {got} does not match {SUMS} ({want}); the file was deleted")
@@ -325,7 +358,7 @@ def download(info: dict, folder: Optional[str] = None, opener=urllib.request.url
     return dest
 
 
-def _fetch_cloud(url: str, dest: str, opener, access_token: Optional[str] = None) -> str:
+def _fetch_cloud(url: str, dest: str, opener, access_token: Optional[str] = None, progress=None) -> str:
     """Download a signed-manifest asset to the caller's private temporary path.
 
     The caller verifies its hash and embedded version before atomically moving it to the final name.
@@ -343,9 +376,16 @@ def _fetch_cloud(url: str, dest: str, opener, access_token: Optional[str] = None
                                                "Authorization": f"Bearer {access_token}"})
     try:
         with opener(req, timeout=DOWNLOAD_TIMEOUT) as resp, open(tmp, "wb") as fh:
+            total = _content_length(resp)
+            downloaded = 0
+            _progress(progress, downloaded, total)
             for chunk in iter(lambda: resp.read(1 << 16), b""):
                 fh.write(chunk)
                 h.update(chunk)
+                downloaded += len(chunk)
+                _progress(progress, downloaded, total)
+        if downloaded:
+            _progress(progress, downloaded, total)
         os.replace(tmp, dest)
     except BaseException:
         if os.path.exists(tmp):

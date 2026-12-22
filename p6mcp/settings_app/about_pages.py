@@ -7,8 +7,8 @@ from typing import Optional
 
 from PySide6.QtCore import Qt, QUrl
 from PySide6.QtGui import QDesktopServices
-from PySide6.QtWidgets import (QComboBox, QFormLayout, QHBoxLayout, QLabel, QMessageBox, QPushButton,
-                               QVBoxLayout, QWidget)
+from PySide6.QtWidgets import (QComboBox, QFormLayout, QHBoxLayout, QLabel, QMessageBox, QProgressBar,
+                               QPushButton, QVBoxLayout, QWidget)
 
 from p6mcp import __version__, commercial, config, runtime, updates
 from p6mcp.i18n import tr
@@ -19,6 +19,16 @@ from p6mcp.settings_app.common import Check, Job, group, note, pill, start
 def _open_folder(path: str) -> None:
     os.makedirs(path, exist_ok=True)
     QDesktopServices.openUrl(QUrl.fromLocalFile(path))
+
+
+def _size(value: int) -> str:
+    """Human-readable byte count for the update progress line."""
+    size = max(0, int(value))
+    for unit in ("B", "KB", "MB", "GB"):
+        if size < 1024 or unit == "GB":
+            return f"{size:.1f} {unit}" if unit != "B" else f"{size} B"
+        size /= 1024
+    return f"{size:.1f} GB"
 
 
 class LogsPage(QWidget):
@@ -71,6 +81,15 @@ class LogsPage(QWidget):
         self.state = a11y.live(QLabel())
         self.state.setWordWrap(True)
         ul.addWidget(self.state)
+        self.progress = QProgressBar()
+        self.progress.setTextVisible(False)
+        self.progress.setFixedHeight(6)
+        self.progress.setVisible(False)
+        self.progress.setAccessibleName(tr("upd.progress"))
+        ul.addWidget(self.progress)
+        self.progress_detail = a11y.live(note())
+        self.progress_detail.setVisible(False)
+        ul.addWidget(self.progress_detail)
         ul.addWidget(note(
             "更新由当前配置的软件服务中心检查。下载的更新清单会验证签名和 SHA-256，"
             "安装时保留 MCP 客户端配置。"
@@ -158,18 +177,39 @@ class LogsPage(QWidget):
         self.check_btn.setEnabled(not busy)
         self.update_btn.setVisible(u.newer and u.can_install and u.state != U.INSTALLING)
         self.update_btn.setEnabled(not busy)
+        self.update_btn.setText(tr("upd.updating") if u.state == U.DOWNLOADING else tr("upd.now"))
         self.open_btn.setVisible(u.newer and not u.can_install)
+        self.progress.setVisible(busy)
+        self.progress_detail.setVisible(u.state == U.DOWNLOADING)
+        if u.state == U.DOWNLOADING and u.download_total:
+            self.progress.setRange(0, max(1, u.download_total))
+            self.progress.setValue(min(u.downloaded, u.download_total))
+            percent = min(100, int(u.downloaded * 100 / u.download_total))
+            self.progress.setFormat(tr("upd.progress.percent", percent=percent))
+            self.progress_detail.setText(tr("upd.progress.detail", done=_size(u.downloaded),
+                                            total=_size(u.download_total), percent=percent))
+        elif u.state == U.DOWNLOADING:
+            self.progress.setRange(0, 0)
+            self.progress_detail.setText(tr("upd.progress.unknown"))
+        else:
+            self.progress.setRange(0, 0)
+            self.progress_detail.clear()
         latest = u.latest or "?"
         if u.state == U.CHECKING:
             pill(self.state, "info", tr("upd.checking"))
         elif u.state == U.DOWNLOADING:
-            pill(self.state, "info", tr("upd.downloading", latest=latest))
+            if u.download_total and u.downloaded >= u.download_total:
+                pill(self.state, "info", tr("upd.verifying", latest=latest))
+            else:
+                pill(self.state, "info", tr("upd.downloading", latest=latest))
         elif u.state == U.WAITING:
             names = ", ".join(sorted({os.path.splitext(c["client"])[0] for c in u.clients}))
             pill(self.state, "warn", tr("upd.waiting", latest=latest, names=names))
         elif u.state == U.INSTALLING:
             pill(self.state, "info", tr("upd.installing", latest=latest))
         elif u.state == U.ERROR:
+            self.progress.setVisible(False)
+            self.progress_detail.setVisible(False)
             pill(self.state, "warn", tr("upd.failed", err=u.error or "?"))
         elif u.state == U.LATEST:
             pill(self.state, "ok", tr("upd.latest", current=__version__))

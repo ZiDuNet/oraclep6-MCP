@@ -18,6 +18,7 @@ folders rewritten); skills_changed tells the tray, which reloads an open window 
 from __future__ import annotations
 
 import logging
+import time
 from typing import Callable, Optional
 
 from PySide6.QtCore import QObject, QTimer, Signal
@@ -48,6 +49,7 @@ class Updater(QObject):
     changed is emitted on every state change; info is the last check() result."""
 
     changed = Signal()
+    download_progress = Signal(int, int)  # bytes received, total bytes (0 when the server did not say)
     skills_changed = Signal(list)  # names of the skills the automatic skill update installed and saved
 
     def __init__(self, before_install: Callable[[str], None], parent=None, can_install: Optional[bool] = None,
@@ -58,6 +60,10 @@ class Updater(QObject):
         self.auto = auto
         self.state, self.info, self.error = IDLE, None, None
         self.installer: Optional[str] = None
+        self.downloaded = 0
+        self.download_total = 0
+        self._progress_at = 0.0
+        self.download_progress.connect(self._on_download_progress)
         self.clients: list[dict] = []
         self.install_when_ready = False  # set by auto mode or by a manual Update deferred until clients close
         self._ask: Optional[Callable[[list[dict]], Optional[bool]]] = None  # the Update button's question
@@ -76,6 +82,24 @@ class Updater(QObject):
 
     def _set(self, state: str, error: Optional[str] = None) -> None:
         self.state, self.error = state, error
+        self.changed.emit()
+
+    def _report_download(self, downloaded: int, total: int) -> None:
+        """Called by the download worker; Qt queues the signal onto the GUI thread."""
+        now = time.monotonic()
+        # A 64 KiB read would otherwise repaint dozens of times per second. Always
+        # keep the first and final readings so the bar starts at 0 and reaches 100%.
+        if downloaded not in (0, total) and now - self._progress_at < 0.05:
+            return
+        self._progress_at = now
+        self.download_progress.emit(downloaded, total)
+
+    def _on_download_progress(self, downloaded: int, total: int) -> None:
+        if self.state != DOWNLOADING:
+            return
+        manifest_size = int((self.info or {}).get("size") or 0)
+        self.downloaded = max(0, downloaded)
+        self.download_total = max(0, total) or manifest_size or self.download_total
         self.changed.emit()
 
     @property
@@ -150,9 +174,12 @@ class Updater(QObject):
             self._set(IDLE)
 
     def _download(self) -> None:
+        self.downloaded = 0
+        self.download_total = int((self.info or {}).get("size") or 0)
+        self._progress_at = 0.0
         self._set(DOWNLOADING)
         info = self.info
-        self.job = start(Job(lambda: updates.download(info), self._downloaded))
+        self.job = start(Job(lambda: updates.download(info, progress=self._report_download), self._downloaded))
 
     def _downloaded(self, res) -> None:
         self.job = None

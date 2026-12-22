@@ -6,6 +6,7 @@ import hashlib
 import io
 import os
 import sys
+import threading
 from pathlib import Path
 
 import pytest
@@ -28,6 +29,10 @@ def versioned_installer(monkeypatch):
 
 
 class Resp(io.BytesIO):
+    def __init__(self, data=b"", headers=None):
+        super().__init__(data)
+        self.headers = headers or {}
+
     def __enter__(self):
         return self
 
@@ -152,6 +157,29 @@ def test_download_verifies_the_sha256(tmp_path):
     assert open(path, "rb").read() == PAYLOAD and os.path.basename(path) == EXE
     n = len(seen)
     assert updates.download(info, str(tmp_path), opener) == path and len(seen) == n + 1  # reused: only the sums
+
+
+def test_download_reports_real_bytes_and_a_missing_content_length(tmp_path):
+    info, opener, _seen = release()
+    seen = []
+    updates.download(info, str(tmp_path), opener, progress=lambda done, total: seen.append((done, total)))
+    assert seen[0] == (0, 0) and seen[-1] == (len(PAYLOAD), 0)
+    assert [done for done, _total in seen] == sorted(done for done, _total in seen)
+    assert len(seen) >= 2
+
+    info, opener, _seen = release()
+    total_payload = b"x" * 70_000
+    files = {BASE + EXE: total_payload, BASE + updates.SUMS:
+             f"{hashlib.sha256(total_payload).hexdigest()}  {EXE}\n".encode()}
+
+    def with_length(req, timeout):
+        return Resp(files[req.full_url], {"Content-Length": str(len(files[req.full_url]))})
+
+    seen = []
+    updates.download(info, str(tmp_path), with_length, progress=lambda done, total: seen.append((done, total)))
+    assert seen[0] == (0, len(total_payload))
+    assert seen[-1] == (len(total_payload), len(total_payload))
+    assert any(0 < done < len(total_payload) for done, _total in seen)
 
 
 def test_download_accepts_the_legacy_installer_name(tmp_path):
@@ -326,7 +354,7 @@ def fake(monkeypatch):
     # the skill update of the same schedule (p6mcp.core_skills.run_updates, tested in test_shop)
     monkeypatch.setattr(U.core_skills, "run_updates",
                         lambda: st.update(skill_runs=st["skill_runs"] + 1) or st["skill_result"])
-    monkeypatch.setattr(U.updates, "download", lambda info: "C:/x/" + EXE)
+    monkeypatch.setattr(U.updates, "download", lambda info, progress=None: "C:/x/" + EXE)
     monkeypatch.setattr(U.updates, "client_servers", lambda: list(st["clients"]))
     monkeypatch.setattr(U.updates, "launch_install", lambda p: st["installed"].append(p) or "log")
     monkeypatch.setattr(U.updates, "stop_servers", lambda pids: st["stopped"].extend(pids) or st.update(clients=[]))
@@ -335,6 +363,37 @@ def fake(monkeypatch):
 
 def make_updater(fake, can_install=True, auto=True):
     return U.Updater(lambda v: fake["quit"].append(v), can_install=can_install, auto=lambda: auto)
+
+
+def test_updater_forwards_download_progress_to_the_window(qtbot, fake, monkeypatch):
+    from p6mcp.settings_app.about_pages import LogsPage
+    from p6mcp.settings_app.window import SettingsWindow
+    config.save({"language": "en"})
+
+    started = threading.Event()
+    release = threading.Event()
+
+    def download(info, progress=None):
+        progress(25, 100)
+        started.set()
+        release.wait(timeout=5)
+        return "C:/x/" + EXE
+
+    monkeypatch.setattr(U.updates, "download", download)
+    u = make_updater(fake)
+    win = SettingsWindow(updater=u)
+    qtbot.addWidget(win)
+    logs = win.page(LogsPage)
+    u.check()
+    qtbot.waitUntil(lambda: u.state == U.IDLE and u.newer, timeout=5000)
+    logs.update_btn.click()
+    assert started.wait(timeout=5)
+    qtbot.waitUntil(lambda: u.downloaded == 25 and u.download_total == 100, timeout=5000)
+    assert logs.progress.isVisibleTo(logs) and logs.progress.value() == 25
+    assert logs.progress_detail.text() == "25 B of 100 B downloaded · 25%"
+    assert logs.update_btn.text() == "Updating..."
+    release.set()
+    qtbot.waitUntil(lambda: u.state == U.INSTALLING, timeout=5000)
 
 
 def test_auto_update_installs_when_free(qtbot, fake):
