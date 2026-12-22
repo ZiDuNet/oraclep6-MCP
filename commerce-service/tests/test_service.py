@@ -32,6 +32,48 @@ def test_username_and_device_return_after_login(client):
         'device_id': 'test-browser-device', 'device_code': challenge['device_code']}).status_code == 200
 
 
+def test_login_skips_the_form_when_the_browser_is_already_signed_in(client):
+    from urllib.parse import urlencode
+
+    make_user(client, "local-user")
+    login(client, "local-user", "planner-password-2026")
+    target = "/activate?" + urlencode({"code": "ABCD-1234"})
+    skipped = client.get("/login", params={"next": target}, follow_redirects=False)
+    assert skipped.status_code == 303
+    assert skipped.headers["location"] == target
+    # switch=1 asks for the form anyway: the way to sign in as another account.
+    form = client.get("/login", params={"next": target, "switch": 1})
+    assert form.status_code == 200 and 'name="password"' in form.text
+    assert 'name="next" value="/activate?code=ABCD-1234"' in form.text
+
+
+def test_login_next_stays_on_this_site(client):
+    login(client)
+    for bad in ("//evil.example", "https://evil.example/", "/\\evil.example", "evil"):
+        skipped = client.get("/login", params={"next": bad}, follow_redirects=False)
+        assert skipped.status_code == 303
+        assert skipped.headers["location"] == "/account"
+
+
+def test_device_login_from_a_browser_that_is_already_signed_in(client):
+    make_user(client, "local-user")
+    login(client, "local-user", "planner-password-2026")
+    started = client.post("/api/v1/auth/device", json={
+        "device_id": "signed-in-browser-device", "device_name": "desktop"}).json()
+    target = "/activate?code=" + started["user_code"]
+    opened = client.get("/login", params={"next": target}, follow_redirects=False)
+    assert opened.status_code == 303 and opened.headers["location"] == target
+    page = client.get(opened.headers["location"])
+    assert page.status_code == 200 and started["user_code"] in page.text and "确认授权" in page.text
+    # The confirm page still offers signing in as another account.
+    assert "/login?switch=1&amp;next=" in page.text
+    confirmed = client.post("/activate", data={"user_code": started["user_code"]})
+    assert "已确认本机授权" in confirmed.text
+    token = client.post("/api/v1/auth/token", json={
+        "device_code": started["device_code"], "device_id": "signed-in-browser-device"})
+    assert token.status_code == 200
+
+
 def test_device_start_rejects_invalid_identifier_with_400(client):
     response = client.post(
         "/api/v1/auth/device",

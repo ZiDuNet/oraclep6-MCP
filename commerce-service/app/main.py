@@ -333,23 +333,34 @@ def download_release(release_id: int):
     return FileResponse(path, filename=release["file_name"], media_type="application/octet-stream")
 
 
+def next_page(next: str) -> str:
+    """Where to go after login: a path on this site, never another origin."""
+    return next if next.startswith("/") and not next.startswith("//") and "\\" not in next else "/account"
+
+
 @app.get("/login", response_class=HTMLResponse)
-def login_page(request: Request, next: str = "/account"):
-    return render(request, "login.html", next=next if next.startswith("/") else "/account")
+def login_page(request: Request, next: str = "/account", switch: int = 0):
+    target = next_page(next)
+    # This browser is already signed in: go straight on to the next page, for example the desktop app's
+    # /activate?code=..., instead of asking for the same password again. switch=1 asks for the form to sign in
+    # as another account.
+    if not switch and current_user(request):
+        return RedirectResponse(target, 303)
+    return render(request, "login.html", next=target)
 
 
 @app.post("/login")
 def login(request: Request, email: str = Form(), password: str = Form(), next: str = Form("/account")):
+    target = next_page(next)
     login_key = f"{request.client.host if request.client else 'local'}:{email.strip().lower()}"
     if not begin_login_attempt(login_key):
-        return render(request, "login.html", error="登录尝试过于频繁，请五分钟后再试", next=next)
+        return render(request, "login.html", error="登录尝试过于频繁，请五分钟后再试", next=target)
     with db.transaction(immediate=True) as con:
         user = con.execute("SELECT * FROM users WHERE email=?", (email.strip().lower(),)).fetchone()
         if not user or not user["active"] or not verify_password(password, user["password_hash"]):
-            return render(request, "login.html", error="用户名、邮箱或密码错误", next=next, email=email)
+            return render(request, "login.html", error="用户名、邮箱或密码错误", next=target, email=email)
         session = create_web_session(con, user["id"])
     clear_login_attempts(login_key)
-    target = next if next.startswith("/") and not next.startswith("//") and "\\" not in next else "/account"
     response = RedirectResponse(target, 303)
     response.set_cookie(
         "p6c_session", session, max_age=7 * 86400, httponly=True, samesite="lax", secure=settings.cookie_secure
