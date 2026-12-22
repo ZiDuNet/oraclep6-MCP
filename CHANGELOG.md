@@ -5,6 +5,17 @@ All notable changes to MCP for Primavera P6 (called P6 MCP before 2.0). The form
 
 ## [Unreleased]
 
+## [4.5.8] - 2026-12-22
+
+4.5.8: the "Clients on this PC" section of the MCP clients page is a compact table again. All 4.5.7 calls work as they did. 104 tools.
+
+### Changed
+
+- "Clients on this PC" is a dense four-column table (client, status, P6 skills, configuration file) again: every client shows the path of its configuration file (monospace, middle-elided, full path in the tooltip) and the header counts the installed and registered clients. Rows are coloured by state; when no client is installed, the first row is selected so its details are still shown.
+- The selected client's details sit right below the table: its state, the P6 skills status with the Install skills / Remove skills buttons on the same row, the Doubao connector and the notice of a legacy entry. The skill buttons only appear for installed clients.
+- The principal action of each settings page (Register on MCP clients, Test connection on Database, ...) is now drawn in the accent colour: the window repolishes the button after marking it primary.
+- Reading the running processes for the client list no longer fails when `tasklist` prints window titles in a non-UTF-8 code page.
+
 ## [4.5.7] - 2026-12-22
 
 4.5.7: the Windows apps and the installer carry the PrimaPilot name everywhere. All 4.5.6 calls work as they did. 104 tools.

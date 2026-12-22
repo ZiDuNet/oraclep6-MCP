@@ -282,6 +282,9 @@ class SettingsWindow(QMainWindow):
             button = getattr(page, preferred.get(PAGES[index][0], ""), None)
             if button is not None:
                 button.setProperty("primary", True)
+                # Qt does not re-read a dynamic property for the style sheet on its own: repolish the button.
+                button.style().unpolish(button)
+                button.style().polish(button)
 
     def _populate_nav(self) -> None:
         self.nav.clear()

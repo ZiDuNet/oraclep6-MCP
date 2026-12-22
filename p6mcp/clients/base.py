@@ -84,11 +84,13 @@ def _running_names() -> set[str]:
     if sys.platform != "win32":
         return set()
     try:
-        out = subprocess.run(["tasklist", "/FO", "CSV", "/NH"], capture_output=True, text=True, timeout=10,
-                             creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0)).stdout
+        out = subprocess.run(["tasklist", "/FO", "CSV", "/NH"], capture_output=True, timeout=10,
+                             creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0)).stdout or b""
     except (OSError, subprocess.SubprocessError):
         return set()
-    return {line.split('","')[0].strip('"').lower() for line in out.splitlines() if line.startswith('"')}
+    # The CSV holds window titles in the system code page (not always UTF-8): image names are ASCII.
+    text = out.decode("utf-8", errors="replace")
+    return {line.split('","')[0].strip('"').lower() for line in text.splitlines() if line.startswith('"')}
 
 
 class Adapter:

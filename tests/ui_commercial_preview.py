@@ -117,7 +117,7 @@ if options.shot:
             raise RuntimeError(f"无法保存界面截图：{shot}")
         print(f"preview screenshot: {shot}")
         for row in range(client_page.table.rowCount()):
-            print("client config:", client_page.table.item(row, 0).text(), client_page.table.item(row, 2).text())
+            print("client config:", client_page.table.item(row, 0).text(), client_page.table.item(row, 3).text())
         window.close()
         app.quit()
 

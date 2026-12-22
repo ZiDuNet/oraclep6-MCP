@@ -365,7 +365,8 @@ def make_updater(fake, can_install=True, auto=True):
     return U.Updater(lambda v: fake["quit"].append(v), can_install=can_install, auto=lambda: auto)
 
 
-def test_updater_forwards_download_progress_to_the_window(qtbot, fake, monkeypatch):
+def test_updater_forwards_download_progress_to_the_window(qtbot, env, fake, monkeypatch):  # noqa: F811
+    """The window's clients scan reads the fake profile of env: the real client folders are never touched."""
     from p6mcp.settings_app.about_pages import LogsPage
     from p6mcp.settings_app.window import SettingsWindow
     config.save({"language": "en"})

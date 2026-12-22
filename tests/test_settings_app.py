@@ -307,6 +307,33 @@ def test_clients_page_installs_skills(qtbot, env, tmp_path):
     assert not page.skill_btn.isEnabled() and "nothing to install" in page.skill_state.text()
 
 
+def test_clients_table_lists_the_path_status_and_skills(qtbot, env, tmp_path):
+    os.makedirs(tmp_path / "User" / ".cursor")
+    os.makedirs(tmp_path / "Roaming" / "Claude")
+    w = make(qtbot, {"language": "en", "tool_profile": "full", "core_skills_installed": True, "custom_skills": []})
+    page = w.page(ClientsPage)
+
+    def rows() -> dict:
+        return {page.table.item(r, 0).data(Qt.ItemDataRole.UserRole): r for r in range(page.table.rowCount())}
+
+    assert page.table.horizontalHeaderItem(3).text() == "Configuration file"
+    assert page.table.item(rows()["cursor"], 1).text() == "Not registered"
+    assert page.table.item(rows()["cursor"], 2).text() == "Not installed"
+    assert page.table.item(rows()["cursor"], 3).text() == str(tmp_path / "User" / ".cursor" / "mcp.json")
+    assert page.table.item(rows()["claude_desktop"], 2).text() == "Built in"
+    assert page.table.item(rows()["vscode"], 1).text() == "Not installed"
+    assert page.table.item(rows()["vscode"], 2).text() == "-"
+    assert page.selected() == "claude_desktop"  # the first installed client is selected at once
+    assert page.summary.text() == "Installed: 2 · Registered: 0"
+    page.select("cursor")
+    assert page.register()
+    qtbot.waitUntil(lambda: page.job is None, timeout=15000)
+    assert page.table.item(rows()["cursor"], 1).text() == "Registered"
+    assert page.summary.text() == "Installed: 2 · Registered: 1"
+    page.select("gemini")
+    assert page.selected() == "gemini" and page.status().state == "not_installed"
+
+
 def test_clients_page_installs_skills_to_an_unlisted_client(qtbot, env, tmp_path, monkeypatch):
     skill = {"name": "float-check", "title": "Float check", "description": "Float check. Use when asked.",
              "args": [], "template": "Run p6_float_analysis.", "enabled": True}

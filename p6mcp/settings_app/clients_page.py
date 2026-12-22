@@ -10,19 +10,21 @@ import os
 from typing import Optional
 
 from PySide6.QtCore import Qt, QTimer, QUrl
-from PySide6.QtGui import QDesktopServices, QGuiApplication
-from PySide6.QtWidgets import (QComboBox, QFileDialog, QFrame, QHBoxLayout, QLabel, QListWidget,
-                               QListWidgetItem, QPlainTextEdit, QPushButton, QVBoxLayout, QWidget)
+from PySide6.QtGui import QBrush, QColor, QDesktopServices, QFont, QGuiApplication
+from PySide6.QtWidgets import (QAbstractItemView, QComboBox, QFileDialog, QFrame, QHBoxLayout, QHeaderView, QLabel,
+                               QPlainTextEdit, QPushButton, QSizePolicy, QTableWidget, QTableWidgetItem, QVBoxLayout,
+                               QWidget)
 
 from p6mcp import clients, commercial, config, credentials, runtime, skills
 from p6mcp.clients import files
-from p6mcp.i18n import tr
+from p6mcp.i18n import language, tr
 from p6mcp.settings_app import a11y
 from p6mcp.settings_app.cards import mono_font
 from p6mcp.jsonc import JsoncError
-from p6mcp.settings_app.common import Job, ask, group, note, pill, start
+from p6mcp.settings_app.common import COLORS, Job, ask, group, note, pill, start
 
-STATE_LEVEL = {"registered": "ok", "outdated": "warn", "error": "error", "not_registered": "info"}
+STATE_LEVEL = {"registered": "ok", "outdated": "warn", "error": "error", "not_registered": "info",
+               "not_installed": "idle"}
 
 
 class SkillFolderAdapter(clients.Adapter):
@@ -39,12 +41,17 @@ class SkillFolderAdapter(clients.Adapter):
 
 class ClientsPage(QWidget):
     KINDS = (("stdio", "cl.snippet.stdio"), ("http", "cl.snippet.http"), ("vscode", "cl.snippet.vscode"))
+    MIN_ROWS = 4  # rows shown while the scan runs or when few clients are installed
+    MAX_ROWS = 8  # rows shown at once; further clients scroll inside the table
 
     def __init__(self, win):
         super().__init__()
         self.win = win
         self.statuses: list = []
         self.job: Optional[Job] = None
+        fm = self.fontMetrics()
+        self.row_height = fm.height() + 16
+        self.header_height = fm.height() + 20
         lay = QVBoxLayout(self)
         lay.setContentsMargins(0, 0, 8, 16)
         lay.setSpacing(16)
@@ -55,44 +62,52 @@ class ClientsPage(QWidget):
         clients_section = QFrame()
         clients_section.setProperty("clientsPanel", True)
         section_layout = QVBoxLayout(clients_section)
-        section_layout.setContentsMargins(18, 16, 18, 16)
-        section_layout.setSpacing(12)
+        section_layout.setContentsMargins(18, 14, 18, 16)
+        section_layout.setSpacing(10)
         heading = QHBoxLayout()
+        heading.setSpacing(10)
         title = QLabel(tr("cl.detected"))
         title.setObjectName("sectionTitle")
         heading.addWidget(title)
+        self.summary = QLabel()
+        self.summary.setObjectName("clientSummary")
+        heading.addWidget(self.summary)
         heading.addStretch(1)
         self.scan_btn = QPushButton(tr("cl.rescan"))
         self.scan_btn.clicked.connect(self.rescan)
         heading.addWidget(self.scan_btn)
         section_layout.addLayout(heading)
 
-        self.table = QListWidget()
-        self.table.setObjectName("clientList")
-        self.table.setSelectionMode(QListWidget.SelectionMode.SingleSelection)
-        self.table.setMinimumHeight(self.fontMetrics().height() * 9)
-        self.table.setMaximumHeight(self.fontMetrics().height() * 15)
-        self.table.currentItemChanged.connect(lambda _current, _previous: self._show_selected())
+        self.table = QTableWidget(0, 4)
+        self.table.setObjectName("clientTable")
+        self.table.setHorizontalHeaderLabels([tr("cl.col.client"), tr("cl.col.status"),
+                                              tr("cl.col.skills"), tr("cl.col.file")])
+        self.table.setShowGrid(False)
+        self.table.setAlternatingRowColors(True)
+        self.table.setWordWrap(False)
+        self.table.setTextElideMode(Qt.TextElideMode.ElideMiddle)
+        self.table.setSelectionBehavior(QAbstractItemView.SelectionBehavior.SelectRows)
+        self.table.setSelectionMode(QAbstractItemView.SelectionMode.SingleSelection)
+        self.table.setEditTriggers(QAbstractItemView.EditTrigger.NoEditTriggers)
+        self.table.setVerticalScrollMode(QAbstractItemView.ScrollMode.ScrollPerPixel)
+        self.table.setHorizontalScrollMode(QAbstractItemView.ScrollMode.ScrollPerPixel)
+        vh = self.table.verticalHeader()
+        vh.setVisible(False)
+        vh.setDefaultSectionSize(self.row_height)
+        hh = self.table.horizontalHeader()
+        hh.setFixedHeight(self.header_height)
+        hh.setHighlightSections(False)
+        hh.setSectionResizeMode(0, QHeaderView.ResizeMode.ResizeToContents)
+        hh.setSectionResizeMode(1, QHeaderView.ResizeMode.ResizeToContents)
+        hh.setSectionResizeMode(2, QHeaderView.ResizeMode.ResizeToContents)
+        hh.setSectionResizeMode(3, QHeaderView.ResizeMode.Stretch)
+        self.table.itemSelectionChanged.connect(self._show_selected)
         a11y.name(self.table, tr("cl.detected"))
+        self._fit_table()
         section_layout.addWidget(self.table)
 
-        self.detail_panel = QFrame()
-        self.detail_panel.setObjectName("clientDetail")
-        detail_layout = QVBoxLayout(self.detail_panel)
-        detail_layout.setContentsMargins(18, 15, 18, 15)
-        detail_layout.setSpacing(10)
-        detail_top = QHBoxLayout()
-        self.detail_title = QLabel()
-        self.detail_title.setObjectName("clientDetailTitle")
-        detail_top.addWidget(self.detail_title)
-        detail_top.addStretch(1)
-        self.detail_badge = a11y.live(QLabel())
-        detail_top.addWidget(self.detail_badge)
-        detail_layout.addLayout(detail_top)
-        self.state = a11y.live(QLabel())
-        self.state.setWordWrap(True)
-        detail_layout.addWidget(self.state)
         row = QHBoxLayout()
+        row.setSpacing(8)
         self.reg_btn = QPushButton(tr("cl.register"))
         self.reg_btn.clicked.connect(self.register)
         self.unreg_btn = QPushButton(tr("cl.unregister"))
@@ -104,7 +119,16 @@ class ClientsPage(QWidget):
         for b in (self.reg_btn, self.unreg_btn, self.ignore_btn, self.open_btn):
             row.addWidget(b)
         row.addStretch(1)
-        detail_layout.addLayout(row)
+        section_layout.addLayout(row)
+
+        self.detail_panel = QFrame()
+        self.detail_panel.setObjectName("clientDetail")
+        detail_layout = QVBoxLayout(self.detail_panel)
+        detail_layout.setContentsMargins(14, 12, 14, 12)
+        detail_layout.setSpacing(8)
+        self.state = a11y.live(QLabel())
+        self.state.setWordWrap(True)
+        detail_layout.addWidget(self.state)
         self.connector = QWidget()
         connector_row = QHBoxLayout(self.connector)
         connector_row.setContentsMargins(0, 0, 0, 0)
@@ -123,18 +147,25 @@ class ClientsPage(QWidget):
         detail_layout.addWidget(self.connector)
         self.connector_timer = QTimer(self, interval=2000)
         self.connector_timer.timeout.connect(self._update_connector)
+        skill_row = QHBoxLayout()
+        skill_row.setSpacing(8)
         self.skill_state = a11y.live(QLabel())  # P6 skills (p6mcp.skills) as folders in the client's skills folder
         self.skill_state.setWordWrap(True)
-        detail_layout.addWidget(self.skill_state)
-        crow = QHBoxLayout()
         self.skill_btn = QPushButton(tr("cl.skill.install"))
         self.skill_btn.clicked.connect(self.install_skills)
         self.skill_remove_btn = QPushButton(tr("cl.skill.remove"))
         self.skill_remove_btn.clicked.connect(self.remove_skills)
-        crow.addWidget(self.skill_btn)
-        crow.addWidget(self.skill_remove_btn)
-        crow.addStretch(1)
-        detail_layout.addLayout(crow)
+        skill_buttons = QWidget()  # its natural width also when skill_state is hidden
+        skill_buttons.setSizePolicy(QSizePolicy.Policy.Fixed, QSizePolicy.Policy.Preferred)
+        skill_buttons_row = QHBoxLayout(skill_buttons)
+        skill_buttons_row.setContentsMargins(0, 0, 0, 0)
+        skill_buttons_row.setSpacing(8)
+        skill_buttons_row.addWidget(self.skill_btn)
+        skill_buttons_row.addWidget(self.skill_remove_btn)
+        self.skill_buttons = skill_buttons
+        skill_row.addWidget(self.skill_state, 1)
+        skill_row.addWidget(skill_buttons, 0, Qt.AlignmentFlag.AlignTop)
+        detail_layout.addLayout(skill_row)
         lrow = QHBoxLayout()
         self.legacy = a11y.live(QLabel())
         self.legacy.setWordWrap(True)
@@ -220,36 +251,88 @@ class ClientsPage(QWidget):
     def refresh(self) -> None:
         keep = self.selected()
         self.table.blockSignals(True)
-        self.table.clear()
-        for st in self.statuses:
-            text = tr("cl.state." + st.state) + (" " + tr("cl.running") if st.running else "")
+        self.table.setRowCount(len(self.statuses))
+        plain = not a11y.high_contrast()  # high contrast: the system's text colour only
+        muted = QBrush(a11y.muted_color(self.palette()))
+        name_font = QFont(self.font())
+        name_font.setWeight(QFont.Weight.DemiBold)
+        path_font = mono_font(self.font())
+        for r, st in enumerate(self.statuses):
+            installed = st.state != clients.NOT_INSTALLED
             connector = st.client == 'doubao' and st.transport == 'http'
+            name = QTableWidgetItem(st.name)
+            name.setData(Qt.ItemDataRole.UserRole, st.client)
+            name.setFont(name_font)
+            if plain and not installed:
+                name.setForeground(muted)
+            self.table.setItem(r, 0, name)
+            text = tr("cl.state." + st.state)
             if connector and st.state == clients.REGISTERED:
                 text = '已启用本机 HTTP'
-            item = QListWidgetItem(f"{st.name}    {text}")
-            item.setData(Qt.ItemDataRole.UserRole, st.client)
-            item.setToolTip(st.path or "")
-            self.table.addItem(item)
+            elif st.running:
+                text += ("" if language() == "zh" else " ") + tr("cl.running")  # （运行中） needs no space
+            status = QTableWidgetItem(text)
+            if plain:
+                level = STATE_LEVEL.get(st.state, "idle")
+                status.setForeground(muted if not installed else QBrush(QColor(COLORS[level][0])))
+            self.table.setItem(r, 1, status)
+            skills_text, skills_level = self._skills_cell(st)
+            skills_item = QTableWidgetItem(skills_text)
+            if plain:
+                skills_item.setForeground(muted if skills_level == "idle"
+                                          else QBrush(QColor(COLORS[skills_level][0])))
+            self.table.setItem(r, 2, skills_item)
+            display = clients.get(st.client).skills_dir() if connector else st.path
+            path = QTableWidgetItem(display or "")
+            path.setFont(path_font)
+            path.setToolTip(display or "")
+            if plain:
+                path.setForeground(muted)
+            self.table.setItem(r, 3, path)
             if st.client == keep:
-                self.table.setCurrentItem(item)
-        if self.selected() is None:
-            first = next((item for item, st in zip(
-                (self.table.item(i) for i in range(self.table.count())), self.statuses, strict=True
-            ) if st.state != clients.NOT_INSTALLED), None)
-            if first is not None:
-                self.table.setCurrentItem(first)
+                self.table.selectRow(r)
+        if self.selected() is None and self.statuses:
+            first = next((r for r, st in enumerate(self.statuses) if st.state != clients.NOT_INSTALLED), 0)
+            self.table.selectRow(first)
         self.table.blockSignals(False)
+        self._fit_table()
+        self._update_summary()
         self._show_selected()
 
+    def _fit_table(self) -> None:
+        """Height for the rows found: MIN_ROWS at least, MAX_ROWS at most (the rest scrolls inside)."""
+        rows = max(self.MIN_ROWS, min(len(self.statuses), self.MAX_ROWS))
+        self.table.setFixedHeight(self.header_height + rows * self.row_height + 4)
+
+    def _update_summary(self) -> None:
+        installed = sum(st.state != clients.NOT_INSTALLED for st in self.statuses)
+        registered = sum(st.state == clients.REGISTERED for st in self.statuses)
+        self.summary.setText(tr("cl.summary", installed=installed, registered=registered) if self.statuses else "")
+
+    @staticmethod
+    def _skills_cell(st) -> tuple[str, str]:
+        """Short text and status level of the P6 skills column of a client row."""
+        if st.state == clients.NOT_INSTALLED:
+            return "-", "idle"
+        if st.skills == clients.SKILLS_INSTALLED:
+            return tr("cl.tbl.skills.installed"), "ok"
+        if st.skills == clients.SKILLS_OUTDATED:
+            return tr("cl.tbl.skills.outdated"), "warn"
+        if st.skills == clients.SKILLS_NONE:
+            return tr("cl.tbl.skills.none"), "idle"
+        if clients.get(st.client).prompts_native:
+            return tr("cl.tbl.skills.native"), "info"
+        return "-", "idle"
+
     def selected(self) -> Optional[str]:
-        item = self.table.currentItem()
+        rows = self.table.selectionModel().selectedRows()
+        item = self.table.item(rows[0].row(), 0) if rows else None
         return item.data(Qt.ItemDataRole.UserRole) if item else None
 
     def select(self, client_id: str) -> None:
-        for row in range(self.table.count()):
-            item = self.table.item(row)
-            if item.data(Qt.ItemDataRole.UserRole) == client_id:
-                self.table.setCurrentItem(item)
+        for row in range(self.table.rowCount()):
+            if self.table.item(row, 0).data(Qt.ItemDataRole.UserRole) == client_id:
+                self.table.selectRow(row)
                 return
 
     def status(self):
@@ -259,12 +342,6 @@ class ClientsPage(QWidget):
     def _show_selected(self) -> None:
         st = self.status()
         installed = bool(st and st.state != clients.NOT_INSTALLED)
-        self.detail_title.setText(st.name if st else "选择一个 AI 客户端")
-        if st:
-            pill(self.detail_badge, STATE_LEVEL.get(st.state, "idle"), tr("cl.state." + st.state))
-        else:
-            self.detail_badge.clear()
-            self.detail_badge.setStyleSheet("")
         self.reg_btn.setEnabled(bool(st and st.state in (clients.NOT_REGISTERED, clients.OUTDATED)))
         a11y.retext(self.reg_btn, tr("cl.repair") if st and st.state == clients.OUTDATED else tr("cl.register"))
         is_doubao = bool(st and st.client == 'doubao' and st.transport == 'http')
@@ -379,6 +456,7 @@ class ClientsPage(QWidget):
         self.skill_btn.setToolTip(tip)
         self.skill_remove_btn.setToolTip(tip)
         self.skill_state.setVisible(installed)
+        self.skill_buttons.setVisible(installed)
         if not installed:
             return
         if not offered:

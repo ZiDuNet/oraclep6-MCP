@@ -56,6 +56,18 @@ def test_nothing_installed(home):
     assert {s.client: s.state for s in clients.scan()} == {a.id: clients.NOT_INSTALLED for a in clients.ADAPTERS}
 
 
+def test_running_processes_read_in_any_code_page(monkeypatch):
+    """tasklist prints window titles in the system code page: image names still read, never raise."""
+    from types import SimpleNamespace
+
+    from p6mcp.clients import base
+    output = ('"chrome.exe","1234","Console","1","50,000 K"\r\n'
+              '"CURSOR.EXE","4321","Console","1","40,000 K","系统标题"\r\n').encode("gb18030")
+    monkeypatch.setattr(base.sys, "platform", "win32")
+    monkeypatch.setattr(base.subprocess, "run", lambda *a, **k: SimpleNamespace(stdout=output))
+    assert base._running_names() == {"chrome.exe", "cursor.exe"}
+
+
 def test_workbuddy_install_keeps_user_servers(home):
     ad = clients.get('workbuddy')
     put(ad.config_path(), CLAUDE)

@@ -268,12 +268,19 @@ def stylesheet() -> str:
     #shopGate {{ background: white; border: 1px solid {BORDER}; border-radius: 8px; }}
     QFrame[clientsPanel="true"] {{ background: {WHITE}; border: 1px solid {BORDER}; border-radius: 12px; }}
     #sectionTitle {{ font-size: 16px; font-weight: 650; }}
-    #clientList {{ background: transparent; border: 0; outline: 0; padding: 0; }}
-    #clientList::item {{ border: 1px solid transparent; border-radius: 7px; padding: 10px 12px; margin: 2px 0; }}
-    #clientList::item:hover {{ background: #eef4f8; }}
-    #clientList::item:selected {{ background: #dfeef8; color: {INK}; border-color: #b8d3e5; }}
+    #clientSummary {{ color: {MUTED}; font-size: 12px; }}
+    #clientTable {{
+        background: {WHITE}; alternate-background-color: #f7fafc; border: 1px solid {BORDER};
+        border-radius: 8px; outline: 0;
+    }}
+    #clientTable::item {{ padding: 0 10px; border: 0; }}
+    #clientTable::item:hover {{ background: #eef5fa; }}
+    #clientTable::item:selected {{ background: #d9ecf8; color: {INK}; }}
+    #clientTable QHeaderView::section {{
+        background: #f3f7fa; color: {MUTED}; border: 0; border-bottom: 1px solid {BORDER};
+        padding: 6px 10px; font-weight: 600;
+    }}
     #clientDetail {{ background: #f7f9fb; border: 1px solid {BORDER}; border-radius: 9px; }}
-    #clientDetailTitle {{ font-size: 17px; font-weight: 650; }}
     #shopGateTitle {{ font-size: 20px; font-weight: 650; }}
     #shopGateText {{ color: {MUTED}; font-size: 13px; }}
     #shopSearch {{ min-height: 32px; }}
