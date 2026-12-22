@@ -199,6 +199,27 @@ def test_install_update_and_remove_skills(home, cid, folder):
     assert os.listdir(d / "p6-delay-check") == ["my-notes.md"]
 
 
+def test_skills_written_before_the_rebrand_are_still_ours_and_get_refreshed(home):
+    """Builds before the PrimaPilot rename left the P6 MCP Settings marker: an upgrade must refresh those folders,
+    not report them as outdated forever while treating them as the user's own skills."""
+    legacy = "<!-- p6mcp skill: written by P6 MCP Settings, overwritten on the next install -->"
+    assert legacy in skills.LEGACY_MARKERS
+    ad = clients.get("cursor")
+    ad.install_skills("full", True)
+    root = home.joinpath(*SHARED)
+    assert ad.skills_state("full", True) == clients.SKILLS_INSTALLED
+    for name in FOLDERS:  # what the previous release left behind
+        md = root / name / "SKILL.md"
+        md.write_text(md.read_text(encoding="utf-8").replace(skills.MARKER, legacy), encoding="utf-8")
+    assert skills.written_files((root / FOLDERS[0] / "SKILL.md").read_text(encoding="utf-8"))[0] == "SKILL.md"
+    assert ad.skills_state("full", True) == clients.SKILLS_OUTDATED
+    assert set(FOLDERS) <= set(ad._ours())
+    res = ad.install_skills("full", True)
+    assert res["skipped"] == [] and sorted(res["written"]) == sorted(FOLDERS)
+    assert ad.skills_state("full", True) == clients.SKILLS_INSTALLED
+    assert skills.MARKER in (root / FOLDERS[0] / "SKILL.md").read_text(encoding="utf-8")
+
+
 def test_reference_files_follow_the_skill(home):
     from p6mcp import config, settings_logic
     item = {"name": "refs", "title": "Refs", "description": "Reads two files. Use when testing.", "args": [],

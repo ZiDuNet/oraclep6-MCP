@@ -21,6 +21,7 @@ All notable changes to MCP for Primavera P6 (called P6 MCP before 2.0). The form
 - Install folder with a space: the installer and the programs keep a space-free directory junction `C:\P6MCP` -> `...\Programs\P6 MCP`; MCP entries use `C:\P6MCP\p6mcp-server.exe`, an entry written with either path is recognized as current, and the junction is removed on uninstall. A broken junction left behind by an earlier installation whose folder is gone (for example a removed machine-wide install) is replaced instead of being kept; a real folder or a link to another folder that still exists is never touched. The installer runs `p6mcp-server setup alias` / `setup unalias` for this.
 - Installer: one "register with the AI clients found on this PC" entry runs `clients install-all`; Doubao keeps its own optional switch.
 - Tests: the server is imported with the session's full-profile configuration, so a test's own `P6MCP_CONFIG` can no longer freeze the wrong start-up profile.
+- Skills installed by builds before the PrimaPilot rename (their `SKILL.md` carries the old "written by P6 MCP Settings" comment) are still recognized as PrimaPilot's own: an update or the one-click install refreshes them to the current set instead of leaving them reported as outdated and skipped as if the user had written them.
 
 ## [4.5.8] - 2026-12-22
 

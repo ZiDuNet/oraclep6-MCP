@@ -428,6 +428,9 @@ def prompt_text(skill: Skill, values: dict) -> str:
 
 # -- skill folders for the clients' skills folders
 MARKER = "<!-- p6mcp skill: written by PrimaPilot Settings, overwritten on the next install -->"
+# Skills installed before the PrimaPilot rename carry this comment. They are still ours: an upgrade refreshes
+# them instead of reporting them as outdated forever and mistaking them for skills the user wrote.
+LEGACY_MARKERS = ("<!-- p6mcp skill: written by P6 MCP Settings, overwritten on the next install -->",)
 FILES_RE = re.compile(r"<!-- p6mcp files: (\[.*?\]) -->")  # the reference files we wrote beside SKILL.md
 # P6 command files of PrimaPilot 1.4 to 1.7 (p6-<name>.md, .prompt.md), replaced by the skill folders
 
@@ -469,8 +472,9 @@ def skill_files(skill: Skill) -> dict[str, str]:
 
 
 def written_files(skill_md_text: str) -> list[str]:
-    """Files a PrimaPilot SKILL.md says it wrote beside it (SKILL.md first); [] when the marker is missing."""
-    if MARKER not in skill_md_text:
+    """Files a PrimaPilot SKILL.md says it wrote beside it (SKILL.md first); [] when the marker is missing.
+    The marker of builds before the PrimaPilot rename counts too."""
+    if not any(marker in skill_md_text for marker in (MARKER, *LEGACY_MARKERS)):
         return []
     m = FILES_RE.search(skill_md_text)
     try:
