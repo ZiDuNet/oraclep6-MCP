@@ -1,0 +1,95 @@
+{% extends "base.html" %}
+{% block admin_heading %}支付设置{% endblock %}
+{% block admin_content %}
+<p class="page-intro">配置易支付（Epay / 彩虹支付兼容，MD5 签名）商户信息，用于用户在个人中心自助购买订阅。保存后立即生效，无需重启服务；管理后台保存的配置优先于服务器环境变量 EPAY_*。</p>
+
+<div class="stat-grid">
+  <div class="stat"><span>在线支付状态</span><strong class="pay-state {{ payment.tone }}">{{ payment.state }}</strong><small>{% if payment.ready %}用户可在订单页跳转收银台完成支付{% else %}收银台入口已关闭，可继续使用人工确认收款{% endif %}</small></div>
+  <div class="stat"><span>配置来源</span><strong class="pay-state">{{ payment.source_label }}</strong><small>{% if payment.from_database %}由管理后台保存{% elif payment.source == 'environment' %}来自服务器环境变量 EPAY_*{% else %}尚未填写任何配置{% endif %}</small></div>
+  <div class="stat"><span>商户 ID（PID）</span><strong class="pay-mono">{{ payment.pid or '—' }}</strong><small>{{ payment.gateway or '网关地址未设置' }}</small></div>
+  <div class="stat"><span>上次保存（北京时间）</span><strong class="pay-mono">{{ payment.updated_local or '—' }}</strong><small>{{ payment.updated_by or '尚未在后台保存过' }}</small></div>
+</div>
+
+{% if payment.key_broken %}
+<div class="alert error">已保存的商户密钥无法解密（服务器数据目录中的 keys/epay-secret.key 可能丢失或被替换）。请在下方重新填写商户密钥并保存，否则无法发起支付。</div>
+{% elif not payment.ready %}
+<div class="alert error">{% if payment.gateway and payment.pid and payment.key_saved and not payment.enabled %}在线支付已停用：用户无法再跳转收银台，但已发起的支付回调仍会正常验签并开通订阅。{% elif payment.source == 'environment' and not payment.env_complete %}服务器环境变量中的易支付配置不完整（需要同时设置 EPAY_GATEWAY、EPAY_PID、EPAY_KEY），且后台尚未保存配置。请在下方填写完整信息并保存。{% elif payment.source == 'environment' %}服务器环境变量中的网关地址不是 https://，或配置不完整，无法发起支付。请在下方填写并保存。{% else %}在线支付尚未开通：用户在个人中心创建订单后无法跳转收银台，只能由管理员在「商品与订单」中人工确认收款。{% endif %}</div>
+{% endif %}
+
+{% if payment.source == 'environment' %}
+<div class="scheduled-banner">
+  <strong>当前使用环境变量配置</strong>
+  <span>正在使用服务器环境变量 EPAY_GATEWAY / EPAY_PID / EPAY_KEY（密钥不显示）。在下方填写并保存后，将切换为管理后台配置并优先于环境变量。</span>
+</div>
+{% endif %}
+
+<div class="content-grid">
+  <section class="panel">
+    <div class="panel-heading"><h2>易支付商户配置</h2><span>立即生效</span></div>
+    <form method="post" action="/admin/payments/save" autocomplete="off">
+      <input type="hidden" name="enabled" value="0">
+      <label class="check pay-switch"><input type="checkbox" name="enabled" value="1" {% if payment.enabled %}checked{% endif %}>启用在线支付（关闭后不再创建新的收银台跳转；已发起的支付回调仍会正常入账）</label>
+      <div class="form-grid">
+        <label>网关地址
+          <input name="gateway" id="pay-gateway" value="{{ payment.gateway }}" placeholder="https://pay.example.com" required spellcheck="false" autocapitalize="off">
+          <small class="field-hint">易支付商户后台给出的接口地址，必须是 https://。若复制到的是带 /submit.php 的完整地址，可直接粘贴，保存时会自动去掉。</small>
+        </label>
+        <label>商户 ID（PID）
+          <input name="pid" value="{{ payment.pid }}" placeholder="1001" required spellcheck="false" autocapitalize="off" pattern="[A-Za-z0-9_\-]{1,64}">
+          <small class="field-hint">商户后台的商户编号（pid），不是网站名称或邮箱。</small>
+        </label>
+      </div>
+      <label>商户密钥（Key）
+        <div class="secret-row">
+          <input type="password" name="key" id="pay-key" autocomplete="new-password" spellcheck="false" placeholder="{{ '已加密保存，留空表示不修改' if payment.key_saved else ('已保存的密钥无法解密，请重新填写' if payment.key_broken else '请输入商户密钥') }}">
+          <button class="btn secondary" type="button" data-reveal="pay-key" aria-controls="pay-key">显示</button>
+        </div>
+        <small class="field-hint">{% if payment.key_saved %}已加密保存（密文入库，密钥文件保存在服务器数据目录），页面与日志不会回显明文；留空表示保持原密钥不变。{% elif payment.key_from_env %}当前由服务器环境变量 EPAY_KEY 提供，不会显示；要在后台保存配置，需重新填写一次商户密钥。{% else %}在易支付商户后台复制，8 至 256 个字符，不含空格。{% endif %}</small>
+      </label>
+      <div class="pay-form-actions">
+        <button class="btn primary" type="submit">保存配置</button>
+        <button class="btn secondary" type="submit" formaction="/admin/payments/probe" formnovalidate>检测网关连通性</button>
+      </div>
+      <p class="form-note">「检测网关连通性」只检查上方填写的网关地址能否访问（网络与 TLS），不保存配置、不发送商户密钥、不发起任何扣款。</p>
+    </form>
+  </section>
+
+  <section class="panel">
+    <div class="panel-heading"><h2>回调与接入信息</h2><span>易支付协议 · MD5</span></div>
+    <p class="field-label">异步通知地址（notify_url）</p>
+    <div class="copy-row">
+      <code class="key-block" id="notify-url">{{ payment.notify_url }}</code>
+      <button class="btn small secondary" type="button" data-copy-target="notify-url">复制</button>
+    </div>
+    <p class="field-hint">每次下单会自动作为 notify_url 传给网关；若易支付商户后台要求登记异步通知地址，请填写上面这个地址。</p>
+    <dl class="pay-list">
+      <dt>同步回跳地址</dt><dd class="mono">{{ payment.return_url_pattern }}（每笔订单自动生成）</dd>
+      <dt>签名方式</dt><dd>MD5：去掉 sign、sign_type 与空值，按参数名 ASCII 升序拼接后直接追加商户密钥</dd>
+      <dt>支付方式</dt><dd>{% for value, label in payment.channels %}{{ label }}（{{ value }}）{% if not loop.last %}、{% endif %}{% endfor %}</dd>
+      <dt>金额核对</dt><dd>下单金额按元、最多两位小数传给网关；回调按分核对订单金额，不一致不会开通</dd>
+      <dt>开通规则</dt><dd>回调验签通过且金额一致后订单变为「已支付」；同套餐顺延到期日，其他套餐立即生效并顺延剩余时间，与后台手动办理使用同一套引擎</dd>
+    </dl>
+  </section>
+</div>
+
+<section class="panel top-space">
+  <div class="panel-heading"><h2>接入步骤</h2><span>约 5 分钟</span></div>
+  <ol class="pay-steps">
+    <li>在易支付商户平台找到「接口配置 / 商户信息」，取得<strong>网关地址</strong>、<strong>商户 ID（pid）</strong>和<strong>商户密钥（key）</strong>。</li>
+    <li>填入上方表单并点击「保存配置」。状态变为「已就绪」后，用户即可在个人中心下单并跳转收银台。</li>
+    <li>点击「检测网关连通性」，确认本服务所在服务器能访问网关。检测只访问网关首页，不会产生交易。</li>
+    <li>用一个低价商品实际支付一笔小额订单：下单 → 前往收银台 → 支付完成 → 订单自动变为「已支付」并开通订阅、写入办理记录。</li>
+    <li>若用户已付款但订单仍待支付（例如回调被拦截），在「商品与订单」核对该笔交易的流水号后点击「人工确认收款」；回调原文与流水号都会保留在订单中便于对账。</li>
+  </ol>
+</section>
+
+{% if payment.from_database %}
+<section class="panel top-space">
+  <div class="panel-heading"><h2>清除后台配置</h2><span>谨慎操作</span></div>
+  <p class="pay-danger-text">清除后本服务将不再使用后台保存的网关地址、商户 ID 与商户密钥（已生成的订单与支付流水不受影响）。{% if payment.env_complete %}服务器环境变量里有一份完整的易支付配置，清除后会改用环境变量。{% else %}服务器环境变量里没有完整的易支付配置，清除后在线支付将不可用，只能人工确认收款。{% endif %}</p>
+  <form method="post" action="/admin/payments/clear" data-confirm="确认清除后台保存的易支付配置？{{ '清除后将改用服务器环境变量中的配置。' if payment.env_complete else '清除后在线支付将不可用，只能人工确认收款。' }}">
+    <button class="btn danger">清除后台配置</button>
+  </form>
+</section>
+{% endif %}
+{% endblock %}

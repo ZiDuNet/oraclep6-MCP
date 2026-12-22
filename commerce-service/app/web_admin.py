@@ -11,6 +11,7 @@ from uuid import uuid4
 from fastapi import Depends, File, Form, HTTPException, Request, UploadFile
 from fastapi.responses import JSONResponse
 
+from . import payments
 from .db import iso
 from .main import admin, app, db, flash, render, settings, signer
 from .security import hash_password
@@ -50,6 +51,8 @@ AUDIT_LABELS = {
     "plan.update": "编辑套餐",
     "order.cancel": "取消订单",
     "order.manual_paid": "人工确认收款",
+    "payment.update": "修改支付配置",
+    "payment.clear": "清除支付配置",
     "release.publish": "发布软件版本",
     "release.update": "编辑软件版本",
     "release.revoke": "撤回软件版本",
@@ -755,6 +758,63 @@ def cancel_order(request: Request, order_id: int, user=Depends(admin)):
         con.execute("UPDATE orders SET status='cancelled',updated_at=? WHERE id=?", (iso(), order_id))
     db.audit(user["email"], "order.cancel", order["order_no"])
     return flash(request, "订单已取消，不能再通过支付回调开通权益")
+
+
+@app.get("/admin/payments")
+def payments_page(request: Request, user=Depends(admin)):
+    view = payments.admin_view(db, settings.public_url)
+    return render(request, "admin/payments.html", payment=view, user=user)
+
+
+@app.post("/admin/payments/save")
+def payments_save(
+    request: Request,
+    gateway: str = Form(""),
+    pid: str = Form(""),
+    key: str = Form(""),
+    enabled: int = Form(1),
+    user=Depends(admin),
+):
+    try:
+        if enabled not in (0, 1):
+            raise payments.PaymentConfigError("启用状态无效")
+        key_changed = bool((key or "").strip())
+        saved = payments.save_epay(
+            db, gateway=gateway, pid=pid, key=key, enabled=bool(enabled), actor=user["email"]
+        )
+        db.audit(
+            user["email"],
+            "payment.update",
+            "epay",
+            {
+                "gateway": saved.gateway,
+                "pid": saved.pid,
+                "enabled": saved.enabled,
+                "key_changed": key_changed,
+            },
+        )
+        return flash(request, "支付配置已保存并立即生效")
+    except payments.PaymentConfigError as exc:
+        return flash(request, f"支付配置保存失败：{exc}", True)
+
+
+@app.post("/admin/payments/probe")
+def payments_probe(request: Request, gateway: str = Form(""), user=Depends(admin)):
+    try:
+        target = payments.validate_gateway(gateway or payments.load_epay(db).gateway)
+    except payments.PaymentConfigError as exc:
+        return flash(request, f"网关检测失败：{exc}", True)
+    ok, message = payments.probe_gateway(target)
+    return flash(request, message if ok else f"网关检测失败：{message}", not ok)
+
+
+@app.post("/admin/payments/clear")
+def payments_clear(request: Request, user=Depends(admin)):
+    after = payments.clear_epay(db)
+    db.audit(user["email"], "payment.clear", "epay", {"fallback": after.source})
+    if after.configured:
+        return flash(request, "已清除后台支付配置，当前改用服务器环境变量中的易支付配置。")
+    return flash(request, "已清除后台支付配置，在线支付已关闭（未检测到完整的环境变量配置）。")
 
 
 @app.get("/admin/updates")

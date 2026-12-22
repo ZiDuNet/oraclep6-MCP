@@ -66,6 +66,7 @@ def test_pages_and_admin_authentication(client):
         "/admin/users",
         "/admin/skills",
         "/admin/commerce",
+        "/admin/payments",
         "/admin/updates",
         "/admin/audit",
         "/api/health",

@@ -17,7 +17,7 @@ from fastapi.responses import HTMLResponse, JSONResponse, RedirectResponse
 from fastapi.staticfiles import StaticFiles
 from fastapi.templating import Jinja2Templates
 
-from . import __version__
+from . import __version__, payments
 from .db import Database, iso
 from .security import Signer, verify_password
 from .services import catalog, create_user, create_web_session, group_names, subscription, web_user
@@ -340,6 +340,7 @@ def account(request: Request, user=Depends(member)):
         skills=skills,
         products=products,
         groups=groups,
+        payment_ready=payments.load_epay(db).configured,
         user=user,
     )
 

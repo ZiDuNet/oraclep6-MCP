@@ -362,3 +362,32 @@ details summary { cursor: pointer; font-weight: 600; color: var(--blue); }
   .sub-metrics { grid-template-columns: 1fr; }
   .day-row input { flex: 1 1 96px; }
 }
+
+/* 支付设置 */
+.stat strong.pay-state { font-size: 21px; line-height: 1.45; margin: 9px 0; }
+.stat strong.pay-state.ok { color: var(--green); }
+.stat strong.pay-state.warn { color: var(--orange); }
+.stat strong.pay-state.off { color: var(--muted); }
+.stat strong.pay-mono { font-size: 22px; line-height: 1.45; margin: 9px 0; font-family: "Cascadia Mono", Consolas, monospace; word-break: break-all; }
+.field-hint { display: block; margin-top: 6px; color: var(--muted); font-size: 11.5px; font-weight: 400; line-height: 1.65; }
+.pay-switch { display: flex; align-items: flex-start; white-space: normal; margin: 0 0 16px; padding: 10px 12px; border: 1px solid #d5e5f0; border-radius: 8px; background: #f6fafd; line-height: 1.6; }
+.pay-switch input { flex: 0 0 15px; margin-top: 2px; }
+.secret-row { display: flex; gap: 8px; align-items: stretch; margin-top: 6px; }
+.secret-row input { margin-top: 0; flex: 1; min-width: 0; }
+.secret-row .btn { flex: 0 0 auto; min-width: 68px; }
+.pay-form-actions { display: flex; flex-wrap: wrap; gap: 10px; margin: 4px 0 14px; }
+.copy-row { display: flex; gap: 8px; align-items: flex-start; }
+.copy-row .key-block { flex: 1; min-width: 0; margin: 0; }
+.copy-row .btn { flex: 0 0 auto; min-width: 64px; }
+.pay-list { margin: 16px 0 0; font-size: 12.5px; line-height: 1.65; }
+.pay-list dt { margin-top: 11px; color: var(--muted); font-size: 11.5px; font-weight: 600; }
+.pay-list dd { margin: 3px 0 0; color: #2c4252; word-break: break-word; }
+.pay-steps { margin: 0; padding-left: 20px; color: #37566b; font-size: 13px; line-height: 1.95; }
+.pay-steps li { margin-bottom: 4px; }
+.pay-steps strong { color: var(--ink); }
+.pay-danger-text { margin: 0 0 14px; color: #5d3b3b; font-size: 13px; line-height: 1.75; }
+@media (max-width: 700px) {
+  .secret-row { flex-wrap: wrap; }
+  .pay-form-actions .btn { flex: 1 1 auto; }
+  .copy-row { flex-wrap: wrap; }
+}

@@ -7,9 +7,9 @@
   <meta name="viewport" content="width=device-width,initial-scale=1">
   <title>{% block title %}PrimaPilot 服务中心{% endblock %}</title>
   <link rel="icon" href="/static/favicon.svg" type="image/svg+xml">
-  <link rel="stylesheet" href="/static/app.css?v=4">
+  <link rel="stylesheet" href="/static/app.css?v=5">
   <link rel="stylesheet" href="/static/plaza.css?v=2">
-  <script src="/static/app.js" defer></script>
+  <script src="/static/app.js?v=2" defer></script>
 </head>
 <body class="{% if user and user.role == 'admin' and request.url.path.startswith('/admin') %}admin-shell{% endif %}">
 {% if user and user.role == 'admin' and request.url.path.startswith('/admin') %}
@@ -23,6 +23,7 @@
     {{ navlink('/admin/skills', 'skills', '技能内容', request.url.path == '/admin/skills') }}
     <div class="nav-label">商业化</div>
     {{ navlink('/admin/commerce', 'orders', '商品与订单', request.url.path == '/admin/commerce') }}
+    {{ navlink('/admin/payments', 'payments', '支付设置', request.url.path == '/admin/payments') }}
     {{ navlink('/admin/updates', 'updates', '版本与更新', request.url.path == '/admin/updates') }}
     {{ navlink('/admin/audit', 'audit', '操作审计', request.url.path == '/admin/audit') }}
     <div class="sidebar-bottom"><a href="/account">个人中心 <span aria-hidden="true">↗</span></a><form method="post" action="/logout"><button class="link-button">退出登录</button></form></div>

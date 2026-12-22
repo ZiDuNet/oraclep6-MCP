@@ -16,6 +16,9 @@
   <span>{% for s in view.scheduled %}{{ s.plan_name }} · {{ s.starts_local[:10] }} 至 {{ s.expires_local[:10] }}（{{ s.days }} 天）{% if not loop.last %}；{% endif %}{% endfor %}</span>
 </div>
 {% endif %}
+{% if products and not payment_ready %}
+<div class="scheduled-banner"><strong>在线支付尚未开通</strong><span>创建订单后请联系管理员人工确认收款，由管理员为你开通订阅。</span></div>
+{% endif %}
 <div class="content-grid">
   <section class="panel span-two">
     <div class="panel-heading"><h2>订阅方案</h2><span>续期在现有有效期后顺延，套餐变更由管理员办理</span></div>

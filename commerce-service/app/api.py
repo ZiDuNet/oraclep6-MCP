@@ -3,7 +3,6 @@ from __future__ import annotations
 import hashlib
 import hmac
 import json
-import os
 import re
 import time
 import urllib.parse
@@ -13,6 +12,7 @@ from fastapi import Depends, Form, HTTPException, Query, Request
 from fastapi.responses import FileResponse, PlainTextResponse, RedirectResponse, Response
 from pydantic import BaseModel, Field
 
+from . import payments
 from .db import iso, now
 from .main import app, db, member, settings, signer
 from .security import entitlement_payload, epay_sign, epay_verify, token_hash
@@ -237,7 +237,8 @@ def get_skill(name: str, session=Depends(subscriber)):
 
 
 def epay_config() -> tuple[str, str, str]:
-    return (os.getenv("EPAY_GATEWAY", "").rstrip("/"), os.getenv("EPAY_PID", ""), os.getenv("EPAY_KEY", ""))
+    config = payments.load_epay(db)
+    return (config.gateway, config.pid, config.key)
 
 
 @app.post("/account/orders")
@@ -276,8 +277,7 @@ def order_page(request: Request, order_id: int, user=Depends(member)):
         order = con.execute("SELECT * FROM orders WHERE id=? AND user_id=?", (order_id, user["id"])).fetchone()
     if not order:
         raise HTTPException(404, "订单不存在")
-    gateway, pid, secret = epay_config()
-    configured = bool(gateway.startswith("https://") and pid and secret)
+    configured = payments.load_epay(db).configured
     return __import__("app.main", fromlist=["render"]).render(
         request, "order.html", order=order, user=user, configured=configured
     )
@@ -285,9 +285,10 @@ def order_page(request: Request, order_id: int, user=Depends(member)):
 
 @app.post("/account/orders/{order_id}/pay")
 def pay_order(request: Request, order_id: int, user=Depends(member)):
-    gateway, pid, secret = epay_config()
-    if not all((gateway, pid, secret)) or not gateway.startswith("https://"):
-        raise HTTPException(503, "易支付尚未配置，请联系管理员开通")
+    config = payments.load_epay(db)
+    if not config.configured:
+        raise HTTPException(503, "在线支付尚未开通或已停用，请联系管理员开通或人工确认收款")
+    gateway, pid, secret = config.gateway, config.pid, config.key
     with db.read() as con:
         order = con.execute("SELECT * FROM orders WHERE id=? AND user_id=?", (order_id, user["id"])).fetchone()
     if not order or order["status"] != "pending":
@@ -356,8 +357,10 @@ def fulfill(order_no: str, trade_no: str, amount: int, notify: dict) -> None:
 
 @app.api_route("/api/v1/payments/epay/notify", methods=["GET", "POST"])
 async def epay_notify(request: Request):
-    _gateway, pid, secret = epay_config()
-    if not secret:
+    # 回调验签不看 enabled：管理员停用新收款后，已发起的支付仍须入账。
+    config = payments.load_epay(db)
+    pid, secret = config.pid, config.key
+    if not secret or not pid:
         return PlainTextResponse("fail", 503)
     data = dict(request.query_params)
     if request.method == "POST":

@@ -137,6 +137,38 @@
     });
   }
 
+  async function copyText(text, button) {
+    let ok = false;
+    try {
+      if (navigator.clipboard && window.isSecureContext) {
+        await navigator.clipboard.writeText(text);
+        ok = true;
+      }
+    } catch (error) {
+      ok = false;
+    }
+    if (!ok) {
+      const scratch = document.createElement("textarea");
+      scratch.value = text;
+      scratch.setAttribute("readonly", "");
+      scratch.className = "sr-only";
+      document.body.append(scratch);
+      scratch.select();
+      try {
+        ok = document.execCommand("copy");
+      } catch (error) {
+        ok = false;
+      }
+      scratch.remove();
+    }
+    if (!button.dataset.originalLabel) button.dataset.originalLabel = button.textContent;
+    button.textContent = ok ? "已复制" : "复制失败";
+    window.clearTimeout(Number(button.dataset.copyTimer || 0));
+    button.dataset.copyTimer = String(window.setTimeout(() => {
+      button.textContent = button.dataset.originalLabel;
+    }, 1600));
+  }
+
   document.addEventListener("click", (event) => {
     const chip = event.target.closest("[data-days]");
     if (chip) {
@@ -147,6 +179,23 @@
         syncDayChips(form);
         schedulePreview(form, 0);
       }
+      return;
+    }
+    const reveal = event.target.closest("[data-reveal]");
+    if (reveal) {
+      const input = document.getElementById(reveal.dataset.reveal);
+      if (input) {
+        const show = input.type === "password";
+        input.type = show ? "text" : "password";
+        reveal.textContent = show ? "隐藏" : "显示";
+        reveal.setAttribute("aria-pressed", String(show));
+      }
+      return;
+    }
+    const copier = event.target.closest("[data-copy-target]");
+    if (copier) {
+      const source = document.getElementById(copier.dataset.copyTarget);
+      if (source) copyText(source.textContent.trim(), copier);
       return;
     }
     const opener = event.target.closest("[data-open]");
@@ -193,7 +242,10 @@
       event.preventDefault();
       return;
     }
-    const button = form.querySelector("button[type=submit]:not([disabled]), button:not([type]):not([disabled])");
+    const submitter = event.submitter instanceof HTMLButtonElement ? event.submitter : null;
+    const button = submitter && !submitter.disabled
+      ? submitter
+      : form.querySelector("button[type=submit]:not([disabled]), button:not([type]):not([disabled])");
     if (button && !form.matches("[data-no-pending]")) {
       button.disabled = true;
       button.dataset.originalText = button.textContent;
