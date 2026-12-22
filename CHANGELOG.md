@@ -5,6 +5,15 @@ All notable changes to MCP for Primavera P6 (called P6 MCP before 2.0). The form
 
 ## [Unreleased]
 
+## [4.5.7] - 2026-12-22
+
+4.5.7: the Windows apps and the installer carry the PrimaPilot name everywhere. All 4.5.6 calls work as they did. 104 tools.
+
+### Changed
+
+- The version resource of the executables now names them PrimaPilot (`p6mcp-settings.exe`: "PrimaPilot", `p6mcp-server.exe`: "PrimaPilot MCP Server"): Windows notifications, Task Manager and firewall prompts no longer show the old "P6MCP Settings" / "P6MCP server" names.
+- Upgrading from the old name replaces the Start Menu folder: Setup no longer keeps the previous "MCP for Primavera P6" group (`UsePreviousGroup=no`) and removes that old folder and its shortcuts.
+
 ## [4.5.6] - 2026-12-22
 
 4.5.6: the Settings window is always light and no longer turns dark with Windows. All 4.5.5 calls work as they did. 104 tools.

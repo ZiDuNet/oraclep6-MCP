@@ -3,7 +3,7 @@
 
 # PrimaPilot
 
-![版本](https://img.shields.io/badge/version-4.5.6-176b9d)
+![版本](https://img.shields.io/badge/version-4.5.7-176b9d)
 ![许可](https://img.shields.io/badge/license-Apache--2.0-blue)
 ![平台](https://img.shields.io/badge/platform-Windows%2010%20%7C%2011-142c40)
 
@@ -13,7 +13,7 @@ PrimaPilot 由一个本机 MCP 服务（`p6mcp-server`）和一个桌面客户�
 
 - 官网与下载：<https://p6c.pagep.cn/download>
 - 源码仓库：<https://github.com/ZiDuNet/oraclep6-MCP>（分支 `commercialization`）
-- 当前版本：**4.5.6**，更新记录见 [CHANGELOG.md](CHANGELOG.md)
+- 当前版本：**4.5.7**，更新记录见 [CHANGELOG.md](CHANGELOG.md)
 
 > PrimaPilot 是独立项目，不隶属于 Oracle，也未经 Oracle 认可或赞助。Oracle、Primavera 与 P6 是 Oracle 和/或其关联公司的商标。
 
@@ -318,7 +318,7 @@ MCP 服务提供 104 个工具，下面的表格由 `tools/gen_docs.py` 根据�
 <a id="tested"></a>
 ## 版本与验证范围
 
-- **当前版本**：4.5.6（见 `p6mcp/__init__.py` 与 [CHANGELOG.md](CHANGELOG.md)）。
+- **当前版本**：4.5.7（见 `p6mcp/__init__.py` 与 [CHANGELOG.md](CHANGELOG.md)）。
 - **EPPM**：已在 P6 EPPM 25.12（SQL Server 2022 + WebLogic）实机联调；Release 25 / 26 的官方 OpenAPI 已对照核查；Release 26 与 OCI / OAuth 尚未实机验证。代理仅支持 Basic 代理与自定义 CA，不支持 PAC。
 - **EPPM 推送范围**：push 支持作业、逻辑关系与资源分配的编辑及服务器排程；新增作业、增删资源分配、更换资源或角色、删除作业、修改日历 / 步骤 / 记事 / 费用 / UDF / 顺序修复 / 排程选项 / EPS、导入 XER、创建与分配基线等，请在 EPPM 中完成后重新拉取。
 - **本地能力**：本地 SQLite、XER 只读与可编辑工作区、EPPM 本地工作副本等功能由 `tests/` 下的 pytest 用例覆盖。

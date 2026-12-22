@@ -24,6 +24,8 @@ AppComments=PrimaPilot：面向 Oracle Primavera P6 的一体化 AI 工具套件
 DefaultDirName={localappdata}\Programs\P6 MCP
 DefaultGroupName=PrimaPilot
 DisableProgramGroupPage=yes
+; an upgrade from the old "MCP for Primavera P6" group (the Inno default would keep that old folder name)
+UsePreviousGroup=no
 PrivilegesRequired=lowest
 ArchitecturesAllowed=x64compatible
 ArchitecturesInstallIn64BitMode=x64compatible
@@ -82,6 +84,8 @@ Source: "..\assets\brand\ico\p6mcp.ico"; DestDir: "{app}"; Flags: ignoreversion
 Type: files; Name: "{group}\P6 MCP Settings.lnk"
 Type: files; Name: "{group}\Uninstall P6 MCP.lnk"
 Type: files; Name: "{group}\Désinstaller P6 MCP.lnk"
+; the Start Menu folder of the old brand name: the new shortcuts go to the PrimaPilot folder
+Type: filesandordirs; Name: "{userprograms}\MCP for Primavera P6"
 
 [Icons]
 Name: "{group}\{cm:SettingsShortcut}"; Filename: "{app}\p6mcp-settings.exe"; IconFilename: "{app}\p6mcp.ico"
