@@ -37,8 +37,8 @@
       "operatingSystem": "Windows 10, Windows 11",
       "softwareVersion": "[[version]]",
       "url": "https://mcp-for-primavera-p6.pages.dev/",
-      "downloadUrl": "https://github.com/nizarhamza/p6-mcp/releases/latest",
-      "installUrl": "https://github.com/nizarhamza/p6-mcp/releases/latest",
+      "downloadUrl": "https://p6c.pagep.cn/download",
+      "installUrl": "https://p6c.pagep.cn/download",
       "softwareHelp": "https://mcp-for-primavera-p6.pages.dev/guides/",
       "license": "https://www.apache.org/licenses/LICENSE-2.0",
       "isAccessibleForFree": true,
@@ -150,7 +150,7 @@
   <h1 class="page-title" id="top">Ask your Primavera&nbsp;P6 schedule, in plain language</h1>
   <p class="lede"><strong>PrimaPilot</strong> is a local MCP server for Claude, ChatGPT, Cursor and VS Code. It reads the P6 Professional database or XER files and computes the answer from the schedule: driving path, total float, the DCMA 14-point check, what changed since the last update, what-if and risk. When you allow it, it <strong>edits the schedule too</strong>: previewed, confirmed by you, backed up and logged.</p>
   <div class="hero-actions">
-    <a class="btn btn-primary btn-stack" href="https://github.com/nizarhamza/p6-mcp/releases/latest">[[i:download]]<span>Download for Windows<small>Version [[version]] installer, Windows 10 and 11</small></span></a>
+    <a class="btn btn-primary btn-stack" href="https://p6c.pagep.cn/download">[[i:download]]<span>Download for Windows<small>Version [[version]] installer, Windows 10 and 11</small></span></a>
     <a class="btn btn-secondary" href="#architecture">See how it works</a>
   </div>
   <ul class="hero-meta">
@@ -312,12 +312,12 @@
     <figcaption id="skr-cap">The weekly update review skill on the demo project: the request, the skill the client picks, its six tool calls and the report. A shortened replay of the exchange is under <a href="#reports">Reports</a>.</figcaption>
   </figure>
 
-  <h3>The 15 core skills</h3>
+  <h3>The 28 core skills</h3>
   <p>Installed by the app at its first start and kept up to date from the skill shop. Three of them use write tools and are offered only when writes are allowed.</p>
   [[skills]]
 
   <h3>The skill shop</h3>
-  <p>A public catalog on GitHub: the core set maintained with the app and the skills other users share. Read a skill before installing it: it is instructions for the AI.</p>
+  <p>A public catalog on the PrimaPilot website: the skills bundled with the app and the shop catalog the app installs from. Read a skill before installing it: it is instructions for the AI.</p>
   <figure class="diagram has-controls" data-reveal data-anim aria-labelledby="shop-cap">
     <p class="d-title">Life of a shared skill</p>
     <div class="d-controls"><button class="d-btn" type="button" data-seq-toggle aria-label="Pause the animation">[[i:pause|i-pause]][[i:play|i-play]]<span>Pause</span></button></div>
@@ -493,11 +493,11 @@
 
 <section class="doc-section" id="repository" aria-labelledby="repository-h">
   <h2 id="repository-h"><a class="anchor" href="#repository" aria-hidden="true" tabindex="-1">[[i:link]]</a>What is in the repository</h2>
-  <p>Two public repositories: the server and app, and the skill catalog. Everything you install is built from them by GitHub Actions.</p>
+  <p>The server and app are in a public repository; the skill catalog is the official skill shop on the PrimaPilot website, and every bundled skill ships inside the app.</p>
   <figure class="diagram" data-reveal data-anim aria-labelledby="repo-cap">
     <div class="repo">
       <div class="repo-card">
-        <p class="repo-name">[[i:git-branch]]<a href="https://github.com/nizarhamza/p6-mcp">nizarhamza/p6-mcp</a></p>
+        <p class="repo-name">[[i:git-branch]]<a href="https://github.com/ZiDuNet/oraclep6-MCP">ZiDuNet/oraclep6-MCP</a></p>
         <p>The server, the Settings app, the installer and this site. Python 3.10 or later (the installer bundles 3.13), Apache 2.0.</p>
         <ul class="tree">
           <li class="hot">[[i:file-code]]<code>p6mcp/server.py</code><span>The [[n:all]] tools, the CPM engine, XER read and write</span></li>
@@ -513,29 +513,28 @@
       </div>
       <div class="repo-mid vwire-s" aria-hidden="true"><span aria-hidden="true" class="wire wire-h"></span></div>
       <div class="repo-out">
-        <div class="out">[[i:package]]<div><strong>GitHub Releases</strong>Windows installer, portable zip, .mcpb bundle and SHA256SUMS, built by the release workflow</div></div>
-        <div class="out">[[i:badge-check]]<div><strong>MCP Registry</strong><code>io.github.nizarhamza/p6-mcp</code>, published with each release</div></div>
+        <div class="out">[[i:package]]<div><strong>Official download page</strong>Windows installer, published on <code>p6c.pagep.cn/download</code></div></div>
+        <div class="out">[[i:globe]]<div><strong>Official website</strong><code>p6c.pagep.cn</code>: download, skill shop and account</div></div>
         <div class="out">[[i:globe]]<div><strong>This site</strong>Deployed from <code>site/</code> on every push</div></div>
       </div>
     </div>
     <div class="repo-join vwire"><span aria-hidden="true" class="wire wire-h rev" style="--wd:.9s"></span><span>core skills bundled with each release</span></div>
     <div class="repo">
       <div class="repo-card">
-        <p class="repo-name">[[i:git-branch]]<a href="https://github.com/nizarhamza/p6-mcp-shop">nizarhamza/p6-mcp-shop</a></p>
-        <p>The skill catalog: the core set and the skills users share.</p>
+        <p class="repo-name">[[i:store]]<a href="https://p6c.pagep.cn/skills">p6c.pagep.cn/skills</a></p>
+        <p>The official skill shop: the catalog the app installs skills from, kept in step with the skills bundled in the repository.</p>
         <ul class="tree">
-          <li class="hot">[[i:folder]]<code>src/&lt;skill&gt;/</code><span>Template, reference files and call spec of each skill</span></li>
-          <li>[[i:file-code]]<code>tools/catalog.py</code><span>Builds and checks the catalog</span></li>
-          <li>[[i:test-tube]]<code>tools/golden.py</code><span>Runs each core skill on the demo project</span></li>
-          <li>[[i:play-circle]]<code>.github/workflows/</code><span>Check every change, publish approved skills</span></li>
+          <li class="hot">[[i:sparkles]]<code>p6mcp/data/core_skills/</code><span>The 28 core skills shipped with the app</span></li>
+          <li>[[i:folder]]<code>p6mcp/data/local_skills/</code><span>5 more bundled skills, kept in sync with the shop</span></li>
+          <li>[[i:file-code]]<code>p6mcp/shop.py</code><span>Reads the catalog and tracks which skills are installed</span></li>
         </ul>
       </div>
       <div class="repo-mid vwire-s" aria-hidden="true"><span aria-hidden="true" class="wire wire-h" style="--wd:.5s"></span></div>
       <div class="repo-out">
-        <div class="out">[[i:store]]<div><strong>Catalog index</strong>Read by the Skill shop page and the <code>p6_shop_*</code> tools; no account needed</div></div>
+        <div class="out">[[i:store]]<div><strong>Skill shop</strong>Browse the catalog on the official website; install from the Skills page of the app</div></div>
       </div>
     </div>
-    <figcaption id="repo-cap">The app's only network calls go to GitHub: release updates and the skill catalog. Both can be turned off in Settings.</figcaption>
+    <figcaption id="repo-cap">The app only goes online for update checks and the skill shop, both on the PrimaPilot website. Both can be turned off in Settings.</figcaption>
   </figure>
 </section>
 
@@ -549,8 +548,8 @@
     <li data-reveal><h3>Ask</h3><p>Restart your MCP client and ask: "List my P6 projects".</p></li>
   </ol>
   <div class="hero-actions">
-    <a class="btn btn-primary" href="https://github.com/nizarhamza/p6-mcp/releases/latest">[[i:download]]Download for Windows</a>
-    <a class="btn btn-secondary" href="https://github.com/nizarhamza/p6-mcp#connect-your-mcp-client">Manual setup per client</a>
+    <a class="btn btn-primary" href="https://p6c.pagep.cn/download">[[i:download]]Download for Windows</a>
+    <a class="btn btn-secondary" href="https://github.com/ZiDuNet/oraclep6-MCP#connect-your-mcp-client">Manual setup per client</a>
   </div>
   <h3>MCP clients</h3>
   <ul class="client-list">
@@ -603,7 +602,7 @@
     <details><summary>Are the dates computed by the AI?</summary><div><p>No. Dates and float come from P6's last schedule run. What-if and risk use the server's CPM engine, and <code>p6_cpm_validate</code> shows how closely it matches P6's own dates on your project before you rely on it.</p></div></details>
     <details><summary>Which P6 versions and databases are supported?</summary><div><p>P6 Professional standalone (SQLite), tested with version 25.12; other versions are read only until tested or trusted. XER files work without P6. P6 EPPM servers through their REST API (and optionally a read-only SQL account), tested with P6 EPPM 25.12 on SQL Server. P6 Professional on SQL Server or Oracle through a local read-only copy of the projects you choose, not yet tested on a real server.</p></div></details>
     <details><summary>Do I need P6 installed?</summary><div><p>Not for XER files: XER-only mode analyses them without P6 or a P6 database. Not for a P6 EPPM server either: it is reached over the network.</p></div></details>
-    <details><summary>Does it work with ChatGPT?</summary><div><p>Yes, in the browser: turn on remote access (through your own free Cloudflare account) and add its address as a custom MCP server in ChatGPT; tested with the Free plan. Codex and OpenAI's Secure MCP Tunnel are other routes, documented in the <a href="https://github.com/nizarhamza/p6-mcp#chatgpt">README</a> but not yet tested by the maintainer. Claude Desktop, Claude Code, Cursor, VS Code, LM Studio, Cline, Devin (formerly Windsurf), Zed, Continue, Gemini CLI and Codex are registered by the installer.</p></div></details>
+    <details><summary>Does it work with ChatGPT?</summary><div><p>Yes, in the browser: turn on remote access (through your own free Cloudflare account) and add its address as a custom MCP server in ChatGPT; tested with the Free plan. Codex and OpenAI's Secure MCP Tunnel are other routes, documented in the <a href="https://github.com/ZiDuNet/oraclep6-MCP#chatgpt">README</a> but not yet tested by the maintainer. Claude Desktop, Claude Code, Cursor, VS Code, LM Studio, Cline, Devin (formerly Windsurf), Zed, Continue, Gemini CLI and Codex are registered by the installer.</p></div></details>
     <details><summary>Does it run on macOS or Linux?</summary><div><p>No. P6 Professional is a Windows program and the server is built for Windows 10 and 11.</p></div></details>
   </div>
 </section>

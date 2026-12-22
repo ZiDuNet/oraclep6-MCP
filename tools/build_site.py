@@ -28,10 +28,14 @@ ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 SITE = os.path.join(ROOT, "site")
 PAGES = os.path.join(ROOT, "site-src", "pages")
 CORE = os.path.join(ROOT, "p6mcp", "data", "core_skills")
-REL = "https://github.com/nizarhamza/p6-mcp/releases/latest"
+# The Download buttons go to the official website's public download page (p6c.pagep.cn), where the admin opens
+# each release for public download. Not to GitHub.
+REL = "https://p6c.pagep.cn/download"
 with open(os.path.join(ROOT, "p6mcp", "__init__.py"), encoding="utf-8") as _fh:  # the release the buttons offer
     VERSION = re.search(r'__version__ = "([^"]+)"', _fh.read()).group(1)
-GH ="https://github.com/nizarhamza/p6-mcp"
+# The project repository (README, Security, issues links) and the official skill shop (public catalog) on the website.
+GH = "https://github.com/ZiDuNet/oraclep6-MCP"
+SHOP = "https://p6c.pagep.cn/skills"
 AUTHOR = "Nizar Hamza"  # as in the JSON-LD and NOTICE; link previews (LinkedIn) read it from <meta name="author">
 FORBIDDEN = ("—", "–", " -- ")  # writing rule of the site: no em dash, en dash or double hyphen
 
@@ -325,7 +329,7 @@ GALLERY = [
     ("tools", "Tools and safety", "shield", "Basic (11 read-only tools) or Full (58). Writes stay off until you allow them; a backup before every write, writes refused while P6 runs, the skill shop on or off."),
     ("instructions", "Instructions", "message", "What every MCP client receives when it connects. Turn built-in lines off or add your own rules, such as how to write activities."),
     ("skills", "Skills", "sparkles", "The installed skills, whether the current tool settings offer them and where they come from. Edit one, or write your own."),
-    ("shop", "Skill shop", "store", "The public catalog on GitHub: read a skill in full before installing it. Share yours from the Skills page."),
+    ("shop", "Skill shop", "store", "The public skill shop on the PrimaPilot website: read a skill in full before installing it."),
 ]
 
 
@@ -359,8 +363,8 @@ SIDEBAR = [
                 ("Driving path", "/guides/driving-path-p6-claude/", None), ("Comparing two updates", "/guides/compare-p6-updates-ai/", None),
                 ("XER before submission", "/guides/review-xer-before-submission/", None)]),
     ("Help", [("Compared with XER servers", "#compare", None), ("FAQ", "#faq", None),
-              ("README on GitHub", GH + "#readme", "ext"), ("Skill shop catalog", "https://github.com/nizarhamza/p6-mcp-shop", "ext"),
-              ("Releases", "https://github.com/nizarhamza/p6-mcp/releases", "ext")]),
+              ("README on GitHub", GH + "#readme", "ext"), ("Skill shop", SHOP, "ext"),
+              ("Downloads", REL, "ext")]),
 ]
 # Guide pages in sidebar order (also the order of the search index)
 GUIDES = [href for _label, href, _kind in SIDEBAR[3][1] if href != "/guides/"]
@@ -432,8 +436,8 @@ FOOTER = f'''<footer class="site-foot">
         <li><a href="/guides/review-xer-before-submission/">Reviewing an XER before submission</a></li></ul></nav>
       <nav aria-label="Project, footer"><p class="foot-title">Project</p><ul>
         <li><a href="{REL}">Download</a></li><li><a href="{GH}">Source and documentation</a></li>
-        <li><a href="https://github.com/nizarhamza/p6-mcp-shop">Skill shop catalog</a></li>
-        <li><a href="{GH}/blob/main/SECURITY.md">Security</a></li><li><a href="{GH}/issues">Report an issue</a></li>
+        <li><a href="{SHOP}">Skill shop</a></li>
+        <li><a href="{GH}/blob/master/SECURITY.md">Security</a></li><li><a href="{GH}/issues">Report an issue</a></li>
         <li><a href="/llms.txt">llms.txt</a></li></ul></nav>
     </div>
     <p class="legal">PrimaPilot is an independent project, not affiliated with, endorsed or sponsored by Oracle. Oracle, Primavera and P6 are trademarks of Oracle and/or its affiliates. The demo project shown on this site is synthetic.</p>
