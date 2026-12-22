@@ -398,8 +398,11 @@ def test_plan_management_limits_client_entitlements(client):
     with client.db.read() as con:
         plan = con.execute("SELECT * FROM plans WHERE code='personal'").fetchone()
         uid = con.execute("SELECT id FROM users WHERE email='planner@test.local'").fetchone()[0]
-    response = client.post(f"/admin/users/{uid}/grant", data={"plan_id": plan["id"], "days": "365"},
-                           follow_redirects=False)
+    response = client.post(
+        f"/admin/users/{uid}/grant",
+        data={"plan_id": plan["id"], "days": "365", "mode": "immediate_carry"},
+        follow_redirects=False,
+    )
     assert response.status_code == 303, response.text
     login(client, "planner@test.local", "planner-password-2026")
     token = authorize_device(client)

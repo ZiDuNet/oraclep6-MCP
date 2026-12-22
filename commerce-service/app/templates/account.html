@@ -6,13 +6,19 @@
   <a class="btn secondary" href="/activate">授权新设备</a>
 </div>
 <div class="stat-grid three">
-  <div class="stat"><span>当前订阅</span><strong>{{ sub.plan_name if sub else '未开通' }}</strong><small>{{ '订阅有效' if sub else '请联系管理员或选择订阅' }}</small></div>
-  <div class="stat"><span>有效期至</span><strong class="date-value">{{ sub.expires_at[:10] if sub else '—' }}</strong><small>{{ '权益正常' if sub else '需要订阅后登录桌面软件' }}</small></div>
+  <div class="stat"><span>当前订阅</span><strong>{{ view.current.plan_name if view.current else '未开通' }}</strong><small>{% if view.current %}{{ view.current.feature_text }}{% elif view.past %}「{{ view.past.plan_name }}」已于 {{ view.past.expires_local[:10] }} 到期{% else %}请联系管理员开通{% endif %}</small></div>
+  <div class="stat"><span>有效期至（北京时间）</span><strong class="date-value">{{ view.current.expires_local[:10] if view.current else '—' }}</strong><small>{% if view.current %}剩余 {{ view.current.remaining_days }} 天{% elif view.scheduled %}预约 {{ view.scheduled[0].starts_local[:10] }} 生效{% else %}—{% endif %}</small></div>
   <div class="stat"><span>设备席位</span><strong>{{ devices|selectattr('revoked_at','none')|list|length }} / {{ sub.seats if sub else 0 }}</strong><small>用户组：{{ groups|join('、') if groups else '默认用户' }}</small></div>
 </div>
+{% if view.scheduled %}
+<div class="scheduled-banner">
+  <strong>已预约后续订阅</strong>
+  <span>{% for s in view.scheduled %}{{ s.plan_name }} · {{ s.starts_local[:10] }} 至 {{ s.expires_local[:10] }}（{{ s.days }} 天）{% if not loop.last %}；{% endif %}{% endfor %}</span>
+</div>
+{% endif %}
 <div class="content-grid">
   <section class="panel span-two">
-    <div class="panel-heading"><h2>订阅方案</h2><span>续费在现有有效期后顺延</span></div>
+    <div class="panel-heading"><h2>订阅方案</h2><span>续期在现有有效期后顺延，套餐变更由管理员办理</span></div>
     <div class="plan-grid">
       {% for p in products %}
       <article class="plan-card">

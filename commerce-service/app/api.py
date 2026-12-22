@@ -7,7 +7,6 @@ import os
 import re
 import time
 import urllib.parse
-from datetime import timedelta
 from decimal import Decimal, InvalidOperation
 
 from fastapi import Depends, Form, HTTPException, Query, Request
@@ -29,6 +28,8 @@ from .services import (
     subscription,
     version_tuple,
 )
+from .subscriptions import MODE_AUTO, MODE_CARRY, MODE_EXTEND, apply_grant
+from .subscriptions import subscription as current_subscription
 
 
 class DeviceStart(BaseModel):
@@ -327,27 +328,26 @@ def fulfill(order_no: str, trade_no: str, amount: int, notify: dict) -> None:
         if order["status"] != "pending":
             raise ValueError("订单状态不可开通")
         stamp = now()
-        sub = subscription(con, order["user_id"])
-        next_revision = (sub["revision"] if sub else 0) + 1
-        start = (
-            max(stamp, __import__("app.services", fromlist=["parse_time"]).parse_time(sub["expires_at"]))
-            if sub
-            else stamp
-        )
         product = con.execute("SELECT * FROM products WHERE id=?", (order["product_id"],)).fetchone()
-        expires = start + timedelta(days=order["duration_days"])
-        if sub and sub["plan_id"] == product["plan_id"]:
-            con.execute(
-                "UPDATE subscriptions SET expires_at=?,revision=revision+1 WHERE id=?", (iso(expires), sub["id"])
-            )
+        current = current_subscription(con, order["user_id"], at=stamp)
+        if current is None:
+            mode = MODE_AUTO
+        elif current["plan_id"] == product["plan_id"]:
+            mode = MODE_EXTEND
         else:
-            if sub:
-                con.execute("UPDATE subscriptions SET status='replaced',revision=revision+1 WHERE id=?", (sub["id"],))
-            con.execute(
-                """INSERT INTO subscriptions(user_id,plan_id,starts_at,expires_at,revision,source_order_id,created_at)
-                   VALUES(?,?,?,?,?,?,?)""",
-                (order["user_id"], product["plan_id"], iso(stamp), iso(expires), next_revision, order["id"], iso()),
-            )
+            mode = MODE_CARRY
+        apply_grant(
+            con,
+            order["user_id"],
+            product["plan_id"],
+            order["duration_days"],
+            mode,
+            note=f"订单 {order_no}",
+            operator="订单开通",
+            source="order",
+            source_order_id=order["id"],
+            at=stamp,
+        )
         con.execute(
             "UPDATE orders SET status='paid',trade_no=?,paid_at=?,notify_json=?,updated_at=? WHERE id=?",
             (trade_no, iso(), json.dumps(notify, ensure_ascii=False), iso(), order["id"]),

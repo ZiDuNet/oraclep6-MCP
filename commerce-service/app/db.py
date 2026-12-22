@@ -34,8 +34,22 @@ CREATE TABLE IF NOT EXISTS subscriptions (
     id INTEGER PRIMARY KEY, user_id INTEGER NOT NULL REFERENCES users(id),
     plan_id INTEGER NOT NULL REFERENCES plans(id), starts_at TEXT NOT NULL, expires_at TEXT NOT NULL,
     status TEXT NOT NULL DEFAULT 'active', revision INTEGER NOT NULL DEFAULT 1,
-    source_order_id INTEGER, created_at TEXT NOT NULL
+    source_order_id INTEGER, created_at TEXT NOT NULL,
+    source TEXT NOT NULL DEFAULT 'manual', granted_days INTEGER NOT NULL DEFAULT 0,
+    note TEXT NOT NULL DEFAULT '', operator TEXT NOT NULL DEFAULT '',
+    replaced_at TEXT, cancelled_at TEXT
 );
+CREATE INDEX IF NOT EXISTS subscriptions_user_status ON subscriptions(user_id, status, expires_at);
+CREATE TABLE IF NOT EXISTS subscription_grants (
+    id INTEGER PRIMARY KEY, user_id INTEGER NOT NULL REFERENCES users(id),
+    actor TEXT NOT NULL DEFAULT '', action TEXT NOT NULL, plan_id INTEGER NOT NULL,
+    plan_name TEXT NOT NULL DEFAULT '', days INTEGER NOT NULL DEFAULT 0,
+    mode TEXT NOT NULL DEFAULT '', note TEXT NOT NULL DEFAULT '',
+    before_plan TEXT NOT NULL DEFAULT '', after_plan TEXT NOT NULL DEFAULT '',
+    before_expires_at TEXT, after_expires_at TEXT, detail_json TEXT NOT NULL DEFAULT '{}',
+    created_at TEXT NOT NULL
+);
+CREATE INDEX IF NOT EXISTS subscription_grants_user ON subscription_grants(user_id, id);
 CREATE TABLE IF NOT EXISTS devices (
     id INTEGER PRIMARY KEY, user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
     device_uid TEXT NOT NULL, name TEXT NOT NULL, public_key TEXT NOT NULL DEFAULT '',
@@ -122,6 +136,24 @@ class Database:
         self.path.parent.mkdir(parents=True, exist_ok=True)
         with self.connect() as con:
             con.executescript(SCHEMA)
+            self._migrate(con)
+            con.commit()
+
+    @staticmethod
+    def _migrate(con: sqlite3.Connection) -> None:
+        """为已有数据库补上订阅生命周期新增的列（幂等）。"""
+        columns = {row[1] for row in con.execute("PRAGMA table_info(subscriptions)")}
+        additions = {
+            "source": "TEXT NOT NULL DEFAULT 'manual'",
+            "granted_days": "INTEGER NOT NULL DEFAULT 0",
+            "note": "TEXT NOT NULL DEFAULT ''",
+            "operator": "TEXT NOT NULL DEFAULT ''",
+            "replaced_at": "TEXT",
+            "cancelled_at": "TEXT",
+        }
+        for name, ddl in additions.items():
+            if name not in columns:
+                con.execute(f"ALTER TABLE subscriptions ADD COLUMN {name} {ddl}")
 
     @contextmanager
     def transaction(self, immediate: bool = False) -> Iterator[sqlite3.Connection]:

@@ -76,11 +76,18 @@ def _session_lock():
         with os.fdopen(fd, "r+b", buffering=0) as lock:
             # msvcrt locks a byte range. Locking an empty file does not reserve
             # a byte for another process, so make the lock file non-empty first.
-            if os.fstat(lock.fileno()).st_size == 0:
-                lock.seek(0)
-                lock.write(b"\0")
-                lock.flush()
+            # Two processes starting together can both see the empty file; the
+            # write of the loser is refused while the winner holds the byte lock.
             deadline = time.monotonic() + 30
+            while os.fstat(lock.fileno()).st_size == 0:
+                try:
+                    lock.seek(0)
+                    lock.write(b"\0")
+                    lock.flush()
+                except OSError:
+                    if time.monotonic() >= deadline:
+                        raise TimeoutError("等待本机授权刷新锁超时，请稍后重试") from None
+                    time.sleep(0.02)
             while True:
                 lock.seek(0)
                 try:
@@ -214,10 +221,7 @@ def save_session(result: dict) -> dict:
         except ValueError:
             trusted = {}
         if trusted.get("sub") == claims.get("sub"):
-            previous_expiry = _claim_time(trusted, "subscription_expires_at")
-            previous_issue = _claim_time(trusted, "issued_at")
-            if (_claim_time(claims, "subscription_expires_at") < previous_expiry
-                    or _claim_time(claims, "issued_at") < previous_issue):
+            if not _supersedes_trusted(claims, trusted):
                 raise PermissionError("授权凭证早于本机已验证的凭证，已拒绝覆盖")
         try:
             with open(_entitlement_path(), encoding="utf-8") as source:
@@ -229,15 +233,13 @@ def save_session(result: dict) -> dict:
             # verified login can recover after a private service key rotation.
             previous = None
         if previous and claims.get("sub") == previous.get("sub"):
-            older_expiry = _claim_time(claims, "subscription_expires_at") < _claim_time(
-                previous, "subscription_expires_at")
-            older_issue = _claim_time(claims, "issued_at") < _claim_time(previous, "issued_at")
-            if older_expiry or older_issue:
+            if not _supersedes_trusted(claims, previous):
                 raise PermissionError("授权凭证早于本机已有凭证，已拒绝覆盖")
         credentials.set(REFRESH_KEY, result["refresh_token"])
         credentials.set(ENTITLEMENT_TRUST_KEY, json.dumps({
             "sub": claims["sub"], "issued_at": claims["issued_at"],
             "subscription_expires_at": claims["subscription_expires_at"],
+            "revision": _claim_revision(claims),
         }, ensure_ascii=False))
         path = os.path.dirname(_entitlement_path())
         os.makedirs(path, exist_ok=True)
@@ -246,6 +248,36 @@ def save_session(result: dict) -> dict:
             json.dump(result["entitlement"], out, ensure_ascii=False)
         os.replace(temp, _entitlement_path())
     return claims
+
+
+def _claim_revision(claims: dict) -> int:
+    try:
+        return int(claims.get("revision") or 0)
+    except (TypeError, ValueError):
+        return 0
+
+
+def _supersedes_trusted(claims: dict, previous: dict) -> bool:
+    """Whether a verified entitlement may replace the previously trusted state.
+
+    The server increments a per-user ``revision`` on every subscription change, so a
+    strictly higher revision wins even when an administrator shortened the expiry
+    (for example "重新计时" after a mistaken grant). The same revision must still be
+    at least as new by expiry and issue time; legacy records without a revision keep
+    the original time-only rollback guard.
+    """
+    previous_revision = previous.get("revision")
+    if previous_revision is not None:
+        current_revision = _claim_revision(claims)
+        try:
+            previous_revision = int(previous_revision)
+        except (TypeError, ValueError):
+            previous_revision = None
+        if previous_revision is not None and current_revision != previous_revision:
+            return current_revision > previous_revision
+    expiry_ok = _claim_time(claims, "subscription_expires_at") >= _claim_time(previous, "subscription_expires_at")
+    issue_ok = _claim_time(claims, "issued_at") >= _claim_time(previous, "issued_at")
+    return expiry_ok and issue_ok
 
 
 def require_tool(tool: str, source: str) -> None:

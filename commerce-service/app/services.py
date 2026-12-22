@@ -107,13 +107,10 @@ def parse_time(value: str) -> datetime:
 
 
 def subscription(con, user_id: int):
-    return con.execute(
-        """SELECT s.*,p.code,p.name AS plan_name,p.seats,p.features_json
-           FROM subscriptions s JOIN plans p ON p.id=s.plan_id
-           WHERE s.user_id=? AND s.status='active' AND s.expires_at>?
-           ORDER BY s.expires_at DESC LIMIT 1""",
-        (user_id, iso()),
-    ).fetchone()
+    """当前时刻生效中的订阅；完整生命周期规则见 ``app.subscriptions``。"""
+    from .subscriptions import subscription as current_subscription
+
+    return current_subscription(con, user_id)
 
 
 def group_names(con, user_id: int) -> list[str]:

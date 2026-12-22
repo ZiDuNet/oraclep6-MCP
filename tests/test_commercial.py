@@ -14,6 +14,11 @@ from cryptography.hazmat.primitives import serialization
 from cryptography.hazmat.primitives.asymmetric.ed25519 import Ed25519PrivateKey
 
 from p6mcp import commercial, core_skills, skills
+# Freeze the server settings on the session configuration during collection. Imported lazily by a test, the
+# module would otherwise be bound to the temporary "basic" configuration a cloud_env test points P6MCP_CONFIG at.
+from p6mcp.core import state as _state  # noqa: E402
+
+assert _state.STARTUP.tool_profile == "full" and _state.STARTUP.allow_writes  # session configuration from conftest
 
 
 def entitlement_claims(device="device-test", days=30, **features):
@@ -141,6 +146,41 @@ def test_old_signed_entitlement_cannot_replace_newer_one(cloud_env, monkeypatch)
     with pytest.raises(PermissionError, match="拒绝覆盖"):
         commercial.save_session({"refresh_token": "stolen", "entitlement": envelope(cloud_env, old)})
     assert saved[commercial.REFRESH_KEY] == "new"
+
+
+def test_higher_revision_entitlement_wins_after_admin_shortens_expiry(cloud_env, monkeypatch):
+    saved = {}
+    monkeypatch.setattr(commercial.credentials, "set", lambda name, value: saved.__setitem__(name, value))
+    monkeypatch.setattr(commercial.credentials, "get",
+                        lambda name: "device-test" if name == commercial.DEVICE_KEY else saved.get(name))
+    first = entitlement_claims(days=60)
+    first["revision"] = 3
+    commercial.save_session({"refresh_token": "r1", "entitlement": envelope(cloud_env, first)})
+    shortened = entitlement_claims(days=10)
+    shortened["revision"] = 4
+    commercial.save_session({"refresh_token": "r2", "entitlement": envelope(cloud_env, shortened)})
+    assert saved[commercial.REFRESH_KEY] == "r2"
+    assert json.loads(saved[commercial.ENTITLEMENT_TRUST_KEY])["revision"] == 4
+    replay = entitlement_claims(days=90)
+    replay["revision"] = 3
+    with pytest.raises(PermissionError, match="拒绝覆盖"):
+        commercial.save_session({"refresh_token": "r3", "entitlement": envelope(cloud_env, replay)})
+    assert saved[commercial.REFRESH_KEY] == "r2"
+
+
+def test_same_revision_entitlement_still_rejects_shorter_expiry(cloud_env, monkeypatch):
+    saved = {}
+    monkeypatch.setattr(commercial.credentials, "set", lambda name, value: saved.__setitem__(name, value))
+    monkeypatch.setattr(commercial.credentials, "get",
+                        lambda name: "device-test" if name == commercial.DEVICE_KEY else saved.get(name))
+    first = entitlement_claims(days=60)
+    first["revision"] = 5
+    commercial.save_session({"refresh_token": "r1", "entitlement": envelope(cloud_env, first)})
+    tampered = entitlement_claims(days=10)
+    tampered["revision"] = 5
+    with pytest.raises(PermissionError, match="拒绝覆盖"):
+        commercial.save_session({"refresh_token": "r2", "entitlement": envelope(cloud_env, tampered)})
+    assert saved[commercial.REFRESH_KEY] == "r1"
 
 
 def test_commercial_build_pins_cloud_and_requires_login(cloud_env, monkeypatch):

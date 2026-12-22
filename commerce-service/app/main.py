@@ -22,6 +22,7 @@ from .db import Database, iso
 from .security import Signer, verify_password
 from .services import catalog, create_user, create_web_session, group_names, subscription, web_user
 from .settings import get_settings, validate_settings
+from .subscriptions import subscription_view
 
 settings = get_settings()
 validate_settings(settings)
@@ -323,6 +324,7 @@ def logout(request: Request):
 def account(request: Request, user=Depends(member)):
     with db.read() as con:
         sub = subscription(con, user["id"])
+        view = subscription_view(con, user["id"])
         orders = con.execute("SELECT * FROM orders WHERE user_id=? ORDER BY id DESC LIMIT 20", (user["id"],)).fetchall()
         devices = con.execute("SELECT * FROM devices WHERE user_id=? ORDER BY id DESC", (user["id"],)).fetchall()
         skills = catalog(con, user["id"])
@@ -332,6 +334,7 @@ def account(request: Request, user=Depends(member)):
         request,
         "account.html",
         sub=sub,
+        view=view,
         orders=orders,
         devices=devices,
         skills=skills,

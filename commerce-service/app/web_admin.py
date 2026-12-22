@@ -4,14 +4,14 @@ import hashlib
 import json
 import os
 import re
-from datetime import timedelta
 from decimal import Decimal, InvalidOperation
 from pathlib import Path
 from uuid import uuid4
 
 from fastapi import Depends, File, Form, HTTPException, Request, UploadFile
+from fastapi.responses import JSONResponse
 
-from .db import iso, now
+from .db import iso
 from .main import admin, app, db, flash, render, settings, signer
 from .security import hash_password
 from .services import (
@@ -19,10 +19,17 @@ from .services import (
     installer_product_version,
     normalize_login,
     parse_skill,
-    parse_time,
-    subscription,
     validate_skill,
     version_tuple,
+)
+from .subscriptions import (
+    MODE_AUTO,
+    apply_grant,
+    cancel_scheduled,
+    plan_view,
+    quote_grant,
+    subscription_view,
+    terminate_subscriptions,
 )
 
 AUDIT_LABELS = {
@@ -30,6 +37,8 @@ AUDIT_LABELS = {
     "user.update": "修改用户权限",
     "user.profile": "修改用户资料",
     "subscription.grant": "开通或续期订阅",
+    "subscription.cancel_scheduled": "取消预约订阅",
+    "subscription.terminate": "终止订阅",
     "group.create": "创建用户组",
     "group.update": "修改用户组",
     "skill.publish": "发布技能",
@@ -180,7 +189,9 @@ def dashboard(request: Request, user=Depends(admin)):
         metrics = {
             "users": con.execute("SELECT COUNT(*) FROM users WHERE role='user'").fetchone()[0],
             "active": con.execute(
-                "SELECT COUNT(*) FROM subscriptions WHERE status='active' AND expires_at>?", (iso(),)
+                """SELECT COUNT(DISTINCT user_id) FROM subscriptions
+                   WHERE status IN ('active','scheduled') AND starts_at<=? AND expires_at>?""",
+                (iso(), iso()),
             ).fetchone()[0],
             "skills": con.execute("SELECT COUNT(*) FROM skills WHERE published_at IS NOT NULL").fetchone()[0],
             "revenue": con.execute("SELECT COALESCE(SUM(amount_fen),0) FROM orders WHERE status='paid'").fetchone()[0],
@@ -198,18 +209,16 @@ def users_page(request: Request, user=Depends(admin)):
         groups = con.execute("SELECT * FROM groups ORDER BY name").fetchall()
         plans = con.execute("SELECT * FROM plans ORDER BY id").fetchall()
         memberships = con.execute("SELECT * FROM user_groups").fetchall()
-        subs = {
-            row["user_id"]: row
-            for row in con.execute("SELECT * FROM subscriptions WHERE status='active' ORDER BY expires_at DESC")
-        }
+        views = {row["id"]: subscription_view(con, row["id"]) for row in users}
     return render(
         request,
         "admin/users.html",
         users=users,
         groups=groups,
         plans=plans,
+        plan_options=[plan_view(row) for row in plans],
         memberships=memberships,
-        subs=subs,
+        views=views,
         user=user,
     )
 
@@ -306,35 +315,124 @@ def grant_subscription(
     user_id: int,
     plan_id: int = Form(),
     days: int = Form(365),
+    mode: str = Form(MODE_AUTO),
+    note: str = Form(""),
     user=Depends(admin),
 ):
-    if not 1 <= days <= 3650:
-        raise HTTPException(400, "授权天数应在 1 至 3650 天之间")
-    with db.transaction(immediate=True) as con:
-        if not con.execute("SELECT 1 FROM users WHERE id=?", (user_id,)).fetchone():
-            raise HTTPException(404, "用户不存在")
-        if not con.execute("SELECT 1 FROM plans WHERE id=?", (plan_id,)).fetchone():
-            raise HTTPException(404, "套餐不存在")
-        old = subscription(con, user_id)
-        start = max(now(), parse_time(old["expires_at"])) if old else now()
-        if old and old["plan_id"] == plan_id:
-            con.execute(
-                "UPDATE subscriptions SET expires_at=?,revision=revision+1 WHERE id=?",
-                (iso(start + timedelta(days=days)), old["id"]),
+    try:
+        with db.transaction(immediate=True) as con:
+            result = apply_grant(
+                con,
+                user_id,
+                plan_id,
+                days,
+                mode,
+                note=note,
+                operator=user["email"],
             )
-        else:
-            next_revision = (old["revision"] if old else 0) + 1
-            if old:
-                con.execute(
-                    "UPDATE subscriptions SET status='replaced',revision=revision+1 WHERE id=?", (old["id"],)
-                )
-            con.execute(
-                """INSERT INTO subscriptions(user_id,plan_id,starts_at,expires_at,revision,created_at)
-                           VALUES(?,?,?,?,?,?)""",
-                (user_id, plan_id, iso(), iso(start + timedelta(days=days)), next_revision, iso()),
-            )
-    db.audit(user["email"], "subscription.grant", str(user_id), {"days": days, "plan_id": plan_id})
-    return flash(request, "订阅已开通或续期，客户端刷新授权后生效")
+    except LookupError as exc:
+        raise HTTPException(404, str(exc)) from exc
+    except ValueError as exc:
+        return flash(request, f"订阅办理失败：{exc}", True)
+    db.audit(
+        user["email"],
+        "subscription.grant",
+        str(user_id),
+        {
+            "grant_id": result["grant_id"],
+            "plan_id": plan_id,
+            "plan_code": result["plan_code"],
+            "plan_name": result["plan_name"],
+            "days": days,
+            "requested_mode": mode,
+            "mode": result["mode"],
+            "mode_label": result["mode_label"],
+            "before_plan": result["current"]["plan_name"] if result["current"] else "未开通",
+            "before_expires_at": result["chain_end_before"],
+            "after_expires_at": result["chain_end_after"],
+            "remaining_before_days": result["remaining_before_days"],
+            "remaining_after_days": result["remaining_after_days"],
+            "note": result["note"],
+        },
+    )
+    return flash(request, f"{result['summary']} 客户端刷新授权后生效。")
+
+
+@app.post("/admin/users/{user_id}/subscription/preview")
+def subscription_preview(
+    user_id: int,
+    plan_id: int = Form(),
+    days: int = Form(365),
+    mode: str = Form(MODE_AUTO),
+    user=Depends(admin),
+):
+    try:
+        with db.read() as con:
+            quote = quote_grant(con, user_id, plan_id, days, mode)
+    except LookupError as exc:
+        return JSONResponse({"ok": False, "error": str(exc)}, status_code=404)
+    except ValueError as exc:
+        return JSONResponse({"ok": False, "error": str(exc)}, status_code=400)
+    return JSONResponse({"ok": True, "quote": quote})
+
+
+@app.post("/admin/users/{user_id}/subscriptions/{subscription_id}/cancel")
+def subscription_cancel(
+    request: Request,
+    user_id: int,
+    subscription_id: int,
+    note: str = Form(""),
+    user=Depends(admin),
+):
+    try:
+        with db.transaction(immediate=True) as con:
+            result = cancel_scheduled(con, user_id, subscription_id, actor=user["email"], note=note)
+    except LookupError as exc:
+        raise HTTPException(404, str(exc)) from exc
+    except ValueError as exc:
+        return flash(request, f"取消预约失败：{exc}", True)
+    db.audit(
+        user["email"],
+        "subscription.cancel_scheduled",
+        str(user_id),
+        {
+            "grant_id": result["grant_id"],
+            "subscription_id": subscription_id,
+            "before_expires_at": result["before_expires_at"],
+            "after_expires_at": result["after_expires_at"],
+            "note": note.strip()[:200],
+        },
+    )
+    return flash(request, result["summary"])
+
+
+@app.post("/admin/users/{user_id}/subscriptions/terminate")
+def subscription_terminate(
+    request: Request,
+    user_id: int,
+    note: str = Form(""),
+    user=Depends(admin),
+):
+    try:
+        with db.transaction(immediate=True) as con:
+            result = terminate_subscriptions(con, user_id, actor=user["email"], note=note)
+    except LookupError as exc:
+        raise HTTPException(404, str(exc)) from exc
+    except ValueError as exc:
+        return flash(request, f"终止订阅失败：{exc}", True)
+    db.audit(
+        user["email"],
+        "subscription.terminate",
+        str(user_id),
+        {
+            "grant_id": result["grant_id"],
+            "before_expires_at": result["before_expires_at"],
+            "after_expires_at": result["after_expires_at"],
+            "cancelled": result["cancelled"],
+            "note": note.strip()[:200],
+        },
+    )
+    return flash(request, result["summary"])
 
 
 @app.post("/admin/groups/create")

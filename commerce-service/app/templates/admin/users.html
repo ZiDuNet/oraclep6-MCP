@@ -1,21 +1,114 @@
 {% extends "base.html" %}
 {% block admin_heading %}用户与分组{% endblock %}
 {% block admin_content %}
-<p class="page-intro">分组决定技能可见范围，套餐决定设备席位、服务期限及功能上限，客户端写操作安全策略继续生效。</p>
+<p class="page-intro">分组决定技能可见范围，套餐决定设备席位、服务期限及功能上限。续期与套餐变更均先给出结果预览，再写入办理记录与操作审计。</p>
 <div class="admin-actions"><button class="btn primary" data-open="create-user">新建用户</button><button class="btn secondary" data-open="create-group">新建分组</button></div>
-<section class="panel admin-table-panel"><div class="table-wrap"><table>
-  <thead><tr><th>用户</th><th>订阅与有效期</th><th>分组、角色与状态</th><th>开通或续期</th><th>操作</th></tr></thead>
-  <tbody>{% for u in users %}<tr>
+<section class="panel admin-table-panel"><div class="table-wrap"><table class="users-table">
+  <thead><tr><th>用户</th><th>订阅与有效期</th><th>分组、角色与状态</th><th>操作</th></tr></thead>
+  <tbody>{% for u in users %}{% set v = views[u.id] %}<tr>
     <td><strong>{{ u.name or '未填写姓名' }}</strong><small>{{ u.email }} · ID {{ u.id }}</small></td>
-    <td>{% set sub = subs.get(u.id) %}{% if sub %}<strong>{{ sub.expires_at[:10] }}</strong><small>方案 ID {{ sub.plan_id }} · 修订 {{ sub.revision }}</small>{% else %}<span class="muted">未开通</span>{% endif %}</td>
+    <td class="sub-cell">
+      {% if v.current %}
+        <div class="sub-line"><strong>{{ v.current.plan_name }}</strong><span class="sub-state {{ 'warn' if v.state == 'expiring' else 'ok' }}">{{ '即将到期' if v.state == 'expiring' else '生效中' }}</span></div>
+        <small>至 {{ v.current.expires_local[:10] }} · 剩余 {{ v.current.remaining_days }} 天</small>
+        {% if v.scheduled %}<small class="sub-next">预约 {{ v.scheduled[0].plan_name }} · {{ v.scheduled[0].starts_local[:10] }} 起（{{ v.scheduled[0].days }} 天）{% if v.scheduled|length > 1 %} 等 {{ v.scheduled|length }} 段{% endif %}</small>{% endif %}
+      {% elif v.scheduled %}
+        <div class="sub-line"><strong>{{ v.scheduled[0].plan_name }}</strong><span class="sub-state scheduled">待生效</span></div>
+        <small>{{ v.scheduled[0].starts_local[:10] }} 起 · {{ v.scheduled[0].days }} 天</small>
+      {% elif v.state == 'expired' %}
+        <div class="sub-line"><span class="sub-state expired">已到期</span></div>
+        <small>{{ v.past.plan_name }} · {{ v.past.expires_local[:10] }}</small>
+      {% else %}
+        <span class="muted">未开通</span>
+      {% endif %}
+    </td>
     <td><form id="user-{{u.id}}" class="user-form" method="post" action="/admin/users/{{ u.id }}/update">
       <div class="check-grid">{% for g in groups %}<label class="check"><input type="checkbox" name="groups" value="{{ g.id }}" {% if memberships|selectattr('user_id','equalto',u.id)|selectattr('group_id','equalto',g.id)|list %}checked{% endif %}> {{ g.name }}</label>{% endfor %}</div>
       <div class="inline"><select name="role" aria-label="角色"><option value="user" {% if u.role=='user' %}selected{% endif %}>普通用户</option><option value="admin" {% if u.role=='admin' %}selected{% endif %}>管理员</option></select><select name="active" aria-label="账号状态"><option value="1" {% if u.active %}selected{% endif %}>正常</option><option value="0" {% if not u.active %}selected{% endif %}>停用</option></select></div>
     </form></td>
-    <td><form class="inline compact" method="post" action="/admin/users/{{u.id}}/grant"><select name="plan_id" aria-label="订阅套餐">{% for p in plans %}<option value="{{p.id}}">{{p.name}}</option>{% endfor %}</select><input name="days" type="number" min="1" max="3650" value="365" aria-label="授权天数" required><button class="btn small secondary">续期</button></form></td>
-    <td><div class="row-actions"><button class="btn small secondary" type="button" data-open="edit-user-{{u.id}}">编辑资料</button><button class="btn small primary" form="user-{{u.id}}">保存权限</button></div></td>
+    <td><div class="row-actions"><button class="btn small primary" type="button" data-open="manage-sub-{{u.id}}">订阅管理</button><button class="btn small secondary" type="button" data-open="edit-user-{{u.id}}">编辑资料</button><button class="btn small secondary" form="user-{{u.id}}">保存权限</button></div></td>
   </tr>{% endfor %}</tbody>
 </table></div></section>
+
+{% for u in users %}{% set v = views[u.id] %}
+<dialog id="manage-sub-{{u.id}}" class="wide-dialog sub-dialog">
+  <div class="panel-heading">
+    <div><span class="eyebrow">订阅管理</span><h2>{{ u.name or u.email }}</h2></div>
+    <button type="button" class="close" data-close aria-label="关闭">×</button>
+  </div>
+  <div class="sub-overview">
+    <div class="sub-overview-head">
+      <span class="field-label">当前订阅时间线</span>
+      {% if v.state in ('active','expiring','scheduled') %}<span class="sub-total">累计剩余 <strong>{{ v.remaining_days }}</strong> 天</span>{% endif %}
+    </div>
+    {% if v.current or v.scheduled %}
+    <ol class="sub-timeline">
+      {% if v.current %}<li class="timeline-item active"><span class="timeline-dot"></span><div><strong>{{ v.current.plan_name }}<em>生效中</em></strong><small>{{ v.current.starts_local[:10] }} → {{ v.current.expires_local[:10] }} · 剩 {{ v.current.remaining_days }} 天 · {{ v.current.feature_text }}</small></div></li>{% endif %}
+      {% for s in v.scheduled %}<li class="timeline-item scheduled"><span class="timeline-dot"></span><div><strong>{{ s.plan_name }}<em>待生效</em></strong><small>{{ s.starts_local[:10] }} → {{ s.expires_local[:10] }} · {{ s.days }} 天 · {{ s.feature_text }}</small></div></li>{% endfor %}
+    </ol>
+    {% elif v.past %}
+    <p class="sub-empty">「{{ v.past.plan_name }}」已于 {{ v.past.expires_local[:10] }} 到期，可重新开通。</p>
+    {% else %}
+    <p class="sub-empty">尚未开通订阅。选择套餐与时长后立即开通。</p>
+    {% endif %}
+  </div>
+
+  <form class="sub-form" method="post" action="/admin/users/{{u.id}}/grant" data-sub-form data-preview-url="/admin/users/{{u.id}}/subscription/preview">
+    <div class="form-grid">
+      <label>目标套餐
+        <select name="plan_id" data-plan-select>{% for p in plan_options %}<option value="{{p.id}}" {% if v.current and v.current.plan_id == p.id %}selected{% endif %}>{{p.name}} — {{p.feature_text}}</option>{% endfor %}</select>
+      </label>
+      <div class="day-field">
+        <label for="days-{{u.id}}">时长（天）</label>
+        <div class="day-row">
+          <input id="days-{{u.id}}" name="days" type="number" min="1" max="3650" value="365" required data-days-input>
+          <div class="day-presets" role="group" aria-label="快捷时长"><button type="button" class="chip" data-days="30">30 天</button><button type="button" class="chip" data-days="90">90 天</button><button type="button" class="chip" data-days="180">180 天</button><button type="button" class="chip" data-days="365">1 年</button><button type="button" class="chip" data-days="730">2 年</button></div>
+        </div>
+      </div>
+    </div>
+    <fieldset class="mode-fieldset">
+      <legend class="field-label">生效方式</legend>
+      <div class="mode-grid" data-mode-grid>
+        <label class="mode-card" data-mode="auto"><input type="radio" name="mode" value="auto" checked><span><strong data-mode-label>智能推荐</strong><small data-mode-hint>升级立即生效并顺延剩余时间；降级或跨级到期后生效。</small></span></label>
+        <label class="mode-card" data-mode="immediate_carry"><input type="radio" name="mode" value="immediate_carry"><span><strong data-mode-label>立即生效 · 顺延剩余时间</strong><small data-mode-hint>新套餐立即生效，新到期日 = 原到期日 + 本次天数。</small></span></label>
+        <label class="mode-card" data-mode="after_expiry"><input type="radio" name="mode" value="after_expiry"><span><strong data-mode-label>到期后生效 · 预约</strong><small data-mode-hint>当前套餐用到到期日，之后新套餐生效并持续本次天数。</small></span></label>
+        <label class="mode-card danger" data-mode="immediate_reset"><input type="radio" name="mode" value="immediate_reset"><span><strong data-mode-label>立即生效 · 重新计时</strong><small data-mode-hint>放弃剩余时间，从今天起重新计算本次天数。</small></span></label>
+      </div>
+    </fieldset>
+    <label>备注（可选）<input name="note" type="text" maxlength="200" placeholder="合同号、工单号或办理原因，将写入操作审计" autocomplete="off"></label>
+    <div class="sub-preview" data-sub-preview aria-live="polite"><p class="muted">正在计算办理结果…</p></div>
+    <div class="dialog-actions"><button type="button" class="btn secondary" data-close>取消</button><button type="submit" class="btn primary" data-submit>确认办理</button></div>
+  </form>
+
+  <details class="sub-history">
+    <summary>订阅段与办理历史 <span class="count-hint">{{ v.segments|length }} 段订阅 · {{ v.grants|length }} 条办理记录</span></summary>
+    {% if v.segments %}
+    <div class="table-wrap"><table class="mini-table">
+      <thead><tr><th>套餐</th><th>生效区间（北京时间）</th><th>状态</th><th>来源</th><th>备注</th><th></th></tr></thead>
+      <tbody>{% for s in v.segments %}<tr>
+        <td><strong>{{ s.plan_name }}</strong></td>
+        <td>{{ s.starts_local[:10] }} → {{ s.expires_local[:10] }}</td>
+        <td><span class="sub-state {{ s.status }}">{{ s.status_label }}</span></td>
+        <td>{{ s.source_label }}</td>
+        <td>{{ s.note or '—' }}</td>
+        <td>{% if s.cancellable %}<form method="post" action="/admin/users/{{u.id}}/subscriptions/{{s.id}}/cancel" data-confirm="确定取消这段尚未生效的「{{s.plan_name}}」预约？后面的预约会自动前移补齐。"><button class="btn small secondary">取消预约</button></form>{% endif %}</td>
+      </tr>{% endfor %}</tbody>
+    </table></div>
+    {% else %}<p class="muted">暂无订阅段。</p>{% endif %}
+    {% if v.state in ('active','expiring','scheduled') %}
+    <form class="sub-terminate" method="post" action="/admin/users/{{u.id}}/subscriptions/terminate" data-confirm="确定立即终止该用户的全部订阅（包括排队中的预约）？客户端下次在线校验后将无法继续使用。"><button class="btn small danger">终止全部订阅</button><small>立即生效，用于退款、违规停用等场景，操作会写入审计与办理历史。</small></form>
+    {% endif %}
+    {% if v.grants %}
+    <div class="table-wrap"><table class="mini-table">
+      <thead><tr><th>办理时间</th><th>类型</th><th>套餐</th><th>天数</th><th>到期日变化</th><th>备注</th><th>操作人</th></tr></thead>
+      <tbody>{% for g in v.grants %}<tr>
+        <td>{{ g.created_local }}</td><td>{{ g.action_label }}</td><td>{{ g.plan_name }}</td><td>{{ g.days or '—' }}</td><td>{{ g.before_date }} → {{ g.after_date }}</td><td>{{ g.note or '—' }}</td><td>{{ g.actor or '—' }}</td>
+      </tr>{% endfor %}</tbody>
+    </table></div>
+    {% else %}<p class="muted">暂无办理记录。</p>{% endif %}
+  </details>
+</dialog>
+{% endfor %}
 
 {% for u in users %}
 <dialog id="edit-user-{{u.id}}" class="wide-dialog">
