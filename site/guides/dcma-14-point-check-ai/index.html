@@ -5,8 +5,8 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>DCMA 14-Point Check with AI in Primavera P6, step by step</title>
 <meta name="description" content="Run the DCMA 14-point schedule assessment on a Primavera P6 project with Claude or another AI assistant: thresholds from P6, failed checks, the activities behind them, trend between updates.">
-<meta name="author" content="Nizar Hamza">
-<link rel="canonical" href="https://mcp-for-primavera-p6.pages.dev/guides/dcma-14-point-check-ai/">
+<meta name="author" content="武硕">
+<link rel="canonical" href="https://p6c.pagep.cn/guides/dcma-14-point-check-ai/">
 <meta name="color-scheme" content="light dark">
 <meta name="theme-color" content="#ffffff" media="(prefers-color-scheme: light)">
 <meta name="theme-color" content="#000000" media="(prefers-color-scheme: dark)">
@@ -21,8 +21,8 @@
 <meta property="og:site_name" content="PrimaPilot">
 <meta property="og:title" content="DCMA 14-point check with AI in Primavera P6">
 <meta property="og:description" content="Run the DCMA 14-point check on a P6 project from an AI assistant, with the thresholds set in P6 and the activities behind every failed check.">
-<meta property="og:url" content="https://mcp-for-primavera-p6.pages.dev/guides/dcma-14-point-check-ai/">
-<meta property="og:image" content="https://mcp-for-primavera-p6.pages.dev/assets/og.png">
+<meta property="og:url" content="https://p6c.pagep.cn/guides/dcma-14-point-check-ai/">
+<meta property="og:image" content="https://p6c.pagep.cn/assets/og.png">
 <meta name="twitter:card" content="summary_large_image">
 <script type="application/ld+json">
 {
@@ -32,23 +32,23 @@
       "@type": "TechArticle",
       "headline": "DCMA 14-point check with AI in Primavera P6",
       "description": "Run the DCMA 14-point schedule assessment on a Primavera P6 project with an AI assistant and an MCP server: thresholds from P6, failed checks, the activities behind them, trend between updates.",
-      "url": "https://mcp-for-primavera-p6.pages.dev/guides/dcma-14-point-check-ai/",
+      "url": "https://p6c.pagep.cn/guides/dcma-14-point-check-ai/",
       "datePublished": "2026-10-29",
       "dateModified": "2026-10-29",
       "inLanguage": "en",
       "proficiencyLevel": "Expert",
-      "author": { "@type": "Person", "name": "Nizar Hamza", "url": "https://github.com/nizarhamza" },
+      "author": { "@type": "Person", "name": "武硕", "url": "https://p6c.pagep.cn/" },
       "about": [ { "@type": "Thing", "name": "DCMA 14-point assessment" }, { "@type": "SoftwareApplication", "name": "Primavera P6 Professional" } ],
-      "mentions": { "@id": "https://mcp-for-primavera-p6.pages.dev/#app" },
-      "image": "https://mcp-for-primavera-p6.pages.dev/assets/og.png",
-      "isPartOf": { "@id": "https://mcp-for-primavera-p6.pages.dev/#site" }
+      "mentions": { "@id": "https://p6c.pagep.cn/#app" },
+      "image": "https://p6c.pagep.cn/assets/og.png",
+      "isPartOf": { "@id": "https://p6c.pagep.cn/#site" }
     },
     {
       "@type": "BreadcrumbList",
       "itemListElement": [
-        { "@type": "ListItem", "position": 1, "name": "Home", "item": "https://mcp-for-primavera-p6.pages.dev/" },
-        { "@type": "ListItem", "position": 2, "name": "Guides", "item": "https://mcp-for-primavera-p6.pages.dev/guides/" },
-        { "@type": "ListItem", "position": 3, "name": "DCMA 14-point check with AI", "item": "https://mcp-for-primavera-p6.pages.dev/guides/dcma-14-point-check-ai/" }
+        { "@type": "ListItem", "position": 1, "name": "Home", "item": "https://p6c.pagep.cn/" },
+        { "@type": "ListItem", "position": 2, "name": "Guides", "item": "https://p6c.pagep.cn/guides/" },
+        { "@type": "ListItem", "position": 3, "name": "DCMA 14-point check with AI", "item": "https://p6c.pagep.cn/guides/dcma-14-point-check-ai/" }
       ]
     }
   ]
@@ -117,14 +117,14 @@
     <button class="icon-btn search-btn-s" type="button" data-search-open aria-haspopup="dialog" aria-label="Search the docs"><svg class="icon" aria-hidden="true"><use href="#i-search"/></svg></button>
     <nav class="topnav" aria-label="Main">
       <a href="/guides/" aria-label="Guides" class="is-section"><svg class="icon" aria-hidden="true"><use href="#i-book"/></svg><span class="nav-text">Guides</span></a>
-      <a href="https://github.com/ZiDuNet/oraclep6-MCP" aria-label="GitHub"><svg class="icon" aria-hidden="true"><use href="#i-github"/></svg><span class="nav-text">GitHub</span></a>
+      <a href="https://github.com/ZiDuNet/oraclep6-MCP/tree/commercialization" aria-label="GitHub"><svg class="icon" aria-hidden="true"><use href="#i-github"/></svg><span class="nav-text">GitHub</span></a>
       <button class="icon-btn theme-toggle" type="button" data-theme-toggle aria-label="Switch to the dark theme"><svg class="icon i-moon" aria-hidden="true"><use href="#i-moon"/></svg><svg class="icon i-sun" aria-hidden="true"><use href="#i-sun"/></svg></button>
       <a class="btn btn-primary btn-s btn-download" href="https://p6c.pagep.cn/download"><svg class="icon" aria-hidden="true"><use href="#i-download"/></svg>Download</a>
     </nav>
   </div>
 </header>
 <div class="layout">
-<nav class="sidebar" id="sidebar" aria-label="Documentation"><div class="side-group"><p class="side-title">Get started</p><ul class="side-list"><li><a href="/#top">Introduction</a></li><li><a href="/#answers">What it answers</a></li><li><a href="/#install">Install</a></li></ul></div><div class="side-group"><p class="side-title">How it works</p><ul class="side-list"><li><a href="/#architecture">Anatomy of a call</a></li><li><a href="/#tools">Tools</a></li><li><a href="/#skills">Skills</a></li><li><a href="/#writes">Safe writes</a></li><li><a href="/#repository">Repository</a></li></ul></div><div class="side-group"><p class="side-title">See it</p><ul class="side-list"><li><a href="/#reports">Reports</a></li><li><a href="/#app">Settings app</a></li></ul></div><div class="side-group"><p class="side-title">Guides</p><ul class="side-list"><li><a href="/guides/">All guides</a></li><li><a href="/guides/dcma-14-point-check-ai/" aria-current="page">DCMA 14-point check</a></li><li><a href="/guides/driving-path-p6-claude/">Driving path</a></li><li><a href="/guides/compare-p6-updates-ai/">Comparing two updates</a></li><li><a href="/guides/review-xer-before-submission/">XER before submission</a></li></ul></div><div class="side-group"><p class="side-title">Help</p><ul class="side-list"><li><a href="/#compare">Compared with XER servers</a></li><li><a href="/#faq">FAQ</a></li><li><a href="https://github.com/ZiDuNet/oraclep6-MCP#readme">README on GitHub<svg class="icon ext" aria-hidden="true"><use href="#i-external"/></svg></a></li><li><a href="https://p6c.pagep.cn/skills">Skill shop<svg class="icon ext" aria-hidden="true"><use href="#i-external"/></svg></a></li><li><a href="https://p6c.pagep.cn/download">Downloads<svg class="icon ext" aria-hidden="true"><use href="#i-external"/></svg></a></li></ul></div></nav>
+<nav class="sidebar" id="sidebar" aria-label="Documentation"><div class="side-group"><p class="side-title">Get started</p><ul class="side-list"><li><a href="/#top">Introduction</a></li><li><a href="/#answers">What it answers</a></li><li><a href="/#install">Install</a></li></ul></div><div class="side-group"><p class="side-title">How it works</p><ul class="side-list"><li><a href="/#architecture">Anatomy of a call</a></li><li><a href="/#tools">Tools</a></li><li><a href="/#skills">Skills</a></li><li><a href="/#writes">Safe writes</a></li><li><a href="/#repository">Repository</a></li></ul></div><div class="side-group"><p class="side-title">See it</p><ul class="side-list"><li><a href="/#reports">Reports</a></li><li><a href="/#app">Settings app</a></li></ul></div><div class="side-group"><p class="side-title">Guides</p><ul class="side-list"><li><a href="/guides/">All guides</a></li><li><a href="/guides/dcma-14-point-check-ai/" aria-current="page">DCMA 14-point check</a></li><li><a href="/guides/driving-path-p6-claude/">Driving path</a></li><li><a href="/guides/compare-p6-updates-ai/">Comparing two updates</a></li><li><a href="/guides/review-xer-before-submission/">XER before submission</a></li></ul></div><div class="side-group"><p class="side-title">Help</p><ul class="side-list"><li><a href="/#compare">Compared with XER servers</a></li><li><a href="/#faq">FAQ</a></li><li><a href="https://github.com/ZiDuNet/oraclep6-MCP/blob/commercialization/README.md">README on GitHub<svg class="icon ext" aria-hidden="true"><use href="#i-external"/></svg></a></li><li><a href="https://p6c.pagep.cn/skills">Skill shop<svg class="icon ext" aria-hidden="true"><use href="#i-external"/></svg></a></li><li><a href="https://p6c.pagep.cn/download">Downloads<svg class="icon ext" aria-hidden="true"><use href="#i-external"/></svg></a></li></ul></div></nav>
 <main class="content" id="main" tabindex="-1">
 <div class="doc">
 <header class="doc-head"><nav class="crumbs" aria-label="Breadcrumb"><ol><li><a href="/">Home</a></li><li><a href="/guides/">Guides</a></li><li aria-current="page">DCMA 14-point check</li></ol></nav><h1 class="page-title" id="page-title">DCMA 14-point check with AI in Primavera P6</h1><p class="lede">Run the DCMA 14-point assessment on a P6 project from Claude, Cursor, VS Code or any MCP client, with the thresholds your project already has in P6, then drill into the activities behind each failed check.</p><p class="doc-meta">Tools: <code>p6_health_check</code>, <code>p6_cpm_validate</code> &middot; Profile: Basic is enough, comparison included</p><p class="doc-note"><svg class="icon" aria-hidden="true"><use href="#i-info"/></svg><span>Every result on this page comes from DEMO-SS225, a public demo project with synthetic data.</span></p></header>
@@ -282,9 +282,9 @@
         <li><a href="/guides/compare-p6-updates-ai/">Comparing two P6 updates</a></li>
         <li><a href="/guides/review-xer-before-submission/">Reviewing an XER before submission</a></li></ul></nav>
       <nav aria-label="Project, footer"><p class="foot-title">Project</p><ul>
-        <li><a href="https://p6c.pagep.cn/download">Download</a></li><li><a href="https://github.com/ZiDuNet/oraclep6-MCP">Source and documentation</a></li>
+        <li><a href="https://p6c.pagep.cn/download">Download</a></li><li><a href="https://github.com/ZiDuNet/oraclep6-MCP/tree/commercialization">Source and documentation</a></li>
         <li><a href="https://p6c.pagep.cn/skills">Skill shop</a></li>
-        <li><a href="https://github.com/ZiDuNet/oraclep6-MCP/blob/master/SECURITY.md">Security</a></li><li><a href="https://github.com/ZiDuNet/oraclep6-MCP/issues">Report an issue</a></li>
+        <li><a href="https://github.com/ZiDuNet/oraclep6-MCP/blob/commercialization/SECURITY.md">Security</a></li><li><a href="https://github.com/ZiDuNet/oraclep6-MCP/issues">Report an issue</a></li>
         <li><a href="/llms.txt">llms.txt</a></li></ul></nav>
     </div>
     <p class="legal">PrimaPilot is an independent project, not affiliated with, endorsed or sponsored by Oracle. Oracle, Primavera and P6 are trademarks of Oracle and/or its affiliates. The demo project shown on this site is synthetic.</p>

@@ -33,10 +33,14 @@ CORE = os.path.join(ROOT, "p6mcp", "data", "core_skills")
 REL = "https://p6c.pagep.cn/download"
 with open(os.path.join(ROOT, "p6mcp", "__init__.py"), encoding="utf-8") as _fh:  # the release the buttons offer
     VERSION = re.search(r'__version__ = "([^"]+)"', _fh.read()).group(1)
-# The project repository (README, Security, issues links) and the official skill shop (public catalog) on the website.
+# The project repository and the official skill shop (public catalog) on the website. Repository links go to our
+# branch: the repository's default branch is an older snapshot, and the site documents this branch's code.
 GH = "https://github.com/ZiDuNet/oraclep6-MCP"
+BRANCH = "commercialization"
+TREE = f"{GH}/tree/{BRANCH}"
+README = f"{GH}/blob/{BRANCH}/README.md"
 SHOP = "https://p6c.pagep.cn/skills"
-AUTHOR = "Nizar Hamza"  # as in the JSON-LD and NOTICE; link previews (LinkedIn) read it from <meta name="author">
+AUTHOR = "武硕"  # <meta name="author"> and the JSON-LD author; link previews (LinkedIn) read it from there
 FORBIDDEN = ("—", "–", " -- ")  # writing rule of the site: no em dash, en dash or double hyphen
 
 
@@ -306,7 +310,7 @@ def toolmap_html(tools):
     out.append('<div class="tm-detail" aria-live="polite"><p class="hint">Select a tool to see what it does, what it may change and whether the Basic and Review profiles offer it.</p></div>')
     out.append('<ul class="tm-legend" aria-label="Legend"><li><i></i>Read only</li><li><i class="w"></i>Write (off by default)</li>'
                '<li><i class="f"></i>Writes a file</li><li><i class="s"></i>App settings</li><li><i class="b">B</i>In the Basic profile</li></ul>')
-    out.append(f'<p class="tm-more">The <a href="{GH}#tools">tool tables of the README</a> list the same tools, generated from the code.</p>')
+    out.append(f'<p class="tm-more">The <a href="{README}#tools">tool tables of the README</a> list the same tools, generated from the code.</p>')
     out.append("</div>")
     return "\n".join(out)
 
@@ -363,7 +367,7 @@ SIDEBAR = [
                 ("Driving path", "/guides/driving-path-p6-claude/", None), ("Comparing two updates", "/guides/compare-p6-updates-ai/", None),
                 ("XER before submission", "/guides/review-xer-before-submission/", None)]),
     ("Help", [("Compared with XER servers", "#compare", None), ("FAQ", "#faq", None),
-              ("README on GitHub", GH + "#readme", "ext"), ("Skill shop", SHOP, "ext"),
+              ("README on GitHub", README, "ext"), ("Skill shop", SHOP, "ext"),
               ("Downloads", REL, "ext")]),
 ]
 # Guide pages in sidebar order (also the order of the search index)
@@ -398,7 +402,7 @@ def topbar(page_url):
     <button class="icon-btn search-btn-s" type="button" data-search-open aria-haspopup="dialog" aria-label="Search the docs">{icon("search")}</button>
     <nav class="topnav" aria-label="Main">
       <a href="/guides/" aria-label="Guides"{guides_cur}>{icon("book")}<span class="nav-text">Guides</span></a>
-      <a href="{GH}" aria-label="GitHub">{icon("github")}<span class="nav-text">GitHub</span></a>
+      <a href="{TREE}" aria-label="GitHub">{icon("github")}<span class="nav-text">GitHub</span></a>
       <button class="icon-btn theme-toggle" type="button" data-theme-toggle aria-label="Switch to the dark theme">{icon("moon", "i-moon")}{icon("sun", "i-sun")}</button>
       <a class="btn btn-primary btn-s btn-download" href="{REL}">{icon("download")}Download</a>
     </nav>
@@ -435,9 +439,9 @@ FOOTER = f'''<footer class="site-foot">
         <li><a href="/guides/compare-p6-updates-ai/">Comparing two P6 updates</a></li>
         <li><a href="/guides/review-xer-before-submission/">Reviewing an XER before submission</a></li></ul></nav>
       <nav aria-label="Project, footer"><p class="foot-title">Project</p><ul>
-        <li><a href="{REL}">Download</a></li><li><a href="{GH}">Source and documentation</a></li>
+        <li><a href="{REL}">Download</a></li><li><a href="{TREE}">Source and documentation</a></li>
         <li><a href="{SHOP}">Skill shop</a></li>
-        <li><a href="{GH}/blob/master/SECURITY.md">Security</a></li><li><a href="{GH}/issues">Report an issue</a></li>
+        <li><a href="{GH}/blob/{BRANCH}/SECURITY.md">Security</a></li><li><a href="{GH}/issues">Report an issue</a></li>
         <li><a href="/llms.txt">llms.txt</a></li></ul></nav>
     </div>
     <p class="legal">PrimaPilot is an independent project, not affiliated with, endorsed or sponsored by Oracle. Oracle, Primavera and P6 are trademarks of Oracle and/or its affiliates. The demo project shown on this site is synthetic.</p>
