@@ -15,7 +15,7 @@ stay outside this repository.
 
 ## Layout
 
-- The server (84 tools; the former single-file `p6_mcp_server.py`, then `p6mcp/server.py`, split into modules in
+- The server (104 tools; the former single-file `p6_mcp_server.py`, then `p6mcp/server.py`, split into modules in
   3.5.0 without a change in behaviour). Entry point `python -m p6mcp` (`p6mcp/__main__.py`).
   - `p6mcp/server.py`: the facade. It imports the modules below (a tool module registers its tools when imported,
     so the import order is the tool list order), re-exports every name they define (the tests, `remote/server.py`,

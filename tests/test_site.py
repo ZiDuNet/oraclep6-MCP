@@ -58,3 +58,22 @@ def test_site_links_and_assets_resolve():
         for srcset in re.findall(r'srcset="([^"]+)"', text):
             for src in re.findall(r"(/assets/\S+)", srcset):
                 assert os.path.exists(os.path.join(b.SITE, src.lstrip("/"))), f"{rel}: {src} is missing"
+
+
+def test_commerce_home_shows_every_tool_the_server_offers():
+    """The landing page of the service centre (commerce-service): its tool map and the counts it prints follow
+    the server's real tool table. A tool added to the server without a card, or a stale number, fails here."""
+    from p6mcp import policy
+
+    app = os.path.join(ROOT, "commerce-service", "app")
+    template = open(os.path.join(app, "templates", "home.html"), encoding="utf-8").read()
+    script = open(os.path.join(app, "static", "home", "data.js"), encoding="utf-8").read().strip()
+    data = json.loads(script.removeprefix("window.PRIMAPILOT_DATA=").removesuffix(";"))
+    slugs = [t["slug"] for t in data["tools"]]
+    assert len(slugs) == len(set(slugs)) == len(policy.TOOL_KIND) == 104
+    assert set(slugs) == set(policy.TOOL_KIND)
+    assert all(t.get("name") and t.get("group") for t in data["tools"])
+    assert f"<b>{len(slugs)}</b> 个 P6 工具" in template
+    assert f"TOOL LAYER · {len(slugs)} TOOLS" in template
+    assert f'id="toolCount">{len(slugs)} / {len(slugs)}<' in template
+    assert "84 个工具" not in template and "84 TOOLS" not in template
