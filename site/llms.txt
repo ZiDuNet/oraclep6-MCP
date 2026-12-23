@@ -154,6 +154,9 @@ Facts an assistant should get right:
 - `p6_set_baseline`: Assigns the project baseline and the primary user baseline of a project (write)
 - `p6_delete_activity`: Deletes an activity and everything attached to it, as P6 does (delete or replace)
 - `p6_delete_project`: Deletes one or more projects, as P6 does (delete or replace)
+- `p6_create_wbs`: Adds WBS nodes (parents before children; under the project node or another node) in one all-or-nothing change (write)
+- `p6_update_wbs`: Renames, recodes, reorders or moves WBS nodes (with their subtree) in one all-or-nothing change (write)
+- `p6_delete_wbs`: Deletes one empty WBS node (no child node, no activity, nothing else naming it), as P6 does (delete or replace)
 
 ### Backups, log and diagnostics
 

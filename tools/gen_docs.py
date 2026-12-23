@@ -51,7 +51,8 @@ GROUPS: list[tuple[str, list[str]]] = [
                                 "p6_update_activity_codes",
                                 "p6_move_activities", "p6_add_relationships", "p6_update_relationships",
                                 "p6_delete_relationships", "p6_set_schedule_options", "p6_create_eps",
-                                "p6_create_baseline", "p6_set_baseline", "p6_delete_activity", "p6_delete_project"]),
+                                "p6_create_baseline", "p6_set_baseline", "p6_delete_activity", "p6_delete_project",
+                                "p6_create_wbs", "p6_update_wbs", "p6_delete_wbs"]),
     ("Backups, log and diagnostics", ["p6_backup_database", "p6_list_backups", "p6_restore_backup", "p6_edit_log",
                                       "p6_diagnose", "p6_use_database", "p6_sql_select"]),
     ("Skill shop", ["p6_shop_search", "p6_shop_get", "p6_shop_install"]),
@@ -165,6 +166,10 @@ SUMMARY = {
     "p6_update_activity_codes": "Assigns, replaces or clears activity code values of many activities in one "
                                 "change",
     "p6_move_activities": "Moves activities to another WBS of their project in one change",
+    "p6_create_wbs": "Adds WBS nodes (parents before children; under the project node or another node) in one "
+                     "all-or-nothing change",
+    "p6_update_wbs": "Renames, recodes, reorders or moves WBS nodes (with their subtree) in one all-or-nothing change",
+    "p6_delete_wbs": "Deletes one empty WBS node (no child node, no activity, nothing else naming it), as P6 does",
     "p6_add_relationships": "Adds one or many relationships (FS, SS, FF, SF, with lag) in one all-or-nothing change",
     "p6_update_relationships": "Changes the type or lag of one or many relationships in one change",
     "p6_delete_relationships": "Deletes one or many relationships in one change",

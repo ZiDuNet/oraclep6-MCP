@@ -5,6 +5,44 @@ All notable changes to MCP for Primavera P6 (called P6 MCP before 2.0). The form
 
 ## [Unreleased]
 
+## [4.7.0] - 2026-12-23
+
+4.7.0: WBS nodes can be created, renamed, recoded, reordered, moved and deleted with the tools, in the standalone
+database and on a P6 EPPM working copy (the push sends them to the server, the discard undoes them). All 4.6.2
+calls work as they did. 107 tools.
+
+### Added
+
+- `p6_create_wbs`: adds WBS nodes in one transaction (all or nothing, at most 500). Item: `wbs_code` (the WBS ID
+  shown with the WBS; unique among its brothers, case ignored), `wbs_name`, optional `parent` (a WBS code as
+  `p6_list_wbs` shows it, with or without the leading Project ID, or a WBS name unique in the project; default the
+  project node; a node added earlier in the same call may be the parent) and `sequence` (order among the brothers;
+  default after the last brother, in steps of 10). A new node copies the OBS, status and earned-value settings of
+  its parent. One edit log entry per node.
+- `p6_update_wbs`: renames, recodes, reorders or moves WBS nodes in one transaction (all or nothing, at most 500).
+  Item: `wbs` (a WBS code as `p6_list_wbs` shows it, with or without the leading Project ID, or a WBS name unique
+  in the project) plus any of `wbs_code`, `wbs_name`, `parent` (the node moves there with its subtree; a node
+  cannot move under itself or under one of its own descendants) and `sequence` (0 or more). The project node cannot
+  be changed. WBS rollups follow at once; only a move into or out of the span of a WBS summary activity marks the
+  project stale (F9).
+- `p6_delete_wbs`: deletes one empty WBS node, as P6 does (hard delete; destructive: the apply needs the
+  confirmation text `DELETE WBS <project> <wbs>` the dry run gives). Refused while anything still hangs on the node:
+  child nodes, activities (any status or type) or other rows naming it (documents, memos, budgets, steps,
+  resources, issues). The edit log entry keeps the whole row (a snapshot for a discard on a working copy).
+- P6 EPPM: WBS nodes on a working copy are sent to the server by `p6_eppm_push`: POST /wbs for a new node (its
+  children, activities and moves in the same push use the ObjectId the server answers), PUT /wbs for Code, Name,
+  SequenceNumber and ParentObjectId, DELETE /wbs for a deleted empty node (sent descendants first). The dry run
+  reads the server: a code that already exists under the same parent, a node changed on the server since the pull,
+  or a node whose children and activities on the server this push does not itself remove first is a conflict and
+  refuses the push. `p6_eppm_discard` puts a deleted node back, drops a new node (with its new activities) and
+  undoes edits, without calling the server.
+
+### Changed
+
+- Tool inventory: 107 tools (61 read-only, 8 file, 36 write, 2 configuration). README, home page, site pages,
+  structured data and the tool guide name the three WBS tools.
+- The refusal text of the edit tools that the EPPM push does not send now lists the WBS operations the push sends.
+
 ## [4.6.2] - 2026-12-23
 
 4.6.2: PrimaPilot installs into a folder without a space and an upgrade moves an existing installation there. The

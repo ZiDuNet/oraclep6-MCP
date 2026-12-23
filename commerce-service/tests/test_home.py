@@ -13,8 +13,9 @@ TEMPLATE = (APP / "templates" / "home.html").read_text(encoding="utf-8")
 
 def test_home_is_prima_pilot_landing_with_real_entry_points():
     assert all(f'id="{name}"' in TEMPLATE for name in ("workflow", "demo", "tools", "skills"))
-    assert '<b>104</b>' in TEMPLATE and '<b>33</b>' in TEMPLATE
-    assert "84" not in TEMPLATE  # the tool count is 104 since 4.5.0 (20 new tools); no page still says 84
+    assert '<b>107</b>' in TEMPLATE and '<b>33</b>' in TEMPLATE
+    # 107 tools since 4.7.0 (three WBS tools); 104 since 4.5.0 (20 new tools); no page still says 84
+    assert "84" not in TEMPLATE
     assert 'href="/skills"' in TEMPLATE
     assert 'href="/login?next=%2Faccount"' in TEMPLATE
     assert "/static/home/home.css?v={{ version }}" in TEMPLATE
@@ -37,9 +38,9 @@ def test_home_matches_promo_data_for_tools_and_cloud_skills():
     import json
     script = (HOME / "data.js").read_text(encoding="utf-8").strip()
     data = json.loads(script.removeprefix("window.PRIMAPILOT_DATA=").removesuffix(";"))
-    assert len(data["tools"]) == 104
+    assert len(data["tools"]) == 107
     assert len(data["skills"]) == 33
-    assert len({t["slug"] for t in data["tools"]}) == 104
+    assert len({t["slug"] for t in data["tools"]}) == 107
     assert len({s["slug"] for s in data["skills"]}) == 33
     # every count the page shows is the number of cards its data really holds
     assert f'<span><b>{len(data["tools"])}</b> 个 P6 工具</span>' in TEMPLATE

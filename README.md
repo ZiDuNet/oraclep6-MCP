@@ -142,10 +142,10 @@ WorkBuddy、豆包工作、Claude Desktop、Claude Code、Cursor、VS Code、VS 
 <a id="tools"></a>
 ## 工具清单
 
-MCP 服务提供 104 个工具，下面的表格由 `tools/gen_docs.py` 根据代码生成（含每个工具的访问类型与所在档位），请勿手工编辑。
+MCP 服务提供 107 个工具，下面的表格由 `tools/gen_docs.py` 根据代码生成（含每个工具的访问类型与所在档位），请勿手工编辑。
 
 <!-- tools:start -->
-104 tools: 61 read-only (11 of them in the Basic profile), 8 that write a file, 33 write tools (off by default; a dry run, then your confirmation; a backup first) and 2 that changes the app's own settings. The Review profile offers 54 of them: the read and report tools and the Excel report exports. Generated from the code by `tools/gen_docs.py`.
+107 tools: 61 read-only (11 of them in the Basic profile), 8 that write a file, 36 write tools (off by default; a dry run, then your confirmation; a backup first) and 2 that changes the app's own settings. The Review profile offers 54 of them: the read and report tools and the Excel report exports. Generated from the code by `tools/gen_docs.py`.
 
 **Projects and structure**
 
@@ -295,6 +295,9 @@ MCP 服务提供 104 个工具，下面的表格由 `tools/gen_docs.py` 根据�
 | `p6_set_baseline` | Assigns the project baseline and the primary user baseline of a project | Write |  |  |
 | `p6_delete_activity` | Deletes an activity and everything attached to it, as P6 does | Delete or replace |  |  |
 | `p6_delete_project` | Deletes one or more projects, as P6 does | Delete or replace |  |  |
+| `p6_create_wbs` | Adds WBS nodes (parents before children; under the project node or another node) in one all-or-nothing change | Write |  |  |
+| `p6_update_wbs` | Renames, recodes, reorders or moves WBS nodes (with their subtree) in one all-or-nothing change | Write |  |  |
+| `p6_delete_wbs` | Deletes one empty WBS node (no child node, no activity, nothing else naming it), as P6 does | Delete or replace |  |  |
 
 **Backups, log and diagnostics**
 

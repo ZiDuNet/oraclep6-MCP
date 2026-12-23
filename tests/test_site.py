@@ -31,8 +31,8 @@ def test_site_lists_every_tool_and_core_skill():
     # 3.8.0: p6_out_of_sequence, p6_import_progress, p6_portfolio, p6_list_expenses; 4.1.0: p6_create_baseline,
     # p6_set_baseline, p6_add_assignments, p6_delete_assignments, p6_create_resource
     # 4.5.0: seven editable XER workspace tools, four catalogs, four calendar helpers, three metadata tools and
-    # two diagram tools (20 new tools, 84 + 20 = 104).
-    assert len(tools) == 104 and len(set(tools)) == len(tools)
+    # two diagram tools (20 new tools, 84 + 20 = 104); 4.7.0: p6_create_wbs, p6_update_wbs, p6_delete_wbs (107).
+    assert len(tools) == 107 and len(set(tools)) == len(tools)
     assert all(f'id="t-{t}"' in home for t in tools)
     index = json.loads(files["assets/search.json"])
     assert {e["t"] for e in index if e["g"] == "Tools"} == set(tools)
@@ -70,7 +70,7 @@ def test_commerce_home_shows_every_tool_the_server_offers():
     script = open(os.path.join(app, "static", "home", "data.js"), encoding="utf-8").read().strip()
     data = json.loads(script.removeprefix("window.PRIMAPILOT_DATA=").removesuffix(";"))
     slugs = [t["slug"] for t in data["tools"]]
-    assert len(slugs) == len(set(slugs)) == len(policy.TOOL_KIND) == 104
+    assert len(slugs) == len(set(slugs)) == len(policy.TOOL_KIND) == 107
     assert set(slugs) == set(policy.TOOL_KIND)
     assert all(t.get("name") and t.get("group") for t in data["tools"])
     assert f"<b>{len(slugs)}</b> 个 P6 工具" in template

@@ -1,6 +1,6 @@
 {
  "last_tag": "4.5.8",
- "next": "4.6.2",
+ "next": "4.7.0",
  "schema": 1,
  "tools": {
   "p6_activity_context": {
@@ -149,6 +149,13 @@
    },
    "since": "4.5.0"
   },
+  "p6_create_wbs": {
+   "args": {
+    "items": "4.7.0",
+    "project": "4.7.0"
+   },
+   "since": "4.7.0"
+  },
   "p6_critical_path": {
    "args": {
     "detail": "4.5.0",
@@ -214,6 +221,13 @@
     "project": "4.5.0"
    },
    "since": "4.5.0"
+  },
+  "p6_delete_wbs": {
+   "args": {
+    "project": "4.7.0",
+    "wbs": "4.7.0"
+   },
+   "since": "4.7.0"
   },
   "p6_diagnose": {
    "args": {},
@@ -1015,6 +1029,13 @@
     "where": "4.5.0"
    },
    "since": "4.5.0"
+  },
+  "p6_update_wbs": {
+   "args": {
+    "items": "4.7.0",
+    "project": "4.7.0"
+   },
+   "since": "4.7.0"
   },
   "p6_use_database": {
    "args": {
