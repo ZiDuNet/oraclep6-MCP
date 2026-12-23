@@ -97,6 +97,8 @@ EPPM_EDIT_TOOLS = frozenset({
     "p6_import_progress",  # its edits are p6_update_activities edits
     "p6_create_wbs", "p6_update_wbs", "p6_delete_wbs",  # WBS nodes (PROJWBS)
     # activity details (TASKPROC / TASKMEMO / PROJCOST): steps, notebook notes and expenses; they never move a date
-    "p6_update_steps", "p6_update_notebooks", "p6_update_expenses"})
+    "p6_update_steps", "p6_update_notebooks", "p6_update_expenses",
+    # activity values (UDFVALUE / TASKACTV): UDF values and activity codes; they never move a date either
+    "p6_update_udfs", "p6_update_activity_codes"})
 EPPM_NEXT = (_t("Changed in the local working copy only: nothing is sent to the P6 EPPM server until p6_eppm_push "
                 "(dry run first, then the user's yes). p6_eppm_status lists the pending changes."))

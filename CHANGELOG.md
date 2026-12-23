@@ -11,6 +11,11 @@ asks for `PUSH TO <server> AND DELETE <n>`, the working copy is snapshotted befo
 `p6_eppm_schedule` is no longer offered to remote clients. Profiles without the new keys keep the defaults
 below (plan edits, no deletions, 200 calls per push, every pulled project); see `docs/EPPM_PLAN.md` section 17.
 
+Activity UDF values and activity codes on a P6 EPPM working copy: `p6_update_udfs` and
+`p6_update_activity_codes` are edited locally as on any database and sent to the server by `p6_eppm_push`
+(create, replace, clear) with the same conflict check, two-step confirmation and first-failure stop; both need
+the `extended` write scope. Live-tested on P6 EPPM 25.12 (see `docs/EPPM_PLAN.md` section 18).
+
 ### Added
 
 - Write safety keys of a P6 EPPM server profile (`p6mcp/eppm/safety.py`), all optional: `write_scope`
@@ -28,6 +33,13 @@ below (plan edits, no deletions, 200 calls per push, every pulled project); see 
 - Every push first copies the working copy to `<store>/snapshots/eppm_<stamp>.db` (the newest
   `backup_retention` copies kept); the result and the manifest record carry `snapshot`. A snapshot that cannot
   be written stops the push before any call is sent.
+
+- `p6_eppm_push` sends activity UDF values (`udfValue`: Text, Integer, Double, Cost, Start Date, Finish Date,
+  Indicator as one of the four colours) and activity code assignments (`activityCodeAssignment`: assign,
+  replace, clear): `p6_update_udfs` / `p6_update_activity_codes` on an EPPM working copy, `extended` scope,
+  read back per activity for the conflict check, `p6_eppm_discard` undoes them. `FT_CODE` UDFs and `UDF_G0` are
+  refused; a code the pull did not bring into the working copy cannot be picked. `p6mcp/eppm/pending.py`,
+  `p6mcp/eppm/push.py`, `p6mcp/tools/eppm.py`; 8 new cases in `tests/test_eppm_push.py`.
 
 ### Changed
 

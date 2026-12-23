@@ -237,14 +237,11 @@ refuse_removed(mcp)
 
 
 def _eppm_refusal(tool: str) -> str:
-    if tool == "p6_update_activity_codes":
-        return _t("Activity code values are not sent to the P6 EPPM server by the push in this version ({tool} is "
-                  "not available on a P6 EPPM working copy): change them in P6 EPPM, then pull again.", tool=tool)
     return _t("{tool} is not available on a P6 EPPM working copy: the push to the server sends WBS node additions, "
               "changes, moves and deletions, activity edits, moves, additions and deletions, relationships, "
-              "resource assignment additions, deletions, edits and resource or role swaps, and activity details "
-              "(steps, notebook notes, expenses: additions, edits and deletions) only. Do it in P6 EPPM, then pull "
-              "again.", tool=tool)
+              "resource assignment additions, deletions, edits and resource or role swaps, activity details "
+              "(steps, notebook notes, expenses: additions, edits and deletions), activity UDF values and activity "
+              "code values only. Do it in P6 EPPM, then pull again.", tool=tool)
 
 
 TOOL_HINTS: dict[str, dict[str, bool]] = {}

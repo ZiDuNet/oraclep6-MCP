@@ -657,3 +657,81 @@ srv AND DELETE 1" exactly"); the apply with that text sent one DELETE, wrote a n
 has `snapshot`, pending 0; REST readback: the project has its six activities again (A1000, A1010, A1020, A1030,
 A1040, L1010), no ZSAFE1. `max_changes_per_push`, `allowed_projects`, an `extended` scope tool and a failed
 snapshot were verified by the unit tests and the fake server only. No leftover test data.
+
+## 18. Activity UDF values and activity codes in a push (live test server, 2026-12-23)
+
+`p6_update_udfs` and `p6_update_activity_codes` now also work on the working copy of an EPPM server: the edit is
+made locally as on any database and `p6_eppm_push` sends it (create, replace, clear) with the same conflict check,
+two-step confirmation, first-failure stop and snapshot as the other tables. Both need the `extended` write scope
+(`safety.TOOL_SCOPE` and `safety.TABLE_SCOPE` already list `UDFVALUE` / `TASKACTV`), so a profile left at the
+default `plan` refuses the edit at the tool and a push planned before the scope was lowered is refused again.
+They are no longer in `registry._eppm_refusal`.
+
+REST behaviour, measured on the 25.12 test server and checked against the Release 25 OpenAPI:
+
+| local | REST entity | key | create | update | delete |
+|---|---|---|---|---|---|
+| TASKACTV (one code per type per activity) | `activityCodeAssignment` | `ActivityObjectId`, `ActivityCodeTypeObjectId` | `POST {ActivityObjectId, ActivityCodeObjectId}` | `PUT {ActivityObjectId, ActivityCodeObjectId, ActivityCodeTypeObjectId}` (replace) | `DELETE` body `[{ActivityObjectId, ActivityCodeTypeObjectId}]` |
+| UDFVALUE of an activity | `udfValue` | `UDFTypeObjectId`, `ForeignObjectId` (= activity ObjectId) | `POST {UDFTypeObjectId, ForeignObjectId, ProjectObjectId, <field>}` | `PUT {UDFTypeObjectId, ForeignObjectId, <field>}` | `DELETE` body `[{UDFTypeObjectId, ForeignObjectId}]` |
+
+- Neither entity has an `ObjectId`: a POST answers with the created object as a one-element array (the push
+  only checks that the answer is not empty; `KEYED` in `push.py`), a DELETE carries the two ids in the JSON body.
+  The conflict check reads them back with `GET /udfValue?Filter=ForeignObjectId :eq: <activity>` and
+  `GET /activityCodeAssignment?Filter=ActivityObjectId :eq: <activity>` (`_live_keyed`), one call per activity
+  named in the pending changes.
+- **UDF data type -> REST field** (`UDF_VALUE`): `FT_TEXT -> Text`, `FT_STATICTYPE -> Indicator`,
+  `FT_START_DATE -> StartDate`, `FT_END_DATE -> FinishDate`, `FT_INT -> Integer`, `FT_FLOAT_2_DECIMALS -> Double`,
+  `FT_MONEY -> Cost`. `FT_CODE` (a UDF that holds an activity code) is refused by the plan: REST has a
+  `CodeValue` field, but writing it was not attempted on the test server. A UDF type that is not in the working
+  copy's `UDFTYPE` table (or is a non-activity UDF) is a conflict, not a guess.
+- **Indicator**: the working copy keeps `UDF_G1..UDF_G4`, REST the colour; measured on the test server
+  `Red -> UDF_G1`, `Yellow -> UDF_G2`, `Green -> UDF_G3`, `Blue -> UDF_G4` (and read back the same way). `UDF_G0`
+  has no REST value and is refused by the plan; no icon is `NULL` after a pull.
+- **Action is always `update`**: `_udf_set` / `_code_set` log `update_udf` / `update_activity_code` even when the
+  server has no value yet (`pulled` is `None`). The plan therefore reads `pulled is None` + no row on the server
+  as "create" (POST), a row whose value equals `pulled` as "update" (PUT, or DELETE for a clear), a row already
+  equal to the local value as `already_done`, and anything else as a conflict that refuses the whole push.
+- **Order**: `UDFVALUE` and `TASKACTV` follow `PROJCOST` (before the relationship and assignment creates). A
+  value or code on an activity created in the same push is sent after the activity: `_resolve` maps the local
+  `tasks.task_id` (and `UDFVALUE.fk_id`) to the server `ObjectId` the POST answered with (`KEY_TABLE`).
+- **Local deletes**: a UDF value or code assignment of an activity deleted locally is dropped from the pending
+  changes like its relationships and assignments (`ACTIVITY_VALUE_TABLES` / `_activity_of`).
+- **Own push is not a change by others**: `_eppm_pushed_stamps` also names the activities touched through a UDF
+  value (`fk_id`) or a code (`task_id`), so the pushed rows are not listed as someone else's edit afterwards.
+- **Discard**: `_eppm_revert` restores the working copy from `pulled`: no value before -> delete the local row;
+  a pending clear -> put the pulled value back; an assignment -> the pulled code (or no row). The revert writes
+  an ordinary edit-log entry so the pending change cancels out.
+- **Codes a pull gives you**: the XER export behind a pull carries only the codes already assigned. A code type
+  or value that no pulled project uses is not in the working copy, and `p6_update_activity_codes` can only pick
+  what is there; to assign a code the server has but no pulled activity uses, assign it in EPPM once and pull.
+- The dry run keeps `risk = low` for these rows (no date is touched) and the safety report counts them as
+  `extended`.
+
+Tests (`tests/test_eppm_push.py`, fake REST server): `test_value_udf_push_sets_changes_and_creates`,
+`test_value_udf_clear_deletes_the_value_on_the_server`,
+`test_value_activity_code_push_assign_replace_and_clear`, `test_value_conflicts_refuse_the_whole_push`,
+`test_value_discard_puts_the_working_copy_back`, `test_value_push_needs_the_extended_write_scope`,
+`test_value_push_refuses_what_the_server_cannot_take`,
+`test_value_push_on_an_activity_added_in_the_same_push`. `tests/test_eppm_pull.py`: the old refusals of
+`p6_update_udfs` / `p6_update_activity_codes` are now the scope refusals.
+
+Live check on the 25.12 test server (2026-12-23, 192.168.14.18:8206, project P6MCP-T01, ObjectId 369), through
+the product's own tools (`p6_eppm_pull`, `p6_update_udfs`, `p6_update_activity_codes`, `p6_eppm_push`,
+`p6_eppm_discard`): seven UDF types (Text, Double, Integer, Cost, Start Date, Finish Date, Indicator) and one
+activity code type with three codes were created through REST; a pull brought 8 UDF values and 2 code assignments
+into the working copy; 14 UDF changes (7 on A1000, 7 new on A1010) and 3 code changes (replace on A1000 and
+A1010, clear on A1030) were pushed under `extended` -- dry run 18 calls, all `low`, no conflict, text `PUSH TO
+srv`; apply `applied`, 18 sent, snapshot written, pending 0; REST readback: A1000 holds the seven new values
+(indicator Yellow), A1010 the seven new values (Chinese text, indicator Blue), A1020's value deleted, A1000 /
+A1010 / A1030 codes replaced / assigned / cleared. A second pull returned the same values (Chinese text, dates,
+indicators). A local edit then overwritten on the server by REST -> dry run `would_refuse` with the conflict
+`UDF MCP-L-Text of activity A1000 ... pulled '...', now '...'`; `p6_eppm_discard all` restored the working copy
+and pending 0. Everything created for the test (14 UDF values, 7 UDF types, 2 code assignments, 3 codes, 1 code
+type) was then deleted through REST and read back empty; the project still has its six activities, three WBS
+nodes, three relationships and two resource assignments.
+
+Not verified: `FT_CODE` UDFs, `UDF_G0`, UDF values on objects other than activities (WBS, resources, projects),
+a concurrent delete of a UDF type on the server (planned as a conflict), Release 26, OCI / OAuth. A pull only
+returns assigned codes, so a code that is in the server's code list but on no pulled activity could not be
+assigned in this run (MEC 3177; ELE 3178 and CIV 3176 were used). The unit tests and the fake server verified
+the rest.

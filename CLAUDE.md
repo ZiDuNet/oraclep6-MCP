@@ -448,6 +448,20 @@ stay outside this repository.
   `policy.REMOTE_NEVER` adds `p6_eppm_schedule`. Tests: `tests/test_eppm_push.py` (7 safety cases).
   Live record: `docs/EPPM_PLAN.md` section 17.
 
+- **EPPM push of UDF values and activity codes**: `p6_update_udfs` and `p6_update_activity_codes` on an EPPM
+  working copy go through `p6_eppm_push` (`extended` scope, `safety.TABLE_SCOPE` UDFVALUE / TASKACTV). REST
+  entities `udfValue` (key UDFTypeObjectId + ForeignObjectId = activity ObjectId) and `activityCodeAssignment`
+  (key ActivityObjectId + ActivityCodeTypeObjectId) have no ObjectId: POST answers an array, DELETE carries the
+  keys in the body, the conflict check reads them per activity (`push._live_keyed`), order after PROJCOST.
+  `push.UDF_VALUE` maps the seven UDF data types to REST fields (`FT_CODE` refused), `UDF_IND_REST` maps
+  indicator icons: Red G1, Yellow G2, Green G3, Blue G4, `UDF_G0` refused, no icon NULL. `pending.KEY_TABLE`
+  maps UDFVALUE.fk_id / TASKACTV.task_id to the activity for LOCAL_ID_BASE mapping; `ACTIVITY_VALUE_TABLES`
+  drops values of an activity deleted locally. The edit log always says `update_udf` / `update_activity_code`
+  (even with `pulled` None), so the plan reads `pulled is None` + no server row as POST. A pull only carries
+  assigned codes. `_eppm_push_ctx` passes `udf_types` / `codes` to `push.plan`; `_eppm_revert` restores both;
+  `_eppm_pushed_stamps` counts the touched activities. Tests: `tests/test_eppm_push.py` (8 new cases).
+  Live record: `docs/EPPM_PLAN.md` section 18.
+
 - P6 Professional on SQL Server or Oracle (plan item P1, read only; `p6mcp/pmdb.py`): config `data_source: pmdb`,
   `pmdb_profiles` ({name, driver mssql/oracle, host, port, service = SQL Server database or Oracle service, schema =
   owner, user, tls, projects [Project IDs], eps [EPS IDs], baselines current/all/none, confirmed, ...}; checked by

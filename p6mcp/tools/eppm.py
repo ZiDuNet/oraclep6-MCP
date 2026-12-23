@@ -13,7 +13,7 @@ from p6mcp.eppm import store as _eppm_store
 
 from p6mcp.core import state as _state
 from p6mcp.core.state import _cols_cache, _engine_cache_clear, _refresh, _schema_cache
-from p6mcp.core.constants import REL_TYPES_REV
+from p6mcp.core.constants import REL_TYPES_REV, UDF_VALUE
 from p6mcp.registry import _CALL, DateTimeStr, _plan_gate, _tool
 from p6mcp.core.db import _alive, _check_page, _cols, _connect, _now_str, _parse_dt, _slice, _stamp_cols
 from p6mcp.core.editlog import _log_entries, _log_ts, _log_write, _undone_fn
@@ -55,6 +55,29 @@ def _eppm_pending() -> list[dict]:
     ignored = list(dict.fromkeys(list(m.get("pushed_entries", [])) + list(m.get("discarded_entries", []))))
     return pending.net(pending.entries_since(es, m.get("pulled_ts") or m["pulled_at"], _undone_fn(es), ignored),
                        m.get("id_map"))
+
+
+def _eppm_push_ctx() -> dict:
+    """What the working copy knows about the UDF values and activity code values a push plans: the logical data type
+    of every activity UDF type (UDFTYPE -> udf_types) and the short name of every activity code (ACTVCODE -> codes,
+    for readable conflicts). A working copy without those tables (a project with no UDFs or codes) gives empty
+    maps: the push then reports a change to one of them as not supported."""
+    ctx: dict = {"udf_types": {}, "codes": {}}
+    try:
+        with closing(_connect(readonly=True)) as con:
+            if {"udf_type_id", "logical_data_type"} <= _cols(con, "UDFTYPE"):
+                for r in con.execute("SELECT * FROM UDFTYPE"):
+                    if "table_name" in r.keys() and r["table_name"] and str(r["table_name"]).upper() != "TASK":
+                        continue  # a project, WBS or resource UDF: not an activity value
+                    ctx["udf_types"][int(r["udf_type_id"])] = r["logical_data_type"]
+            if {"actv_code_id", "short_name"} <= _cols(con, "ACTVCODE"):
+                alive = " WHERE delete_session_id IS NULL" if "delete_session_id" in _cols(con, "ACTVCODE") else ""
+                for r in con.execute("SELECT actv_code_id, short_name FROM ACTVCODE" + alive):
+                    ctx["codes"][int(r["actv_code_id"])] = r["short_name"] if r["short_name"] is not None else str(
+                        r["actv_code_id"])
+    except Exception:  # noqa: BLE001 - the map only names types and codes: without it the plan refuses such a change
+        return {"udf_types": {}, "codes": {}}
+    return ctx
 
 
 def _eppm_session(p: dict):
@@ -168,8 +191,9 @@ def _srv_time(v: Any) -> str:
 
 def _eppm_pushed_stamps(sess, sent: list[dict], created: Optional[dict] = None) -> dict[str, str]:
     """{activity ObjectId: server LastUpdateDate} read back just after a push, for the activities its calls touched
-    (updated ones, both ends of a relationship, the activity of an assignment). p6_eppm_status leaves an activity
-    out of the server changes while its LastUpdateDate is still this one. A read failure only loses that filter."""
+    (updated ones, both ends of a relationship, the activity of an assignment, UDF value or code value).
+    p6_eppm_status leaves an activity out of the server changes while its LastUpdateDate is still this one. A read
+    failure only loses that filter."""
     from p6mcp.eppm import rest
     ids: set[int] = set()
     for x in sent:
@@ -179,6 +203,10 @@ def _eppm_pushed_stamps(sess, sent: list[dict], created: Optional[dict] = None) 
             v = (x["change"].get("refs") or {}).get(k)
             if v is not None:
                 ids.add(int((created or {}).get(("TASK", int(v)), v)))  # a new activity named by its local id
+        ck = x["change"].get("keys") or {}  # a UDF value (fk_id) or a code value (task_id): the activity is its key
+        v = ck.get("fk_id") if x["table"] == "UDFVALUE" else (ck.get("task_id") if x["table"] == "TASKACTV" else None)
+        if v is not None:
+            ids.add(int((created or {}).get(("TASK", int(v)), v)))
     out: dict[str, str] = {}
     todo = sorted(ids)
     try:
@@ -332,7 +360,11 @@ def p6_eppm_push(schedule: bool = False, new_data_date: Optional[DateTimeStr] = 
     nodes, activity updates and WBS moves, new activities, new and updated relationships, new and updated
     assignments, WBS node edits and moves, activity deletes, WBS node deletes); activity details go right
     after the activities they belong to: steps (activityStep), notebook notes (activityNote) and expenses
-    (activityExpense), added, edited or deleted, which P6 never reschedules from. The first failure stops
+    (activityExpense), added, edited or deleted, and activity UDF values (udfValue: text, number, integer,
+    cost, start date, finish date, indicator UDF_G1..UDF_G4 as Red / Yellow / Green / Blue; code UDFs are
+    not supported) and activity code values (activityCodeAssignment: assigned, replaced, cleared), none of
+    which P6 reschedules from. UDF values and activity codes need the extended write scope of the server
+    (p6mcp.eppm.safety). The first failure stops
     the push: the result and the journal say what reached the server, and a new push sends the rest. A
     WBS node, activity or assignment added in the working copy is created by the server; its ObjectId
     (new_ids) is written into the working copy, and relationships, assignments, activities or child WBS
@@ -369,7 +401,7 @@ def p6_eppm_push(schedule: bool = False, new_data_date: Optional[DateTimeStr] = 
     touched = _eppm_pushed_projects(changes, m)
     try:
         with _eppm_session(p) as sess:
-            pl = _push.plan(sess, changes, _eppm_store.LOCAL_ID_BASE)
+            pl = _push.plan(sess, changes, _eppm_store.LOCAL_ID_BASE, _eppm_push_ctx())
             targets = _eppm_targets(sess, names) if schedule else []
             sched_plan = _eppm_schedule_lines(p, targets, dd, after_push=True) + (
                 [_t("Then pull them again into the working copy")] if pull_after else []) if schedule else []
@@ -730,6 +762,10 @@ def _eppm_revert(con, c: dict) -> dict:
                              "keys": wkeys, "before": None, "after": after, "summary": "discard: " + plan}]}
     if t in ("TASKPROC", "TASKMEMO", "PROJCOST"):
         return _eppm_revert_detail(con, c, stamp)
+    if t == "UDFVALUE":
+        return _eppm_revert_udf(con, c, stamp)
+    if t == "TASKACTV":
+        return _eppm_revert_code(con, c, stamp)
     raise ValueError(_t("{id}: a {table} {action} cannot be dropped (pull again)", id=c.get("id"), table=t, action=act))
 
 
@@ -793,6 +829,98 @@ def _eppm_revert_detail(con, c: dict, stamp) -> dict:
                 "log": [{"operation": add_op, "proj_id": c.get("proj_id"), "table": t, "keys": lkeys,
                          "before": None, "after": {k: rec.get(k) for k in fields}, "summary": "discard: " + plan}]}
     raise ValueError(_t("{id}: a {table} {action} cannot be dropped (pull again)", id=c.get("id"), table=t, action=act))
+
+
+def _eppm_revert_udf(con, c: dict, stamp) -> dict:
+    """Give one pending activity UDF value back the value it had at the pull: a value the pull did not have is
+    removed (clear_udf), a cleared pulled value is put back, a changed one gets its pulled value (update_udf). An
+    ordinary logged edit, so pending.net then cancels the change."""
+    keys, lb, fields = c["keys"], c.get("labels") or {}, c.get("fields") or {}
+    uid, fk, act = int(keys["udf_type_id"]), int(keys["fk_id"]), c["action"]
+    label, code = lb.get("udf", uid), lb.get("task_code", fk)
+    who = _t("UDF {udf} of activity {code}", udf=label, code=code)
+    cols = _cols(con, "UDFVALUE")
+    y = con.execute("SELECT * FROM UDFTYPE WHERE udf_type_id = ?", (uid,)).fetchone() if _cols(con, "UDFTYPE") else None
+    ldt = y["logical_data_type"] if y is not None else None
+    col = ("udf_code_id" if ldt == "FT_CODE" else UDF_VALUE.get(ldt, "udf_text")) if ldt else None
+    if col not in cols:  # the type is not in UDFTYPE: the column the edit logged is the one to give back
+        col = next((k for k in fields if k in cols), None)
+    if col is None:
+        raise ValueError(_t("{what}: the working copy has no value column for it (pull again)", what=who))
+    pulled = (fields.get(col) or {}).get("pulled")
+    lkeys = {"udf_type_id": uid, "fk_id": fk, "task_code": lb.get("task_code"), "udf": label}
+    row = con.execute("SELECT * FROM UDFVALUE WHERE udf_type_id = ? AND fk_id = ?", (uid, fk)).fetchone()
+    if act == "delete" and pulled is not None:  # cleared locally: the pulled value (which may be NULL) is put back
+        rec = {"udf_type_id": uid, "fk_id": fk, "proj_id": c.get("proj_id"), col: pulled,
+               **{k: v for k, v in stamp("UDFVALUE", create=True).items() if k in cols}}
+        rec = {k: v for k, v in rec.items() if k in cols}
+        con.execute(f"INSERT INTO UDFVALUE ({', '.join(chr(34) + k + chr(34) for k in rec)}) VALUES "
+                    f"({', '.join('?' * len(rec))})", list(rec.values()))
+        plan = _t("{what}: back to its pulled value", what=who)
+        return {"plan": plan, "projects": [c.get("proj_id")],
+                "log": [{"operation": "update_udf", "proj_id": c.get("proj_id"), "table": "UDFVALUE", "keys": lkeys,
+                         "before": None, "after": {col: pulled}, "summary": "discard: " + plan}]}
+    if pulled is None or act == "delete":  # the pull had no value here: the row is removed
+        before = {col: row[col]} if row is not None else {}
+        con.execute("DELETE FROM UDFVALUE WHERE udf_type_id = ? AND fk_id = ?", (uid, fk))
+        plan = _t("{what}: added locally, removed", what=who)
+        return {"plan": plan, "projects": [c.get("proj_id")],
+                "log": [{"operation": "clear_udf", "proj_id": c.get("proj_id"), "table": "UDFVALUE", "keys": lkeys,
+                         "before": before, "after": None, "summary": "discard: " + plan}]}
+    if row is None:
+        raise ValueError(_t("{what} is no longer in the working copy", what=who))
+    before = {col: row[col]}
+    sets = {col: pulled, **{k: v for k, v in stamp("UDFVALUE").items() if k in cols}}
+    con.execute(f"UPDATE UDFVALUE SET {', '.join(k + ' = ?' for k in sets)} WHERE udf_type_id = ? AND fk_id = ?",
+                [*sets.values(), uid, fk])
+    plan = _t("{what}: back to its pulled value", what=who)
+    return {"plan": plan, "projects": [c.get("proj_id")],
+            "log": [{"operation": "update_udf", "proj_id": c.get("proj_id"), "table": "UDFVALUE", "keys": lkeys,
+                     "before": before, "after": {col: pulled}, "summary": "discard: " + plan}]}
+
+
+def _eppm_revert_code(con, c: dict, stamp) -> dict:
+    """Give one pending activity code value back the code it had at the pull: a code the pull did not have is removed
+    (clear_activity_code), a cleared pulled code is put back, a replaced one gets its pulled code
+    (update_activity_code). An ordinary logged edit, so pending.net then cancels the change."""
+    keys, lb, fields = c["keys"], c.get("labels") or {}, c.get("fields") or {}
+    tid, typ, act = int(keys["task_id"]), int(keys["actv_code_type_id"]), c["action"]
+    code, tname = lb.get("task_code", tid), lb.get("code_type", typ)
+    who = _t("activity code {type} of activity {code}", type=tname, code=code)
+    pulled = (fields.get("actv_code_id") or {}).get("pulled")
+    lkeys = {"task_id": tid, "actv_code_type_id": typ, "task_code": lb.get("task_code"),
+             "code_type": lb.get("code_type")}
+    cols = _cols(con, "TASKACTV")
+    row = con.execute("SELECT * FROM TASKACTV WHERE task_id = ? AND actv_code_type_id = ?", (tid, typ)).fetchone()
+    if act == "delete" and pulled is not None:  # cleared locally: the pulled code is put back
+        rec = {"task_id": tid, "actv_code_type_id": typ, "actv_code_id": pulled, "proj_id": c.get("proj_id"),
+               **{k: v for k, v in stamp("TASKACTV", create=True).items() if k in cols}}
+        rec = {k: v for k, v in rec.items() if k in cols}
+        con.execute(f"INSERT INTO TASKACTV ({', '.join(chr(34) + k + chr(34) for k in rec)}) VALUES "
+                    f"({', '.join('?' * len(rec))})", list(rec.values()))
+        plan = _t("{what}: back to its pulled code", what=who)
+        return {"plan": plan, "projects": [c.get("proj_id")],
+                "log": [{"operation": "update_activity_code", "proj_id": c.get("proj_id"), "table": "TASKACTV",
+                         "keys": lkeys, "before": None, "after": {"actv_code_id": pulled},
+                         "summary": "discard: " + plan}]}
+    if pulled is None or act == "delete":  # the pull had no code here: the row is removed
+        before = {"actv_code_id": row["actv_code_id"]} if row is not None else {}
+        con.execute("DELETE FROM TASKACTV WHERE task_id = ? AND actv_code_type_id = ?", (tid, typ))
+        plan = _t("{what}: added locally, removed", what=who)
+        return {"plan": plan, "projects": [c.get("proj_id")],
+                "log": [{"operation": "clear_activity_code", "proj_id": c.get("proj_id"), "table": "TASKACTV",
+                         "keys": lkeys, "before": before, "after": None, "summary": "discard: " + plan}]}
+    if row is None:
+        raise ValueError(_t("{what} is no longer in the working copy", what=who))
+    before = {"actv_code_id": row["actv_code_id"]}
+    sets = {"actv_code_id": pulled, **{k: v for k, v in stamp("TASKACTV").items() if k in cols}}
+    con.execute(f"UPDATE TASKACTV SET {', '.join(k + ' = ?' for k in sets)} WHERE task_id = ? AND "
+                "actv_code_type_id = ?", [*sets.values(), tid, typ])
+    plan = _t("{what}: back to its pulled code", what=who)
+    return {"plan": plan, "projects": [c.get("proj_id")],
+            "log": [{"operation": "update_activity_code", "proj_id": c.get("proj_id"), "table": "TASKACTV",
+                     "keys": lkeys, "before": before, "after": {"actv_code_id": pulled},
+                     "summary": "discard: " + plan}]}
 
 
 def _wbs_depends(x: dict, wid: int) -> bool:

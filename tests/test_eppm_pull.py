@@ -367,7 +367,10 @@ def test_local_edits_become_pending_changes(p6, eppm_env, monkeypatch):
     for tool, kw, msg in (("p6_create_eps", {"name": "X"}, "not available on a P6 EPPM working copy"),
                           ("p6_update_activity_codes", {"project": "DEMO-A", "items": [
                               {"task_code": a, "code_type": "Area", "code_value": "N"}]},
-                           "Activity code values are not sent"),
+                           "p6_update_activity_codes needs the extended write scope"),
+                          ("p6_update_udfs", {"project": "DEMO-A", "items": [
+                              {"task_code": a, "udf": "Area", "value": "N"}]},
+                           "p6_update_udfs needs the extended write scope"),
                           ("p6_create_baseline", {"project": "DEMO-A", "name": "B"},
                            "not available on a P6 EPPM working copy")):
         with pytest.raises(ValueError, match=msg):

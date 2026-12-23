@@ -74,6 +74,10 @@ def live_objects(db) -> dict:
              "Vendor": r["vendor_name"], "DocumentNumber": r["po_number"],
              "ExpenseDescription": _doc_text(r["cost_descr"])}
         out["activityExpense"][str(r["cost_item_id"])] = {k: v for k, v in o.items() if v is not None}
+    # activity UDF values and activity code assignments have no ObjectId on the server: keyed "type:activity" and
+    # "activity:codetype" (the tests seed them: seed_values); a pull of this database would find none
+    out["udfValue"] = {}
+    out["activityCodeAssignment"] = {}
     con.close()
     return out
 
@@ -113,6 +117,7 @@ def make_handler(db):
         jobs: list = []
         job_polls = 0
         job_state = "Running"
+        code_types: dict = {}  # activityCode ObjectId -> its type's ObjectId (POST does not send the type)
 
         def log_message(self, *a):
             pass
@@ -158,6 +163,20 @@ def make_handler(db):
             H.calls.append(("POST", entity, body))
             if ("POST", entity) in H.fail_on:
                 return self._send(500, {"message": "server error"})
+            if entity in ("udfValue", "activityCodeAssignment"):  # no ObjectId: 25.12 answers the created objects
+                made = []
+                for o in body:
+                    row = {k: str(v) for k, v in o.items()}
+                    if entity == "udfValue":
+                        H.live[entity][f"{row['UDFTypeObjectId']}:{row['ForeignObjectId']}"] = row
+                        made.append({"UDFTypeObjectId": row["UDFTypeObjectId"],
+                                     "ForeignObjectId": row["ForeignObjectId"]})
+                    else:
+                        typ = H.code_types[str(row["ActivityCodeObjectId"])]
+                        row["ActivityCodeTypeObjectId"] = typ
+                        H.live[entity][f"{row['ActivityObjectId']}:{typ}"] = row
+                        made.append({"ActivityCodeTypeObjectId": typ, "ActivityObjectId": row["ActivityObjectId"]})
+                return self._send(201, made)
             ids = []
             for o in body:
                 seq["n"] += 1
@@ -177,16 +196,32 @@ def make_handler(db):
             if not H.write_ok:
                 return self._send(200, False)
             for o in body:
+                if entity == "udfValue":  # keyed: the value field(s) the body carries are set
+                    row = H.live[entity][f"{o['UDFTypeObjectId']}:{o['ForeignObjectId']}"]
+                    row.update({k: str(v) for k, v in o.items() if k not in ("UDFTypeObjectId", "ForeignObjectId")})
+                    continue
+                if entity == "activityCodeAssignment":  # keyed: the code value is replaced
+                    row = H.live[entity][f"{o['ActivityObjectId']}:{o['ActivityCodeTypeObjectId']}"]
+                    row["ActivityCodeObjectId"] = str(o["ActivityCodeObjectId"])
+                    continue
                 H.live[entity][str(o["ObjectId"])].update({k: str(v) for k, v in o.items()}, LastUpdateDate=tick())
             return self._send(200, True)
 
         def do_DELETE(self):
             u = urlsplit(self.path)
             entity = u.path.rsplit("/", 1)[1]
-            ids = parse_qs(u.query)["ObjectId"][0].split(",")
-            H.calls.append(("DELETE", entity, ids))
-            for i in ids:
-                H.live[entity].pop(i, None)
+            if "ObjectId" in parse_qs(u.query):  # by query string (the entities with an ObjectId)
+                ids = parse_qs(u.query)["ObjectId"][0].split(",")
+                H.calls.append(("DELETE", entity, ids))
+                for i in ids:
+                    H.live[entity].pop(i, None)
+            else:  # by a body of keys (udfValue: UDFTypeObjectId + ForeignObjectId; activityCodeAssignment:
+                body = self._body()  # ActivityObjectId + ActivityCodeTypeObjectId)
+                H.calls.append(("DELETE", entity, body))
+                for o in body:
+                    key = (f"{o['UDFTypeObjectId']}:{o['ForeignObjectId']}" if entity == "udfValue"
+                           else f"{o['ActivityObjectId']}:{o['ActivityCodeTypeObjectId']}")
+                    H.live[entity].pop(key, None)
             return self._send(200, True)
 
         def do_GET(self):
@@ -1511,3 +1546,307 @@ def test_push_snapshots_the_working_copy_first(push_env, monkeypatch):
     dry, res = push(p6)
     assert res["applied"]
     assert len([f for f in os.listdir(os.path.dirname(snap)) if f.endswith(".db")]) == 1
+
+
+# ---------------------------------------------------------------------------------------------------------------
+# activity UDF values (udfValue) and activity code values (activityCodeAssignment) on a P6 EPPM working copy.
+# Measured on P6 EPPM 25.12 (docs/EPPM_PLAN.md section 18): udfValue takes {UDFTypeObjectId, ForeignObjectId,
+# ProjectObjectId, <value field>} (POST) or {UDFTypeObjectId, ForeignObjectId, <value field>} (PUT): Text, Double,
+# Integer, Cost, StartDate, FinishDate or Indicator (Red / Yellow / Green / Blue for the working copy's
+# UDF_G1..UDF_G4; None for no icon); a cleared value is DELETE /udfValue with the body [{UDFTypeObjectId,
+# ForeignObjectId}]. activityCodeAssignment: POST {ActivityObjectId, ActivityCodeObjectId}; a replaced value is PUT
+# with ActivityCodeTypeObjectId too; a cleared value is DELETE with the body [{ActivityObjectId,
+# ActivityCodeTypeObjectId}]. Neither has an ObjectId: POST answers the created object(s), DELETE true.
+
+UDF_TYPES = ((501, "Area", "FT_TEXT"), (502, "Weight", "FT_FLOAT_2_DECIMALS"), (503, "Crew", "FT_INT"),
+             (504, "Budget", "FT_MONEY"), (505, "Start window", "FT_START_DATE"), (506, "Cutoff", "FT_END_DATE"),
+             (507, "Flag", "FT_STATICTYPE"), (508, "Discipline code", "FT_CODE"))
+CODE_TYPE_ID, CODES = 205, ((3174, "CIV", "Civil"), (3175, "MEC", "Mechanical"), (3176, "ELE", "Electrical"))
+
+
+def seed_values(p6, H):
+    """UDF types of every data type and one global activity code type in the working copy, with the values the fake
+    server holds: A1010 (102) Area 'North yard', Crew 4, Start window 2026-03-01 08:00, Flag Red = UDF_G1 and code
+    Discipline CIV (3174); A1020 (103) Weight 2.5, Budget 1000, Cutoff 2026-04-01 17:00. No code UDF value."""
+    wc = store.store_path("srv")
+    con = sqlite3.connect(wc)
+    con.executemany("INSERT INTO UDFTYPE (udf_type_id, table_name, udf_type_label, logical_data_type) "
+                    "VALUES (?, 'TASK', ?, ?)", UDF_TYPES)
+    con.executemany("INSERT INTO UDFVALUE (udf_type_id, fk_id, proj_id, udf_text, udf_number, udf_date) "
+                    "VALUES (?, ?, 2, ?, ?, ?)",
+                    [(501, 102, "North yard", None, None), (502, 103, None, 2.5, None),
+                     (503, 102, None, 4.0, None), (504, 103, None, 1000.0, None),
+                     (505, 102, None, None, "2026-03-01 08:00:00"),
+                     (506, 103, None, None, "2026-04-01 17:00:00"), (507, 102, "UDF_G1", None, None)])
+    con.execute("INSERT INTO ACTVTYPE (actv_code_type_id, actv_code_type, proj_id, actv_code_type_scope, seq_num) "
+                "VALUES (?, 'Discipline', NULL, 'AS_Global', 900)", (CODE_TYPE_ID,))
+    con.executemany("INSERT INTO ACTVCODE (actv_code_id, parent_actv_code_id, actv_code_type_id, short_name, "
+                    "actv_code_name, seq_num) VALUES (?, NULL, ?, ?, ?, ?)",
+                    [(cid, CODE_TYPE_ID, short, name, i + 1) for i, (cid, short, name) in enumerate(CODES)])
+    con.execute("INSERT INTO TASKACTV (task_id, actv_code_type_id, actv_code_id, proj_id) VALUES (102, ?, 3174, 2)",
+                (CODE_TYPE_ID,))
+    # a code UDF's code list (a table a P6 database with code UDFs has; the synthetic database has none)
+    con.execute("CREATE TABLE UDFCODE (udf_code_id INTEGER PRIMARY KEY, udf_type_id INTEGER, short_name TEXT, "
+                "udf_code_name TEXT)")
+    con.execute("INSERT INTO UDFCODE (udf_code_id, udf_type_id, short_name, udf_code_name) VALUES (1, 508, 'A', "
+                "'Alpha')")
+    con.commit()
+    con.close()
+    live = H.live
+    live["udfValue"].update({
+        "501:102": {"UDFTypeObjectId": "501", "ForeignObjectId": "102", "ProjectObjectId": "2",
+                    "Text": "North yard"},
+        "502:103": {"UDFTypeObjectId": "502", "ForeignObjectId": "103", "ProjectObjectId": "2", "Double": "2.5"},
+        "503:102": {"UDFTypeObjectId": "503", "ForeignObjectId": "102", "ProjectObjectId": "2", "Integer": "4"},
+        "504:103": {"UDFTypeObjectId": "504", "ForeignObjectId": "103", "ProjectObjectId": "2", "Cost": "1000.0"},
+        "505:102": {"UDFTypeObjectId": "505", "ForeignObjectId": "102", "ProjectObjectId": "2",
+                    "StartDate": "2026-03-01T08:00:00"},
+        "506:103": {"UDFTypeObjectId": "506", "ForeignObjectId": "103", "ProjectObjectId": "2",
+                    "FinishDate": "2026-04-01T17:00:00"},
+        "507:102": {"UDFTypeObjectId": "507", "ForeignObjectId": "102", "ProjectObjectId": "2", "Indicator": "Red"},
+    })
+    live["activityCodeAssignment"]["102:205"] = {"ActivityObjectId": "102", "ActivityCodeTypeObjectId": "205",
+                                                 "ActivityCodeObjectId": "3174", "ActivityCodeValue": "CIV"}
+    H.code_types = {str(cid): str(CODE_TYPE_ID) for cid, _s, _n in CODES}
+
+
+def test_value_udf_push_sets_changes_and_creates(push_env):
+    p6, H = push_env
+    seed_values(p6, H)
+    set_server(p6, write_scope="extended")
+    items = [{"task_code": "A1010", "udf": "Area", "value": "South yard"},
+             {"task_code": "A1010", "udf": "Flag", "value": "UDF_G2"},
+             {"task_code": "A1020", "udf": "Area", "value": "New area"},
+             {"task_code": "A1020", "udf": "Weight", "value": 3.25},
+             {"task_code": "A1010", "udf": "Crew", "value": 7},
+             {"task_code": "A1020", "udf": "Budget", "value": 1500.5},
+             {"task_code": "A1010", "udf": "Start window", "value": "2026-03-05 09:30"},
+             {"task_code": "A1020", "udf": "Cutoff", "value": "2026-04-10"}]
+    res = p6.apply("p6_update_udfs", project="DEMO-A", items=items)
+    assert res["applied"], res
+    st = p6.call("p6_eppm_status", check_server=False)["pending"]
+    assert st["by_table"] == {"UDFVALUE": {"update": 8}}
+    ch = {c["id"]: c for c in st["changes"]}
+    assert ch["UDFVALUE:501:103"]["labels"] == {"task_code": "A1020", "udf": "Area"}
+    assert ch["UDFVALUE:501:103"]["fields"] == {"udf_text": {"pulled": None, "local": "New area"}}
+    assert ch["UDFVALUE:507:102"]["fields"] == {"udf_text": {"pulled": "UDF_G1", "local": "UDF_G2"}}
+    assert ch["UDFVALUE:503:102"]["fields"] == {"udf_number": {"pulled": 4.0, "local": 7.0}}
+    dry, out = push(p6)
+    assert not dry.get("would_refuse"), dry
+    assert dry["calls"] == 8 and dry["risk"] == {"low": 8, "medium": 0, "high": 0}
+    assert dry["reschedule_needed"] is False and dry["write_safety"]["needed_scope"] == "extended"
+    assert dry["confirmation_text_required"] == "PUSH TO srv"  # clearing nothing and deleting nothing
+    assert dry["would_do"][0] == "1. PUT UDF Area of activity A1010 (DEMO-A): Text = 'South yard'"
+    assert dry["would_do"][2] == "3. POST UDF Area of activity A1020 (DEMO-A): Text = 'New area'"
+    assert out["applied"] and len(out["sent"]) == 8 and out["new_ids"] == {}, out.get("failed")
+    assert [m for m, _e, _b in H.calls] == ["PUT", "PUT", "POST"] + ["PUT"] * 5
+    assert all(e == "udfValue" for _m, e, _b in H.calls)
+    sent = {(b[0]["UDFTypeObjectId"], b[0]["ForeignObjectId"]): (m, b[0]) for m, _e, b in H.calls}
+    # POST carries the project; a PUT carries the two ids and the one value field that changed
+    assert sent[(501, 103)] == ("POST", {"UDFTypeObjectId": 501, "ForeignObjectId": 103, "Text": "New area",
+                                         "ProjectObjectId": 2})
+    assert sent[(501, 102)] == ("PUT", {"UDFTypeObjectId": 501, "ForeignObjectId": 102, "Text": "South yard"})
+    assert sent[(507, 102)] == ("PUT", {"UDFTypeObjectId": 507, "ForeignObjectId": 102, "Indicator": "Yellow"})
+    assert sent[(502, 103)] == ("PUT", {"UDFTypeObjectId": 502, "ForeignObjectId": 103, "Double": 3.25})
+    assert sent[(503, 102)] == ("PUT", {"UDFTypeObjectId": 503, "ForeignObjectId": 102, "Integer": 7})
+    assert sent[(504, 103)] == ("PUT", {"UDFTypeObjectId": 504, "ForeignObjectId": 103, "Cost": 1500.5})
+    assert sent[(505, 102)] == ("PUT", {"UDFTypeObjectId": 505, "ForeignObjectId": 102,
+                                        "StartDate": "2026-03-05T09:30:00"})
+    assert sent[(506, 103)] == ("PUT", {"UDFTypeObjectId": 506, "ForeignObjectId": 103,
+                                        "FinishDate": "2026-04-10T00:00:00"})
+    live = H.live["udfValue"]
+    assert live["501:103"]["Text"] == "New area" and live["507:102"]["Indicator"] == "Yellow"
+    assert live["502:103"]["Double"] == "3.25" and live["505:102"]["StartDate"] == "2026-03-05T09:30:00"
+    assert p6.call("p6_eppm_status", check_server=False)["pending"]["count"] == 0
+
+
+def test_value_udf_clear_deletes_the_value_on_the_server(push_env):
+    p6, H = push_env
+    seed_values(p6, H)
+    set_server(p6, write_scope="extended")
+    res = p6.apply("p6_update_udfs", project="DEMO-A", items=[{"task_code": "A1010", "udf": "Area", "clear": True},
+                                                             {"task_code": "A1010", "udf": "Flag", "clear": True}])
+    assert res["applied"], res
+    st = p6.call("p6_eppm_status", check_server=False)["pending"]
+    assert st["by_table"] == {"UDFVALUE": {"delete": 2}}
+    dry, out = push(p6)
+    assert not dry.get("would_refuse") and dry["calls"] == 2 and dry["risk"] == {"low": 2, "medium": 0, "high": 0}
+    assert dry["would_do"] == ["1. DELETE UDF Area of activity A1010 (DEMO-A)",
+                               "2. DELETE UDF Flag of activity A1010 (DEMO-A)"]
+    assert out["applied"] and len(out["sent"]) == 2
+    assert [(m, e) for m, e, _b in H.calls] == [("DELETE", "udfValue"), ("DELETE", "udfValue")]
+    assert H.calls[0][2] == [{"UDFTypeObjectId": 501, "ForeignObjectId": 102}]
+    assert H.calls[1][2] == [{"UDFTypeObjectId": 507, "ForeignObjectId": 102}]
+    assert "501:102" not in H.live["udfValue"] and "507:102" not in H.live["udfValue"]
+    assert "502:103" in H.live["udfValue"]  # the other values stay
+    assert p6.call("p6_eppm_status", check_server=False)["pending"]["count"] == 0
+
+
+def test_value_activity_code_push_assign_replace_and_clear(push_env):
+    p6, H = push_env
+    seed_values(p6, H)
+    set_server(p6, write_scope="extended")
+    res = p6.apply("p6_update_activity_codes", project="DEMO-A", items=[
+        {"task_code": "A1020", "code_type": "Discipline", "code_value": "MEC"},
+        {"task_code": "A1010", "code_type": "Discipline", "code_value": "ELE"}])
+    assert res["applied"], res
+    st = p6.call("p6_eppm_status", check_server=False)["pending"]
+    assert st["by_table"] == {"TASKACTV": {"update": 2}}
+    ch = {c["id"]: c for c in st["changes"]}
+    assert ch["TASKACTV:103:205"]["labels"] == {"task_code": "A1020", "code_type": "Discipline"}
+    assert ch["TASKACTV:103:205"]["fields"] == {"actv_code_id": {"pulled": None, "local": 3175}}
+    assert ch["TASKACTV:102:205"]["fields"] == {"actv_code_id": {"pulled": 3174, "local": 3176}}
+    dry, out = push(p6)
+    assert not dry.get("would_refuse"), dry
+    assert dry["calls"] == 2 and dry["risk"] == {"low": 2, "medium": 0, "high": 0}
+    assert dry["reschedule_needed"] is False and dry["confirmation_text_required"] == "PUSH TO srv"
+    assert dry["would_do"] == ["1. POST activity code Discipline of activity A1020 (DEMO-A)",
+                               "2. PUT activity code Discipline of activity A1010 (DEMO-A)"]
+    assert out["applied"] and len(out["sent"]) == 2 and out["new_ids"] == {}
+    assert H.calls[0] == ("POST", "activityCodeAssignment",
+                          [{"ActivityObjectId": 103, "ActivityCodeObjectId": 3175}])
+    assert H.calls[1] == ("PUT", "activityCodeAssignment",
+                          [{"ActivityObjectId": 102, "ActivityCodeObjectId": 3176,
+                            "ActivityCodeTypeObjectId": 205}])
+    assert H.live["activityCodeAssignment"]["103:205"]["ActivityCodeObjectId"] == "3175"
+    assert H.live["activityCodeAssignment"]["102:205"]["ActivityCodeObjectId"] == "3176"
+    assert p6.call("p6_eppm_status", check_server=False)["pending"]["count"] == 0
+    # clearing a code value: DELETE with the activity and the code type in the body
+    H.calls.clear()
+    assert p6.apply("p6_update_activity_codes", project="DEMO-A", items=[
+        {"task_code": "A1010", "code_type": "Discipline", "clear": True}])["applied"]
+    dry, out = push(p6)
+    assert dry["would_do"] == ["1. DELETE activity code Discipline of activity A1010 (DEMO-A)"] and out["applied"]
+    assert H.calls == [("DELETE", "activityCodeAssignment",
+                        [{"ActivityObjectId": 102, "ActivityCodeTypeObjectId": 205}])]
+    assert "102:205" not in H.live["activityCodeAssignment"] and "103:205" in H.live["activityCodeAssignment"]
+    assert p6.call("p6_eppm_status", check_server=False)["pending"]["count"] == 0
+
+
+def test_value_conflicts_refuse_the_whole_push(push_env):
+    p6, H = push_env
+    seed_values(p6, H)
+    set_server(p6, write_scope="extended")
+    assert p6.apply("p6_update_udfs", project="DEMO-A", items=[
+        {"task_code": "A1010", "udf": "Area", "value": "South yard"}])["applied"]
+    assert p6.apply("p6_update_activity_codes", project="DEMO-A", items=[
+        {"task_code": "A1010", "code_type": "Discipline", "code_value": "ELE"}])["applied"]
+    H.live["udfValue"]["501:102"]["Text"] = "Changed in P6"  # someone edited the same value since the pull
+    H.live["activityCodeAssignment"]["102:205"]["ActivityCodeObjectId"] = "3175"
+    dry = p6.call("p6_eppm_push")
+    assert dry["would_refuse"] and "confirmation_token" not in dry and dry["calls"] == 0
+    assert [c["what"] for c in dry["conflicts"]] == ["UDF Area of activity A1010",
+                                                     "activity code Discipline of activity A1010"]
+    assert "Text: pulled 'North yard', now 'Changed in P6' on the server" in dry["conflicts"][0]["why"]
+    assert "code: pulled 'CIV', now 'MEC' on the server" in dry["conflicts"][1]["why"]
+    assert not [c for c in H.calls if c[0] in ("PUT", "POST", "DELETE")]
+    # the server already holds the local values: both count as done, nothing is sent
+    H.live["udfValue"]["501:102"]["Text"] = "South yard"
+    H.live["activityCodeAssignment"]["102:205"]["ActivityCodeObjectId"] = "3176"
+    dry, out = push(p6)
+    assert dry["calls"] == 0 and len(dry["already_done"]) == 2 and out["applied"]
+    assert not [c for c in H.calls if c[0] in ("PUT", "POST", "DELETE")]
+    assert p6.call("p6_eppm_status", check_server=False)["pending"]["count"] == 0
+
+
+def test_value_discard_puts_the_working_copy_back(push_env):
+    p6, H = push_env
+    seed_values(p6, H)
+    set_server(p6, write_scope="extended")
+    wc = store.store_path("srv")
+    q_udf = "SELECT udf_type_id, fk_id, udf_text, udf_number, udf_date FROM UDFVALUE ORDER BY udf_type_id, fk_id"
+    q_code = "SELECT task_id, actv_code_type_id, actv_code_id FROM TASKACTV ORDER BY task_id, actv_code_type_id"
+    udf_before, code_before = rows(wc, q_udf), rows(wc, q_code)
+    assert p6.apply("p6_update_udfs", project="DEMO-A", items=[
+        {"task_code": "A1010", "udf": "Area", "value": "South yard"},        # change a pulled value
+        {"task_code": "A1020", "udf": "Area", "value": "New area"},          # a value the pull did not have
+        {"task_code": "A1010", "udf": "Crew", "clear": True},                # clear a pulled value
+        {"task_code": "A1020", "udf": "Flag", "value": "UDF_G4"}])["applied"]  # new value on an indicator UDF
+    assert p6.apply("p6_update_activity_codes", project="DEMO-A", items=[
+        {"task_code": "A1010", "code_type": "Discipline", "code_value": "ELE"},      # replace a pulled code
+        {"task_code": "A1020", "code_type": "Discipline", "code_value": "MEC"}])["applied"]  # a new code
+    ids = [c["id"] for c in p6.call("p6_eppm_status", check_server=False)["pending"]["changes"]]
+    assert sorted(ids) == ["TASKACTV:102:205", "TASKACTV:103:205", "UDFVALUE:501:102", "UDFVALUE:501:103",
+                           "UDFVALUE:503:102", "UDFVALUE:507:103"], ids
+    dry = p6.call("p6_eppm_discard", changes=ids)
+    assert dry["dry_run"] and "UDF Area of activity A1010: back to its pulled value" in " ".join(dry["would_do"])
+    assert "activity code Discipline of activity A1010: back to its pulled code" in " ".join(dry["would_do"])
+    res = p6.apply("p6_eppm_discard", changes=ids)
+    assert res["applied"], res
+    assert p6.call("p6_eppm_status", check_server=False)["pending"]["count"] == 0
+    assert rows(wc, q_udf) == udf_before and rows(wc, q_code) == code_before
+    assert not [c for c in H.calls if c[0] in ("PUT", "POST", "DELETE")]  # the server was not touched
+
+
+def test_value_push_needs_the_extended_write_scope(push_env):
+    p6, H = push_env
+    seed_values(p6, H)
+    # the fixture's server is on the default scope (plan): the edit tools refuse before anything is written
+    with pytest.raises(ValueError, match="needs the extended write scope"):
+        p6.call("p6_update_udfs", project="DEMO-A", items=[{"task_code": "A1010", "udf": "Area", "value": "X"}])
+    with pytest.raises(ValueError, match="needs the extended write scope"):
+        p6.call("p6_update_activity_codes", project="DEMO-A", items=[
+            {"task_code": "A1010", "code_type": "Discipline", "code_value": "ELE"}])
+    assert p6.call("p6_eppm_status", check_server=False)["pending"]["count"] == 0
+    set_server(p6, write_scope="extended")
+    assert p6.apply("p6_update_udfs", project="DEMO-A", items=[
+        {"task_code": "A1010", "udf": "Area", "value": "South yard"}])["applied"]
+    # a scope lowered after the edits still holds at the push
+    set_server(p6, write_scope="plan")
+    dry = p6.call("p6_eppm_push")
+    assert dry["would_refuse"] and "confirmation_token" not in dry and dry["calls"] == 1
+    assert dry["write_safety"]["needed_scope"] == "extended" and dry["write_safety"]["write_scope"] == "plan"
+    assert any("extended write scope" in str(r) and "UDF Area of activity A1010" in str(r)
+               for r in dry["refuse_reasons"])
+    assert not H.calls
+    set_server(p6, write_scope="extended")
+    dry, out = push(p6)
+    assert not dry.get("would_refuse") and out["applied"] and [c[0] for c in H.calls] == ["PUT"]
+
+
+def test_value_push_refuses_what_the_server_cannot_take(push_env):
+    p6, H = push_env
+    seed_values(p6, H)
+    set_server(p6, write_scope="extended")
+    # a code UDF (FT_CODE) cannot be set through the REST API; UDF_G0 has no indicator colour on the server
+    assert p6.apply("p6_update_udfs", project="DEMO-A", items=[
+        {"task_code": "A1010", "udf": "Discipline code", "value": "A"},
+        {"task_code": "A1010", "udf": "Flag", "value": "UDF_G0"}])["applied"]
+    dry = p6.call("p6_eppm_push")
+    assert dry["would_refuse"] and dry["calls"] == 0 and "confirmation_token" not in dry
+    assert [c["what"] for c in dry["conflicts"]] == ["UDF Discipline code of activity A1010",
+                                                     "UDF Flag of activity A1010"]
+    assert "code UDF values (FT_CODE) are not supported" in dry["conflicts"][0]["why"]
+    assert "UDF_G0" in dry["conflicts"][1]["why"] and "UDF_G4 (Blue)" in dry["conflicts"][1]["why"]
+    assert not H.calls
+    # discarding them clears the pending changes; the server was never touched
+    res = p6.apply("p6_eppm_discard", changes=["all"])
+    assert res["applied"] and p6.call("p6_eppm_status", check_server=False)["pending"]["count"] == 0
+    assert not H.calls
+
+
+def test_value_push_on_an_activity_added_in_the_same_push(push_env):
+    p6, H = push_env
+    seed_values(p6, H)
+    set_server(p6, write_scope="extended")
+    assert p6.apply("p6_add_activities", project="DEMO-A", items=[
+        {"task_code": "N200", "task_name": "Added with values", "wbs": "ENG", "original_days": 5}])["applied"]
+    assert p6.apply("p6_update_udfs", project="DEMO-A", items=[
+        {"task_code": "N200", "udf": "Area", "value": "New yard"}])["applied"]
+    assert p6.apply("p6_update_activity_codes", project="DEMO-A", items=[
+        {"task_code": "N200", "code_type": "Discipline", "code_value": "CIV"}])["applied"]
+    pend = p6.call("p6_eppm_status", check_server=False)["pending"]
+    assert pend["by_table"] == {"TASK": {"create": 1}, "TASKACTV": {"update": 1}, "UDFVALUE": {"update": 1}}
+    dry, out = push(p6)
+    assert not dry.get("would_refuse"), dry
+    assert [x.split(" ")[1] for x in dry["would_do"]] == ["POST", "POST", "POST"]
+    assert out["applied"] and len(out["sent"]) == 3
+    assert [(m, e) for m, e, _b in H.calls] == [("POST", "activity"), ("POST", "udfValue"),
+                                                ("POST", "activityCodeAssignment")]
+    srv_tid = out["new_ids"][next(k for k in out["new_ids"] if k.startswith("TASK:"))]
+    assert H.calls[1][2][0]["ForeignObjectId"] == srv_tid  # the activity's server ObjectId, not its local id
+    assert H.calls[1][2][0]["Text"] == "New yard" and H.calls[1][2][0]["ProjectObjectId"] == 2
+    assert H.calls[2][2][0] == {"ActivityObjectId": srv_tid, "ActivityCodeObjectId": 3174}
+    assert H.live["udfValue"][f"501:{srv_tid}"]["Text"] == "New yard"
+    assert H.live["activityCodeAssignment"][f"{srv_tid}:205"]["ActivityCodeObjectId"] == "3174"
+    assert p6.call("p6_eppm_status", check_server=False)["pending"]["count"] == 0

@@ -15,7 +15,8 @@ from typing import Callable, Iterable, Optional
 # edit log operation -> what it does to its object. The push sends these (docs/EPPM_PLAN.md section 4): WBS nodes
 # (new, edited, moved, deleted), activity edits and moves, new and deleted activities, relationships, resource
 # assignments (new, deleted, edited, swapped; the cost reprice that follows is P6's own arithmetic and is not sent),
-# activity details: steps, notebooks and expenses (new, edited, deleted).
+# activity details: steps, notebooks and expenses (new, edited, deleted), activity UDF values (udfValue: set,
+# changed, cleared) and activity code values (activityCodeAssignment: assigned, replaced, cleared).
 OPERATIONS = {"update_activity": "update", "update_assignment": "update", "update_udf": "set", "clear_udf": "delete",
               "add_relationship": "create", "update_relationship": "update", "delete_relationship": "delete",
               "add_activity": "create", "delete_activity": "delete", "move_activity": "update",
@@ -23,17 +24,25 @@ OPERATIONS = {"update_activity": "update", "update_assignment": "update", "updat
               "reprice_assignment": "update", "add_wbs": "create", "update_wbs": "update", "delete_wbs": "delete",
               "add_step": "create", "update_step": "update", "delete_step": "delete",
               "add_notebook": "create", "set_notebook": "update", "delete_notebook": "delete",
-              "add_expense": "create", "update_expense": "update", "delete_expense": "delete"}
+              "add_expense": "create", "update_expense": "update", "delete_expense": "delete",
+              "update_activity_code": "set", "clear_activity_code": "delete"}
+# the object an id key names, when it is not the entry's own table: a UDF value (udf_type_id, fk_id) and an
+# activity code value (task_id, actv_code_type_id) name their activity, which a push may have created on the server
+# (the manifest's id_map holds "TASK:<local id>" -> ObjectId)
 ID_KEYS = {"TASK": ("task_id",), "TASKPRED": ("task_pred_id",), "TASKRSRC": ("taskrsrc_id",),
            "UDFVALUE": ("udf_type_id", "fk_id"), "PROJWBS": ("wbs_id",), "TASKPROC": ("proc_id",),
-           "TASKMEMO": ("memo_id",), "PROJCOST": ("cost_item_id",)}
-# labels kept for the user next to the ids (Activity IDs, resource, UDF name, WBS ID and name)
+           "TASKMEMO": ("memo_id",), "PROJCOST": ("cost_item_id",), "TASKACTV": ("task_id", "actv_code_type_id")}
+KEY_TABLE = {("UDFVALUE", "fk_id"): "TASK", ("TASKACTV", "task_id"): "TASK"}
+# labels kept for the user next to the ids (Activity IDs, resource, UDF name, code type, WBS ID and name)
 LABEL_KEYS = ("task_code", "successor", "predecessor", "resource", "role", "udf", "label", "wbs_short_name",
-              "wbs_name", "step", "topic", "expense")
+              "wbs_name", "step", "topic", "expense", "code_type")
 # the other ids the push needs (a new relationship: its two activities and the predecessor's project)
 REF_KEYS = ("task_id", "pred_task_id", "pred_proj_id", "udf_type_id", "fk_id", "taskrsrc_id", "memo_type_id")
 # the activity detail tables: a change to one of them goes when its activity is not deleted in the same copy
 DETAIL_TABLES = ("TASKPROC", "TASKMEMO", "PROJCOST")
+# the activity's own values: a change to one of them goes when its activity is not deleted in the same copy (an
+# activity deleted in the copy takes its UDF values and code assignments with it, as P6 does)
+ACTIVITY_VALUE_TABLES = ("TASKACTV", "UDFVALUE")
 
 
 def _stamp(ts: str) -> str:
@@ -60,7 +69,7 @@ def _key(e: dict, id_map: Optional[dict] = None) -> Optional[tuple]:
     ids = ID_KEYS.get(t)
     if not ids or any(keys.get(k) is None for k in ids):
         return None
-    return (t,) + tuple(_mapped(keys[k], t, id_map) for k in ids)
+    return (t,) + tuple(_mapped(keys[k], KEY_TABLE.get((t, k), t), id_map) for k in ids)
 
 
 def _mapped(v, table: str, id_map: Optional[dict]):
@@ -161,11 +170,21 @@ def net(entries: Iterable[dict], id_map: Optional[dict] = None) -> list[dict]:
               "entries": o["entries"], "rollups": rollups}
         if o.get("restore") is not None:  # what p6_eppm_discard puts back (not shown by p6_eppm_status)
             ch["restore"] = o["restore"]
-        if ch["table"] in ("TASKPRED", "TASKRSRC", *DETAIL_TABLES) and any(
-                v in gone for k, v in ch["refs"].items() if k in ("task_id", "pred_task_id")):
+        if ch["table"] in ("TASKPRED", "TASKRSRC", *DETAIL_TABLES, *ACTIVITY_VALUE_TABLES) and _activity_of(ch) in gone:
             continue  # its activity was deleted in the copy: the relationship, assignment or detail went with it
         out.append(ch)
     return out
+
+
+def _activity_of(ch: dict) -> Optional[int]:
+    """The activity a pending change hangs on: the refs task_id (a relationship: the successor), else the activity's
+    own key of a UDF value (fk_id) or code value (task_id)."""
+    t, refs, keys = ch["table"], ch.get("refs") or {}, ch.get("keys") or {}
+    if t == "UDFVALUE":
+        return keys.get("fk_id")
+    if t == "TASKACTV":
+        return keys.get("task_id")
+    return refs.get("task_id")
 
 
 def change_id(table: str, keys: dict) -> str:

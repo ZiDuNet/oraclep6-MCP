@@ -14,7 +14,15 @@ What is sent, as measured on P6 EPPM 25.12 and on the 25.x test server (docs/EPP
   Weight, PercentComplete as a fraction 0..1 of the working copy's complete_pct 0..100, IsCompleted, Description),
   notebooks (POST, PUT, DELETE /activityNote: the topic's ObjectId and Note) and expenses (POST, PUT, DELETE
   /activityExpense: ExpenseItem, category, planned / actual / remaining cost and units, price per unit, unit,
-  accrual, auto-compute actuals, vendor, document number, description).
+  accrual, auto-compute actuals, vendor, document number, description);
+- activity UDF values (POST, PUT /udfValue with UDFTypeObjectId, ForeignObjectId and the value field of the UDF's
+  data type: Text, Double, Integer, Cost, StartDate, FinishDate or Indicator; a cleared value is DELETE /udfValue
+  with a body of [{UDFTypeObjectId, ForeignObjectId}]) and activity code values (POST /activityCodeAssignment with
+  ActivityObjectId and ActivityCodeObjectId; a replaced value is PUT with the code type's ObjectId as well; a
+  cleared value is DELETE /activityCodeAssignment with a body of [{ActivityObjectId,
+  ActivityCodeTypeObjectId}]). Neither entity has an ObjectId: the server answers a creation with the created
+  object, and the working copy already keys them by (udf_type_id, fk_id) and (task_id, actv_code_type_id).
+  docs/EPPM_PLAN.md section 18.
 What P6 recalculates itself from those (costs of an assignment after a reprice, unit rollups of an activity) is not
 sent. The server has no optimistic lock (a stale LastUpdateDate is accepted), so the conflict check is ours: each
 object is read live just before the push and compared with the value pulled:
@@ -47,10 +55,17 @@ ORDER = (("TASKPRED", "delete"), ("TASKRSRC", "delete"), ("PROJWBS", "create"), 
          ("TASK", "create"), ("TASKPROC", "create"), ("TASKPROC", "update"), ("TASKPROC", "delete"),
          ("TASKMEMO", "create"), ("TASKMEMO", "update"), ("TASKMEMO", "delete"),
          ("PROJCOST", "create"), ("PROJCOST", "update"), ("PROJCOST", "delete"),
+         ("UDFVALUE", "update"), ("UDFVALUE", "delete"), ("TASKACTV", "update"), ("TASKACTV", "delete"),
          ("TASKPRED", "create"), ("TASKPRED", "update"), ("TASKRSRC", "create"),
          ("TASKRSRC", "update"), ("PROJWBS", "update"), ("TASK", "delete"), ("PROJWBS", "delete"))
 ENTITY = {"TASK": "activity", "TASKPRED": "relationship", "TASKRSRC": "resourceAssignment", "PROJWBS": "wbs",
-          "TASKPROC": "activityStep", "TASKMEMO": "activityNote", "PROJCOST": "activityExpense"}
+          "TASKPROC": "activityStep", "TASKMEMO": "activityNote", "PROJCOST": "activityExpense",
+          "UDFVALUE": "udfValue", "TASKACTV": "activityCodeAssignment"}
+# the entities whose objects have no ObjectId: keyed by their two ids instead, created with the created object as
+# the answer, deleted with a body of keys (docs/EPPM_PLAN.md section 18)
+KEYED = ("UDFVALUE", "TASKACTV")
+# the entities read live by ObjectId (the others: _live_keyed)
+OBJ_TABLES = ("TASK", "TASKPRED", "TASKRSRC", "PROJWBS", "TASKPROC", "TASKMEMO", "PROJCOST")
 # Activity details: the REST fields and kinds of a step, a notebook note and an expense (the kinds the conflict
 # check converts the server's text values with; as in mapping.ACTIVITY: REST field, column, kind)
 STEP = (("ObjectId", "proc_id", "id"), ("ActivityObjectId", "task_id", "id"), ("Name", "proc_name", "text"),
@@ -70,6 +85,25 @@ SPEC = {"TASK": mapping.ACTIVITY, "TASKPRED": mapping.RELATIONSHIP, "TASKRSRC": 
         "PROJWBS": mapping.WBS, "TASKPROC": STEP, "TASKMEMO": NOTE, "PROJCOST": EXPENSE}
 # activity detail tables: their calls never move a date (P6 does not reschedule from them)
 DETAIL_TABLES = ("TASKPROC", "TASKMEMO", "PROJCOST")
+# activity UDF values and activity code values: likewise no call moves a date
+VALUE_TABLES = ("UDFVALUE", "TASKACTV")
+# UDF values, measured on P6 EPPM 25.12 (docs/EPPM_PLAN.md section 18): the working copy's UDFTYPE.logical_data_type
+# picks the REST value field and the UDFVALUE column that holds the value
+UDF_VALUE = {"FT_TEXT": ("Text", "udf_text", "text"), "FT_STATICTYPE": ("Indicator", "udf_text", "indicator"),
+             "FT_START_DATE": ("StartDate", "udf_date", "date"), "FT_END_DATE": ("FinishDate", "udf_date", "date"),
+             "FT_INT": ("Integer", "udf_number", "int"), "FT_FLOAT_2_DECIMALS": ("Double", "udf_number", "num"),
+             "FT_MONEY": ("Cost", "udf_number", "num")}
+# the indicator icons: the working copy keeps UDF_G1..UDF_G4, the REST API its colour; 'None' is no icon (a pull
+# gives the row's value NULL). Measured on the test server: Red -> UDF_G1, Yellow -> UDF_G2, Green -> UDF_G3,
+# Blue -> UDF_G4; UDF_G0 has no REST value and is refused by the plan.
+UDF_IND_REST = {"UDF_G1": "Red", "UDF_G2": "Yellow", "UDF_G3": "Green", "UDF_G4": "Blue"}
+UDF_IND_LOCAL = {"red": "UDF_G1", "yellow": "UDF_G2", "green": "UDF_G3", "blue": "UDF_G4"}
+# the udfValue fields the conflict check reads back (besides the UDF type and the activity)
+UDF_FIELDS = ("UDFTypeObjectId", "ForeignObjectId", "ProjectObjectId", "Text", "Double", "Integer", "Cost",
+              "StartDate", "FinishDate", "Indicator", "CodeValue")
+# the activityCodeAssignment fields the conflict check reads back
+ACTV_FIELDS = ("ActivityObjectId", "ActivityCodeTypeObjectId", "ActivityCodeObjectId", "ActivityCodeValue",
+               "ActivityCodeTypeName")
 # REST numbers kept in another unit than the working copy's column: PercentComplete of an activityStep is the
 # fraction 0..1 of the working copy's complete_pct (percent 0..100, as the P6 table stores it)
 SCALE = {("TASKPROC", "complete_pct"): 0.01}
@@ -154,14 +188,15 @@ REMAP = {"TASK": (("TASK", "task_id"), ("TASKPRED", "task_id"), ("TASKPRED", "pr
          "TASKPROC": (("TASKPROC", "proc_id"),),
          "TASKMEMO": (("TASKMEMO", "memo_id"),),
          "PROJCOST": (("PROJCOST", "cost_item_id"),)}
-# what a call does, for the risk summary of a push: low = an activity detail (step, notebook, expense: P6 does not
-# reschedule from it, dates stay), medium = schedule data (WBS nodes, activities, relationships, assignments: the
-# server dates are recalculated by the next schedule), high = deletes an activity or a WBS node (with what hangs on it)
+# what a call does, for the risk summary of a push: low = an activity detail or value (step, notebook note, expense,
+# UDF value, activity code: P6 does not reschedule from it, dates stay), medium = schedule data (WBS nodes,
+# activities, relationships, assignments: the server dates are recalculated by the next schedule), high = deletes
+# an activity or a WBS node (with what hangs on it)
 RISK_LEVELS = ("low", "medium", "high")
 
 
 def risk(table: str, action: str) -> str:
-    if table in DETAIL_TABLES:
+    if table in DETAIL_TABLES or table in VALUE_TABLES:
         return "low"
     if table in ("TASK", "PROJWBS") and action == "delete":
         return "high"
@@ -235,6 +270,12 @@ def _label(c: dict) -> str:
     if c["table"] == "PROJCOST":
         return _t("expense {expense} of activity {code}", expense=lb.get("expense") or c["keys"].get("cost_item_id"),
                   code=lb.get("task_code", "?"))
+    if c["table"] == "UDFVALUE":
+        return _t("UDF {udf} of activity {code}", udf=lb.get("udf") or c["keys"].get("udf_type_id"),
+                  code=lb.get("task_code", "?"))
+    if c["table"] == "TASKACTV":
+        return _t("activity code {type} of activity {code}", type=lb.get("code_type") or
+                  c["keys"].get("actv_code_type_id"), code=lb.get("task_code", "?"))
     code, who = str(lb.get("task_code", "")).strip(), str(lb.get("resource") or lb.get("role") or "").strip()
     if code and who:
         return _t("assignment {code} {who}", code=code, who=who)
@@ -386,13 +427,216 @@ def _detail_kind(table: str) -> str:
     return {"TASKPROC": _t("step"), "TASKMEMO": _t("notebook note"), "PROJCOST": _t("expense")}[table]
 
 
-def plan(sess, changes: list[dict], local_base: int) -> dict:
+# ---------------------------------------------------------------------------------------------------------------
+# activity UDF values (udfValue) and activity code values (activityCodeAssignment): both have no ObjectId, so the
+# conflict check reads them by their activity and matches the UDF type / code type (docs/EPPM_PLAN.md section 18)
+
+def _live_keyed(sess, todo: list[dict], local_base: int, live: dict) -> None:
+    """Read live the UDF values and code assignments the changes name, into live: ("UDFVALUE", udf_type_id, fk_id)
+    and ("TASKACTV", task_id, actv_code_type_id). An activity the copy added (a local id) is on no server yet."""
+    udf_tasks = sorted({int(c["keys"]["fk_id"]) for c in todo if c["table"] == "UDFVALUE"
+                        and int(c["keys"]["fk_id"]) < int(local_base)})
+    for i in range(0, len(udf_tasks), 100):
+        chunk = udf_tasks[i:i + 100]
+        for r in sess.read("udfValue", list(UDF_FIELDS), " :or: ".join(f"ForeignObjectId :eq: {x}" for x in chunk)):
+            live[("UDFVALUE", int(r["UDFTypeObjectId"]), int(r["ForeignObjectId"]))] = r
+    act_tasks = sorted({int(c["keys"]["task_id"]) for c in todo if c["table"] == "TASKACTV"
+                        and int(c["keys"]["task_id"]) < int(local_base)})
+    for i in range(0, len(act_tasks), 100):
+        chunk = act_tasks[i:i + 100]
+        for r in sess.read("activityCodeAssignment", list(ACTV_FIELDS),
+                           " :or: ".join(f"ActivityObjectId :eq: {x}" for x in chunk)):
+            live[("TASKACTV", int(r["ActivityObjectId"]), int(r["ActivityCodeTypeObjectId"]))] = r
+
+
+def _udf_same(kind: str, a: Any, b: Any) -> bool:
+    """Equal as the server keeps a UDF value: numbers within 1e-6, dates to the minute (REST sends the ISO form),
+    text and indicator exact."""
+    if kind in ("num", "int"):
+        if a is None or b is None:
+            return a is None and b is None
+        try:
+            return abs(float(a) - float(b)) < 1e-6
+        except (TypeError, ValueError):
+            return False
+    if kind == "date":
+        if a is None or b is None:
+            return a is None and b is None
+        return str(a).replace("T", " ")[:16] == str(b).replace("T", " ")[:16]
+    return a == b
+
+
+def udf_to_rest(ldt: str, v: Any) -> Any:
+    """A working copy UDF value (the UDFVALUE column of its data type) -> what the REST API takes: text, a number,
+    the ISO date, or the indicator's colour (Red / Yellow / Green / Blue for UDF_G1..UDF_G4)."""
+    _field, _col, kind = UDF_VALUE[ldt]
+    if v is None:
+        return None
+    if kind == "indicator":
+        return UDF_IND_REST.get(str(v).strip().upper())
+    if kind == "date":
+        return str(v).strip().replace(" ", "T")[:19]
+    if kind == "int":
+        return int(float(v))
+    if kind == "num":
+        return float(v)
+    return str(v)
+
+
+def udf_from_rest(ldt: str, row: dict) -> Any:
+    """A live udfValue object -> the working copy's value, as a pull writes it (indicator UDF_G1..UDF_G4, dates
+    'YYYY-MM-DD HH:MM:SS', numbers; a 'None' indicator and an empty value are None)."""
+    field, _col, kind = UDF_VALUE[ldt]
+    v = row.get(field)
+    if v is None or v == "":
+        return None
+    if kind == "indicator":
+        s = str(v).strip().lower()
+        return None if s == "none" else UDF_IND_LOCAL.get(s, str(v))
+    if kind == "date":
+        return mapping.value(v, "date")
+    if kind == "int":
+        return mapping.value(v, "int")
+    if kind == "num":
+        return mapping.value(v, "num")
+    return str(v)
+
+
+def _plan_udf(c: dict, item: dict, calls: list, done: list, conflicts: list, ctx: dict, live: dict) -> None:
+    """One activity UDF value set, changed or cleared in the copy: the udfValue call (POST a new value, PUT a changed
+    one, DELETE a cleared one with a body of its two ids), a conflict, or already done on the server."""
+    keys = c["keys"]
+    uid, fk, act = int(keys["udf_type_id"]), int(keys["fk_id"]), c["action"]
+    ldt = (ctx.get("udf_types") or {}).get(uid)
+    if ldt is None:
+        conflicts.append(dict(item, reason=_t("the UDF type of this value (id {id}) is not in the working copy's "
+                                              "UDFTYPE table: pull again, or discard the change", id=uid)))
+        return
+    if ldt == "FT_CODE":
+        conflicts.append(dict(item, reason=_t("code UDF values (FT_CODE) are not supported by the push: P6 EPPM's "
+                                              "REST API cannot set a code UDF on an activity. Change it in P6 EPPM, or "
+                                              "discard the change")))
+        return
+    if ldt not in UDF_VALUE:
+        conflicts.append(dict(item, reason=_t("the UDF data type {type} is not supported by the push", type=ldt)))
+        return
+    field, col, kind = UDF_VALUE[ldt]
+    fc = (c.get("fields") or {}).get(col) or {}
+    pulled, local = fc.get("pulled"), fc.get("local")
+    row = live.get(("UDFVALUE", uid, fk))
+    base = {"UDFTypeObjectId": uid, "ForeignObjectId": fk}
+
+    def diff(now: Any):
+        return dict(item, reason=_t("changed on the server since the pull: {diffs}", diffs=_t(
+            "{field}: pulled {pulled!r}, now {now!r} on the server", field=field, pulled=pulled, now=now)))
+
+    if act == "delete":
+        if row is None:
+            done.append(dict(item, reason=_t("already gone from the server")))
+            return
+        cur = udf_from_rest(ldt, row)
+        if not _udf_same(kind, cur, pulled):
+            conflicts.append(diff(cur))
+            return
+        if cur is None:
+            done.append(dict(item, reason=_t("already gone from the server")))
+            return
+        calls.append(dict(item, method="DELETE", path="/udfValue", body=[base]))
+        return
+    if local is None:
+        conflicts.append(dict(item, reason=_t("the UDF value to set is empty: discard the change")))
+        return
+    if kind == "indicator" and str(local).strip().upper() not in UDF_IND_REST:
+        conflicts.append(dict(item, reason=_t("{value!r} has no P6 EPPM indicator: the server takes UDF_G1 (Red), "
+                                              "UDF_G2 (Yellow), UDF_G3 (Green) or UDF_G4 (Blue)",
+                                              value=str(local))))
+        return
+    rest = udf_to_rest(ldt, local)
+    if row is None:
+        if pulled is not None:  # the server held a value at the pull and has none now: someone cleared it
+            conflicts.append(dict(item, reason=_t("no longer on the server (or not readable by this user)")))
+            return
+        body = {**base, field: rest}
+        if c.get("proj_id") is not None:
+            body["ProjectObjectId"] = int(c["proj_id"])
+        calls.append(dict(item, method="POST", path="/udfValue", body=[body]))
+        return
+    cur = udf_from_rest(ldt, row)
+    if not _udf_same(kind, cur, pulled):
+        if _udf_same(kind, cur, local):
+            done.append(dict(item, reason=_t("the server already holds the local values")))
+        else:
+            conflicts.append(diff(cur))
+        return
+    if _udf_same(kind, cur, local):
+        done.append(dict(item, reason=_t("the server already holds the local values")))
+        return
+    calls.append(dict(item, method="PUT", path="/udfValue", body=[{**base, field: rest}]))
+
+
+def _plan_actv(c: dict, item: dict, calls: list, done: list, conflicts: list, ctx: dict, live: dict) -> None:
+    """One activity code value assigned, replaced or cleared in the copy: the activityCodeAssignment call (POST a
+    new value, PUT a replaced one with the code type's ObjectId too, DELETE a cleared one with a body of the activity
+    and the code type), a conflict, or already done on the server."""
+    keys = c["keys"]
+    tid, typ, act = int(keys["task_id"]), int(keys["actv_code_type_id"]), c["action"]
+    fc = (c.get("fields") or {}).get("actv_code_id") or {}
+    pulled, local = fc.get("pulled"), fc.get("local")
+    codes = ctx.get("codes") or {}
+
+    def name(cid: Any) -> Any:
+        return None if cid is None else codes.get(int(cid), cid)
+
+    row = live.get(("TASKACTV", tid, typ))
+    cur = None if row is None else mapping.value(row.get("ActivityCodeObjectId"), "id")
+
+    def diff(now: Any):
+        return dict(item, reason=_t("changed on the server since the pull: {diffs}", diffs=_t(
+            "code: pulled {pulled!r}, now {now!r} on the server", pulled=name(pulled), now=name(now))))
+
+    if act == "delete":
+        if cur is None:
+            done.append(dict(item, reason=_t("already gone from the server")))
+            return
+        if cur != pulled:
+            conflicts.append(diff(cur))
+            return
+        calls.append(dict(item, method="DELETE", path="/activityCodeAssignment",
+                          body=[{"ActivityObjectId": tid, "ActivityCodeTypeObjectId": typ}]))
+        return
+    if local is None:
+        conflicts.append(dict(item, reason=_t("the activity code value to assign is empty: discard the change")))
+        return
+    local = int(local)
+    if cur is None:
+        if pulled is not None:  # the server held a code at the pull and has none now: someone cleared it
+            conflicts.append(dict(item, reason=_t("no longer on the server (or not readable by this user)")))
+            return
+        calls.append(dict(item, method="POST", path="/activityCodeAssignment",
+                          body=[{"ActivityObjectId": tid, "ActivityCodeObjectId": local}]))
+        return
+    if cur != pulled:
+        if cur == local:
+            done.append(dict(item, reason=_t("the server already holds the local values")))
+        else:
+            conflicts.append(diff(cur))
+        return
+    if cur == local:
+        done.append(dict(item, reason=_t("the server already holds the local values")))
+        return
+    calls.append(dict(item, method="PUT", path="/activityCodeAssignment",
+                      body=[{"ActivityObjectId": tid, "ActivityCodeObjectId": local, "ActivityCodeTypeObjectId": typ}]))
+
+
+def plan(sess, changes: list[dict], local_base: int, ctx: Optional[dict] = None) -> dict:
     """Read the live objects and classify every change. Returns {calls, already_done, conflicts, unsupported, plan}
-    (plan = the lines shown to the user; the confirmation token is bound to them)."""
+    (plan = the lines shown to the user; the confirmation token is bound to them). ctx: what the working copy knows
+    about the UDF values and code values of the changes (p6_eppm_push reads it: udf_types, codes)."""
+    ctx = ctx or {}
     unsupported = [c for c in changes if c["table"] not in ENTITY or (c["table"], c["action"]) not in ORDER]
     todo = [c for c in changes if c not in unsupported]
     live: dict[tuple, Optional[dict]] = {}
-    for table in ENTITY:
+    for table in OBJ_TABLES:
         ids = sorted({int(c["keys"][list(c["keys"])[0]]) for c in todo if c["table"] == table
                       and c["action"] != "create"})
         if not ids:
@@ -402,6 +646,7 @@ def plan(sess, changes: list[dict], local_base: int) -> dict:
             chunk = ids[i:i + 100]
             for r in sess.read(ENTITY[table], fields, " :or: ".join(f"ObjectId :eq: {x}" for x in chunk)):
                 live[(table, int(r["ObjectId"]))] = r
+    _live_keyed(sess, todo, local_base, live)
     # What this push itself takes out of a WBS node before the node's DELETE is sent (ORDER: assignment and
     # relationship deletes, WBS and activity creations, activity moves, WBS moves, then activity deletes, then WBS
     # deletes): a node whose children and activities are all removed by those earlier calls is empty on the server
@@ -414,8 +659,9 @@ def plan(sess, changes: list[dict], local_base: int) -> dict:
                 and c["fields"].get("parent_wbs_id", {}).get("local") is not None}
     # WBS deletes go children first: P6 EPPM removes a node's descendants together with the node, so a parent's
     # DELETE sent first would take the children's DELETEs with it. _depth counts the ancestors also being deleted.
-    wbs_parent = {w: int(r["ParentObjectId"]) for (t, w), r in live.items()
-                  if t == "PROJWBS" and w in gone_wbs and str(r.get("ParentObjectId") or "").isdigit()}
+    wbs_parent = {k[1]: int(r["ParentObjectId"]) for k, r in live.items()
+                  if len(k) == 2 and k[0] == "PROJWBS" and k[1] in gone_wbs
+                  and str(r.get("ParentObjectId") or "").isdigit()}
 
     def _depth(w: int) -> int:
         n, seen = 0, set()
@@ -430,9 +676,12 @@ def plan(sess, changes: list[dict], local_base: int) -> dict:
     calls, done, conflicts = [], [], []
     for table, action in ORDER:
         for c in (c for c in todo if c["table"] == table and c["action"] == action):
-            oid = int(c["keys"][list(c["keys"])[0]])
+            oid = int(c["keys"]["fk_id"] if table == "UDFVALUE" else c["keys"][list(c["keys"])[0]])
             item = {"table": table, "action": action, "object_id": oid, "label": _label(c), "project": c.get("project"),
                     "change": c, "risk": risk(table, action)}
+            if table in KEYED:  # no ObjectId: UDF values and activity code assignments
+                (_plan_udf if table == "UDFVALUE" else _plan_actv)(c, item, calls, done, conflicts, ctx, live)
+                continue
             if action == "create":
                 _plan_create(sess, table, c, item, calls, done, conflicts, local_base)
                 continue
@@ -496,11 +745,16 @@ def plan(sess, changes: list[dict], local_base: int) -> dict:
                 calls.append(dict(item, method="PUT", path=f"/{ENTITY[table]}", body=[body]))
     # the fields sent, without the ids that only say which object or activities are meant (the label names them)
     ids_only = ("ObjectId", "ProjectObjectId", "ActivityObjectId", "PredecessorActivityObjectId",
-                "SuccessorActivityObjectId")
+                "SuccessorActivityObjectId", "UDFTypeObjectId", "ForeignObjectId", "ActivityCodeObjectId",
+                "ActivityCodeTypeObjectId")
+    def shown(x: dict) -> str:
+        """The fields of a call's body beside the ids that only say which object is meant ('' when none)."""
+        fields = [f"{k} = {v!r}" for k, v in x["body"][0].items() if k not in ids_only] if x["body"] else []
+        return ": " + ", ".join(fields) if fields else ""
+
     lines = [_t("{n}. {method} {label}{rest}", n=i + 1, method=x["method"], label=x["label"],
                 rest=(f" ({x['project']})" if x.get("project") else "")
-                + (": " + ", ".join(f"{k} = {v!r}" for k, v in x["body"][0].items() if k not in ids_only)
-                   if x["body"] else "")) for i, x in enumerate(calls)]
+                + shown(x)) for i, x in enumerate(calls)]
     counts = {level: 0 for level in RISK_LEVELS}
     for x in calls:
         counts[x["risk"]] += 1
@@ -538,7 +792,7 @@ def _resolve(body: Optional[list], created: dict) -> Optional[list]:
     out = []
     for row in body:
         row = dict(row)
-        for k in ("PredecessorActivityObjectId", "SuccessorActivityObjectId", "ActivityObjectId"):
+        for k in ("PredecessorActivityObjectId", "SuccessorActivityObjectId", "ActivityObjectId", "ForeignObjectId"):
             v = row.get(k)
             if type(v) is int and v in new_tasks:
                 row[k] = new_tasks[v]
@@ -564,12 +818,17 @@ def apply(sess, calls: list[dict], journal: str) -> dict:
             server_id = None
             try:
                 res = sess.call(x["method"], x["path"], body=body, name=f"push {x['label']}")
-                if x["action"] == "create":
-                    server_id = _created_id(res)
-                    if server_id is None:
-                        raise PushError(_t("the server did not return the new ObjectId: {answer!r}", answer=res))
-                    created[(x["table"], x["object_id"])] = server_id
-                    rec["server_id"] = server_id
+                if x["method"] == "POST":  # a creation (a UDF value or code value set: its action counts as update)
+                    if x["table"] in KEYED:  # no ObjectId: the server answers the created object (or true)
+                        if not res:
+                            raise PushError(_t("the server did not confirm the new {label}: {answer!r}",
+                                               label=x["label"], answer=res))
+                    else:
+                        server_id = _created_id(res)
+                        if server_id is None:
+                            raise PushError(_t("the server did not return the new ObjectId: {answer!r}", answer=res))
+                        created[(x["table"], x["object_id"])] = server_id
+                        rec["server_id"] = server_id
                 elif res is not True:
                     raise PushError(_t("The server did not confirm {method} with true. Check the change in P6 EPPM.",
                                        method=x["method"]))
