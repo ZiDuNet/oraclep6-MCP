@@ -4,7 +4,7 @@
 
 | File | What it is |
 |---|---|
-| `P6MCP-Setup-<version>.exe` | Per-user installer (Inno Setup 6), no administrator rights. Installs to `%LOCALAPPDATA%\Programs\P6 MCP`, offers to register MCP for Primavera P6 with every MCP client it detects (each one can be unticked), optional start with Windows. The uninstaller removes the `p6mcp` client entries and the startup entry; settings, backups and logs are kept. |
+| `PrimaPilot-Setup-<version>.exe` | Per-user installer (Inno Setup 6), no administrator rights. Installs to `%LOCALAPPDATA%\Programs\PrimaPilot` (no space in the path, since 4.6.2; `UsePreviousAppDir=no` makes an upgrade from the old `Programs\P6 MCP` folder move there: `setup migrate` points `C:\P6MCP` at the new folder, repairs client entries and the startup value that name the old folder and removes it), offers to register PrimaPilot with every MCP client it detects (each one can be unticked), optional start with Windows. The uninstaller removes the `p6mcp` client entries and the startup entry; settings, backups and logs are kept. |
 | `P6MCP-<version>-portable.zip` | The same two programs without installation. |
 | `p6mcp-<version>.mcpb` | MCP bundle for Claude Desktop (server only, Windows). The database, the tool profile and the write permission are chosen in Claude's extension settings. |
 | `SHA256SUMS.txt` | SHA-256 of every file above. |

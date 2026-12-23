@@ -5,6 +5,34 @@ All notable changes to MCP for Primavera P6 (called P6 MCP before 2.0). The form
 
 ## [Unreleased]
 
+## [4.6.2] - 2026-12-23
+
+4.6.2: PrimaPilot installs into a folder without a space and an upgrade moves an existing installation there. The
+service records which clients are active for the admin console. Home page, README and the tool inventory name all
+104 tools (they still said 84 in places). All 4.6.1 calls work as they did. 104 tools.
+
+### Added
+
+- Client activity: the PrimaPilot desktop app and the local HTTP service report to the PrimaPilot service that the
+  product is running: a stable random install id, product version, install kind (installer / portable / source),
+  operating system, and which tools were called (tool name, count, time, outcome) and which were refused by the plan.
+  No project data, file names, paths, prompts, arguments or results are sent. Admin console: "客户端活动" page and
+  per-install detail. Switched off with the environment variable `P6MCP_ACTIVITY=0`. See `docs/ACTIVITY.md`.
+- `p6mcp-server setup migrate` (run by the installer after the files are copied): points the `C:\P6MCP` junction at
+  the new folder, registers again the clients whose entry names the old `...\Programs\P6 MCP` folder, corrects the
+  Windows startup value when it names the old folder, then removes the old folder. User-edited entries are left
+  alone; a folder that is not a PrimaPilot installation is never removed.
+
+### Changed
+
+- Install folder without a space: from 4.6.2 on the installer uses `%LOCALAPPDATA%\Programs\PrimaPilot` instead of
+  `%LOCALAPPDATA%\Programs\P6 MCP` (a space in the path breaks shells and MCP clients that split an unquoted
+  command). `UsePreviousAppDir=no` makes an upgrade move there instead of reusing the old folder. The setup ends
+  programs started from the old folder and from `C:\P6MCP` before replacing files. The `C:\P6MCP` junction is
+  still created, so client entries written by 4.6.1 and earlier keep working.
+- Tool inventory on the home page and in the README: all 104 tools are listed (previously 84), with the correct
+  counts in the page text and structured data.
+
 ## [4.6.1] - 2026-12-23
 
 4.6.1: the local HTTP service can no longer be locked out of its port by a PrimaPilot server left over from an earlier run or by an older version. All 4.6.0 calls work as they did. 104 tools.

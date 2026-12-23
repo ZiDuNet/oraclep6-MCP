@@ -20,8 +20,13 @@ AppPublisherURL={#RepoUrl}
 AppSupportURL={#RepoUrl}
 AppUpdatesURL={#RepoUrl}/download
 AppComments=PrimaPilot：面向 Oracle Primavera P6 的一体化 AI 工具套件。保留上游 Apache-2.0 版权，不隶属于 Oracle。
-; the folder keeps the name of versions 1.x (P6 MCP): client entries and automatic updates point at it
-DefaultDirName={localappdata}\Programs\P6 MCP
+; no space in the install folder (4.6.2): shells and MCP clients that split an unquoted command path at a space
+; never find the server otherwise. Versions up to 4.6.1 installed into "...\Programs\P6 MCP".
+DefaultDirName={localappdata}\Programs\PrimaPilot
+; an upgrade must move to the new folder instead of reusing the previous one: with yes (the Inno default) setup
+; would keep installing into "...\Programs\P6 MCP". The old folder, the C:\P6MCP junction older client entries
+; use and those entries are migrated by "setup migrate" below.
+UsePreviousAppDir=no
 DefaultGroupName=PrimaPilot
 DisableProgramGroupPage=yes
 ; an upgrade from the old "MCP for Primavera P6" group (the Inno default would keep that old folder name)
@@ -95,9 +100,10 @@ Name: "{autodesktop}\PrimaPilot"; Filename: "{app}\p6mcp-settings.exe"; IconFile
 Name: "{group}\{cm:UninstallProgram,PrimaPilot}"; Filename: "{uninstallexe}"
 
 [Run]
-; space-free link to the program folder (a directory junction needs no administrator rights): some clients and
-; shells split an unquoted command at the space of "Programs\P6 MCP" and never find p6mcp-server.exe
-Filename: "{app}\p6mcp-server.exe"; Parameters: "setup alias"; Flags: runhidden; StatusMsg: "PrimaPilot: creating C:\P6MCP"
+; after the files are in place: point C:\P6MCP (the junction client entries of 4.6.1 and earlier use) at this
+; folder, register again the clients whose entry names the old "...\Programs\P6 MCP" folder, fix the startup
+; value, then remove the old folder. Nothing to do on a fresh install beyond creating the junction.
+Filename: "{app}\p6mcp-server.exe"; Parameters: "setup migrate"; Flags: runhidden; StatusMsg: "PrimaPilot: finishing the installation"
 Filename: "{app}\p6mcp-server.exe"; Parameters: "setup startup on"; Flags: runhidden; Tasks: startup
 ; one entry for every adapter (clients install-all): MCP entry + P6 skills in each client found on this PC
 Filename: "{app}\p6mcp-server.exe"; Parameters: "clients install-all --except doubao"; Description: "{cm:RegisterDetected}"; Flags: postinstall runhidden; Check: not IsAutoUpdate
@@ -161,10 +167,13 @@ begin
   { A manual install must not ask the user to close PrimaPilot first. SetupMutex above prevents the tray app or a
     newly started service from coming back while files are replaced. End the tray app, MCP services started by
     clients, and the bundled NPS client here, before Inno replaces any files. Match the executable path so another
-    PrimaPilot installation is never touched. }
+    PrimaPilot installation is never touched. Programs started through the C:\P6MCP junction report that path,
+    and versions up to 4.6.1 run from the old "Programs\P6 MCP" folder: both are ended as well. }
   Exec(ExpandConstant('{sys}\WindowsPowerShell\v1.0\powershell.exe'),
        '-NoProfile -NonInteractive -Command "Get-Process -Name p6mcp-settings,p6mcp-server,npc -ErrorAction SilentlyContinue | ' +
-       'Where-Object { $_.Path -like ''' + ExpandConstant('{app}') + '\*'' } | Stop-Process -Force"',
+       'Where-Object { $_.Path -like ''' + ExpandConstant('{app}') + '\*'' -or ' +
+       '$_.Path -like ''' + ExpandConstant('{localappdata}\Programs\P6 MCP') + '\*'' -or ' +
+       '$_.Path -like ''C:\P6MCP\*'' } | Stop-Process -Force"',
        '', SW_HIDE, ewWaitUntilTerminated, Code);
   Sleep(1000);  { let Windows release the files }
   Result := '';

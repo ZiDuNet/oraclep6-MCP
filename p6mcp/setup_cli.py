@@ -5,6 +5,9 @@
                                               run at Windows startup, in config.json and the registry
     p6mcp-server setup alias                   create C:\\P6MCP (junction to an install folder whose path has a
                                                space; a broken junction of an earlier install is replaced)
+    p6mcp-server setup migrate                 after setup copied the files into the space-free folder: point
+                                               C:\\P6MCP at it, repair the client entries and the startup value
+                                               that name the old "Programs\\P6 MCP" folder, remove that folder
     p6mcp-server setup unalias                 uninstall: remove C:\\P6MCP when it links to this installation
 """
 
@@ -19,6 +22,7 @@ def main(argv=None) -> int:
     sub = ap.add_subparsers(dest="cmd", required=True)
     sub.add_parser("detected-clients")
     sub.add_parser("alias")
+    sub.add_parser("migrate")
     sub.add_parser("unalias")
     st = sub.add_parser("startup")
     st.add_argument("state", choices=("on", "off"))
@@ -33,8 +37,21 @@ def main(argv=None) -> int:
         return 0
 
     if a.cmd == "alias":
-        from p6mcp.clients import base as client_base
-        print(client_base.ensure_alias() or "")
+        from p6mcp import relocate
+        state = relocate.ensure_install_alias()
+        print(state if state in ("created", "kept", "replaced") else "")
+        return 0
+
+    if a.cmd == "migrate":
+        from p6mcp import relocate
+        report = relocate.migrate()
+        print(f"alias: {report['alias']}")
+        for item in report["repaired"]:
+            print(f"client {item['client']}: {'updated' if item.get('changed') else 'unchanged'}")
+        print("startup: " + ("updated" if report["startup"] else "unchanged"))
+        print(f"legacy folder: {report['removed'].get('reason')}")
+        for note in report["errors"]:
+            print(f"note: {note}")
         return 0
 
     if a.cmd == "unalias":

@@ -132,11 +132,11 @@ def test_setup_cli(monkeypatch, tmp_path, capsys):
 def test_setup_cli_alias_commands(monkeypatch, capsys):
     from p6mcp import setup_cli
     from p6mcp.clients import base as client_base
+    from p6mcp import relocate
     calls = []
-    monkeypatch.setattr(client_base, "ensure_alias",
-                        lambda target=None: calls.append("alias") or r"C:\P6MCP")
+    monkeypatch.setattr(relocate, "ensure_install_alias", lambda: calls.append("alias") or "created")
     monkeypatch.setattr(client_base, "remove_alias", lambda target=None: calls.append("unalias") or True)
-    assert setup_cli.main(["alias"]) == 0 and capsys.readouterr().out.strip() == r"C:\P6MCP"
+    assert setup_cli.main(["alias"]) == 0 and capsys.readouterr().out.strip() == "created"
     assert setup_cli.main(["unalias"]) == 0 and capsys.readouterr().out.strip() == "True"
     assert calls == ["alias", "unalias"]
 
@@ -148,9 +148,15 @@ def test_installer_script_is_consistent():
     # BY_ID), and Doubao keeps its explicit optional switch (it only toggles its loopback HTTP connector)
     assert "clients install-all --except doubao" in text and "ClientDetected('doubao')" in text
     assert "clients register doubao" in text
-    # the space-free C:\P6MCP junction is made (and removed) by the program itself, which also knows how to
-    # replace a broken junction left behind by an earlier installation
-    assert 'Parameters: "setup alias"' in text and 'Parameters: "setup unalias"' in text
+    # no space in the install folder any more; an upgrade must move there instead of reusing "...\Programs\P6 MCP"
+    assert r"DefaultDirName={localappdata}\Programs\PrimaPilot" in text.splitlines()
+    assert "UsePreviousAppDir=no" in text.splitlines()
+    # after the copy, the program itself points the C:\P6MCP junction (client entries of 4.6.1 and earlier) at the
+    # new folder, repairs the entries and the startup value that name the old folder, and removes it.
+    # Uninstall removes the junction when it links to this installation.
+    assert 'Parameters: "setup migrate"' in text and 'Parameters: "setup unalias"' in text
+    assert 'Parameters: "setup alias"' not in text
+    assert r"Programs\P6 MCP" in text  # the old folder is ended by PrepareToInstall and cleaned up by setup migrate
     assert "mklink" not in text
     assert "PrivilegesRequired=lowest" in text
     assert "LicenseFile=" not in text and '#ifexist "..\\LICENSE"' not in text

@@ -3,7 +3,7 @@
 
 # PrimaPilot
 
-![版本](https://img.shields.io/badge/version-4.6.1-176b9d)
+![版本](https://img.shields.io/badge/version-4.6.2-176b9d)
 ![许可](https://img.shields.io/badge/license-Apache--2.0-blue)
 ![平台](https://img.shields.io/badge/platform-Windows%2010%20%7C%2011-142c40)
 
@@ -13,7 +13,7 @@ PrimaPilot 由一个本机 MCP 服务（`p6mcp-server`）和一个桌面客户�
 
 - 官网与下载：<https://p6c.pagep.cn/download>
 - 源码仓库：<https://github.com/ZiDuNet/oraclep6-MCP>（分支 `commercialization`）
-- 当前版本：**4.6.1**，更新记录见 [CHANGELOG.md](CHANGELOG.md)
+- 当前版本：**4.6.2**，更新记录见 [CHANGELOG.md](CHANGELOG.md)
 
 > PrimaPilot 是独立项目，不隶属于 Oracle，也未经 Oracle 认可或赞助。Oracle、Primavera 与 P6 是 Oracle 和/或其关联公司的商标。
 
@@ -53,7 +53,7 @@ PrimaPilot 由一个本机 MCP 服务（`p6mcp-server`）和一个桌面客户�
 系统要求：Windows 10 / 11（x64）。安装包已内置运行环境，无需单独安装 Python。
 
 1. 打开官网下载页 <https://p6c.pagep.cn/download>，下载最新版 `PrimaPilot-Setup-<版本>.exe`，并核对页面上的 SHA-256。
-2. 运行安装包。安装到当前 Windows 用户（无需管理员权限），完成后桌面与开始菜单会出现 PrimaPilot 图标。
+2. 运行安装包。安装到当前 Windows 用户（无需管理员权限），默认目录为 `%LOCALAPPDATA%\Programs\PrimaPilot`（路径不含空格）；完成后桌面与开始菜单会出现 PrimaPilot 图标。
 3. 首次启动会先进入**授权窗口**：使用管理员开通的账号登录，并在浏览器中确认本机授权（每个账号有设备席位，可在「账号与订阅」页面查看）。授权信息保存在本机，之后启动自动进入。
 4. 在「MCP 客户端」页面选择你使用的 AI 客户端一键安装；在「数据库 / XER / EPPM」页面配置数据源后即可使用。
 
@@ -71,7 +71,7 @@ PrimaPilot 由一个本机 MCP 服务（`p6mcp-server`）和一个桌面客户�
 WorkBuddy、豆包工作、Claude Desktop、Claude Code、Cursor、VS Code、VS Code Insiders、LM Studio、Cline、Devin（Windsurf）、Zed、Continue、Gemini CLI、Codex、Qwen Code、Kimi Code、Droid、Qoder / Qoder CN、GitHub Copilot CLI、Antigravity、Kiro CLI、AtomCode、Pi、Alma、OpenCode、CodeBuddy、Crush、ZCode、MiniMax Code、Command Code、Grok Build、TRAE CN、OpenClaw、Juggler、omp、OmO、mu、Feynman、oi、Ante、DeepTutor、LiveAgent、Bub、fx。
 
 - 每个客户端的配置文件位置、条目格式与技能目录均逐项对照 yetone/magpie 的源码核对；写入只改 PrimaPilot 自己的条目，保留用户原有条目与格式，并在写入前备份。
-- 安装目录含空格（`...\Programs\P6 MCP`）时，程序与安装包会自动建立无空格的目录联接 `C:\P6MCP` 指向安装目录，MCP 配置因此统一使用 `C:\P6MCP\p6mcp-server.exe`，避免个别客户端把带空格的路径拆开而找不到程序。
+- 4.6.1 及更早版本安装在 `...\Programs\P6 MCP`（路径含空格），并借助目录联接 `C:\P6MCP` 让客户端用不带空格的路径启动。从 4.6.2 起安装目录改为不含空格的 `%LOCALAPPDATA%\Programs\PrimaPilot`；升级时会自动迁移：`C:\P6MCP` 联接改指向新目录，配置里直接写了旧目录路径的客户端条目改写为新路径，开机启动项同步更正，旧目录随后删除。`C:\P6MCP` 联接继续保留，供旧条目使用。
 - 技能会同步到客户端自己的技能目录；没有技能目录的客户端（如 Claude Desktop）直接通过本服务的 MCP Prompts 提供。
 - 「其他客户端」页面给出本地 HTTP 与远程访问的配置片段，可复制到任意支持 Streamable HTTP 的 MCP 客户端。
 - MCP 服务默认以 stdio 方式由客户端拉起；也可在设置中心开启本地 HTTP 服务（默认端口 `39217`），两者可同时使用。
@@ -320,7 +320,7 @@ MCP 服务提供 104 个工具，下面的表格由 `tools/gen_docs.py` 根据�
 <a id="tested"></a>
 ## 版本与验证范围
 
-- **当前版本**：4.6.1（见 `p6mcp/__init__.py` 与 [CHANGELOG.md](CHANGELOG.md)）。
+- **当前版本**：4.6.2（见 `p6mcp/__init__.py` 与 [CHANGELOG.md](CHANGELOG.md)）。
 - **EPPM**：已在 P6 EPPM 25.12（SQL Server 2022 + WebLogic）实机联调；Release 25 / 26 的官方 OpenAPI 已对照核查；Release 26 与 OCI / OAuth 尚未实机验证。代理仅支持 Basic 代理与自定义 CA，不支持 PAC。
 - **EPPM 推送范围**：push 支持作业、逻辑关系与资源分配的编辑及服务器排程；新增作业、增删资源分配、更换资源或角色、删除作业、修改日历 / 步骤 / 记事 / 费用 / UDF / 顺序修复 / 排程选项 / EPS、导入 XER、创建与分配基线等，请在 EPPM 中完成后重新拉取。
 - **本地能力**：本地 SQLite、XER 只读与可编辑工作区、EPPM 本地工作副本等功能由 `tests/` 下的 pytest 用例覆盖。
