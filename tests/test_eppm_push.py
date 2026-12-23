@@ -103,6 +103,21 @@ def make_handler(db):
     state = live_objects(db)
     seq = {"n": 900000}
     clock = {"n": 0}
+    # the signed-in user's schedule options of project 2 (GET /scheduleOptions?Filter=ProjectObjectId :eq: 2):
+    # REST text values as P6 EPPM 25.12 answers them; PUT takes JSON booleans / numbers and needs UserObjectId
+    sched_row = {"ProjectObjectId": "2", "UserObjectId": "25", "MakeOpenEndedActivitiesCritical": "false",
+             "StartToStartLagCalculationType": "true", "UseExpectedFinishDates": "true",
+             "CalculateFloatBasedOnFinishDate": "true", "MultipleFloatPathsEnabled": "false",
+             "MultipleFloatPathsUseTotalFloat": "true", "LevelAllResources": "true", "LevelWithinFloat": "false",
+             "PreserveScheduledEarlyAndLateDates": "true", "IncludeExternalResAss": "false",
+             "MaximumMultipleFloatPaths": "10", "MinFloatToPreserve": "0", "OverAllocationPercentage": "25.0",
+             "ExternalProjectPriorityLimit": "5", "IgnoreOtherProjectRelationships": "false",
+             "ComputeTotalFloatType": "Finish Float = Late Finish - Early Finish",
+             "RelationshipLagCalendar": "Predecessor Activity Calendar",
+             "OutOfSequenceScheduleType": "Retained Logic",
+             "MultipleFloatPathsEndingActivityObjectId": None,
+             "PriorityList": "[(0||priority_type(sort_type|ASC|source_field|priority_type|alternate_sort_enabled|N|"
+                             "display_name|Activity Leveling Priority|alternate_sort_type|)())]"}
 
     def tick() -> str:  # LastUpdateDate the server stamps on what it writes (after the pull stamp, server clock)
         clock["n"] += 1
@@ -110,6 +125,7 @@ def make_handler(db):
 
     class H(BaseHTTPRequestHandler):
         live = state
+        sched = sched_row
         calls: list = []
         fail_on: set = set()  # (method, entity) answered 500
         scalar_id = False
@@ -195,6 +211,22 @@ def make_handler(db):
                 return self._send(500, {"message": "server error"})
             if not H.write_ok:
                 return self._send(200, False)
+            if entity == "scheduleOptions":  # one row per project and user; without UserObjectId 25.12 answers 500
+                for o in body:
+                    if not isinstance(o.get("UserObjectId"), int) or not isinstance(o.get("ProjectObjectId"), int):
+                        return self._send(500, {"message": "Request failed."})
+                    for k, v in o.items():
+                        if k in ("ProjectObjectId", "UserObjectId"):
+                            continue
+                        if isinstance(v, bool):
+                            H.sched[k] = "true" if v else "false"
+                        elif k == "MultipleFloatPathsEndingActivityObjectId" and v == 0:
+                            H.sched[k] = None  # 0 clears the key activity: the GET answers null
+                        elif isinstance(v, (int, float)):
+                            H.sched[k] = str(v)
+                        else:
+                            H.sched[k] = v
+                return self._send(200, True)
             for o in body:
                 if entity == "udfValue":  # keyed: the value field(s) the body carries are set
                     row = H.live[entity][f"{o['UDFTypeObjectId']}:{o['ForeignObjectId']}"]
@@ -240,7 +272,7 @@ def make_handler(db):
             if entity == "project":
                 return self._send(200, projects)
             if entity == "scheduleOptions":
-                return self._send(200, [])
+                return self._send(200, [H.sched] if H.sched else [])
             if entity in H.live:
                 cs = conds(filt)
                 rows = list(H.live[entity].values())
@@ -1850,3 +1882,203 @@ def test_value_push_on_an_activity_added_in_the_same_push(push_env):
     assert H.live["udfValue"][f"501:{srv_tid}"]["Text"] == "New yard"
     assert H.live["activityCodeAssignment"][f"{srv_tid}:205"]["ActivityCodeObjectId"] == "3174"
     assert p6.call("p6_eppm_status", check_server=False)["pending"]["count"] == 0
+
+
+# --- schedule options and out-of-sequence fixes (docs/EPPM_PLAN.md section 19) -------------------------------------
+
+def sched_prop(wc) -> str:
+    """The working copy's PROJPROP 'scheduling' text of project 2."""
+    (v,) = rows(wc, "SELECT prop_value FROM PROJPROP WHERE proj_id = 2 AND prop_name = 'scheduling'")[0]
+    return v.decode("utf-8", "ignore") if isinstance(v, (bytes, bytearray)) else str(v)
+
+
+def test_sched_push_sets_the_options_the_rest_api_takes(push_env):
+    p6, H = push_env
+    set_server(p6, write_scope="extended")
+    res = p6.apply("p6_set_schedule_options", project="DEMO-A", options={
+        "sched_open_critical_flag": "Y", "sched_float_type": "FT_SS", "sched_retained_logic": "N",
+        "sched_progress_override": "Y", "level_over_alloc_pct": 30, "max_multiple_longest_path": 5,
+        "sched_calendar_on_relationship_lag": "rcal_24Hour", "sched_outer_depend_type": "SD_None"})
+    assert res["applied"], res
+    pend = p6.call("p6_eppm_status", check_server=False)["pending"]
+    assert pend["by_table"] == {"PROJPROP": {"update": 1}}
+    ch = pend["changes"][0]
+    assert ch["id"] == "PROJPROP:2:scheduling" and ch["project"] == "DEMO-A"
+    assert ch["fields"]["sched_float_type"] == {"pulled": "FT_FF", "local": "FT_SS"}
+    assert ch["fields"]["sched_retained_logic"] == {"pulled": "Y", "local": "N"}
+    dry, out = push(p6)
+    assert not dry.get("would_refuse"), dry
+    assert dry["calls"] == 1 and dry["risk"] == {"low": 0, "medium": 1, "high": 0} and dry["reschedule_needed"]
+    assert dry["write_safety"]["needed_scope"] == "extended"
+    assert dry["confirmation_text_required"] == "PUSH TO srv"
+    assert len(dry["would_do"]) == 1, dry["would_do"]
+    head, _, tail = dry["would_do"][0].partition(": ")
+    assert head == "1. PUT schedule options of project DEMO-A (DEMO-A)", dry["would_do"]
+    assert set(tail.split(", ")) == {
+        "MakeOpenEndedActivitiesCritical = True",
+        "ComputeTotalFloatType = 'Start Float = Late Start - Early Start'",
+        "OutOfSequenceScheduleType = 'Progress Override'", "MaximumMultipleFloatPaths = 5",
+        "OverAllocationPercentage = 30.0", "RelationshipLagCalendar = '24 Hour Calendar'",
+        "IgnoreOtherProjectRelationships = True"}, tail
+    (method, entity, body) = H.calls[0]
+    assert (method, entity) == ("PUT", "scheduleOptions")
+    assert body == [{"ProjectObjectId": 2, "UserObjectId": 25,
+                     "MakeOpenEndedActivitiesCritical": True,
+                     "ComputeTotalFloatType": "Start Float = Late Start - Early Start",
+                     "OutOfSequenceScheduleType": "Progress Override", "MaximumMultipleFloatPaths": 5,
+                     "OverAllocationPercentage": 30.0, "RelationshipLagCalendar": "24 Hour Calendar",
+                     "IgnoreOtherProjectRelationships": True}], body
+    assert out["applied"] and out["sent"] == ["schedule options of project DEMO-A"]
+    assert H.sched["OutOfSequenceScheduleType"] == "Progress Override"
+    assert H.sched["ComputeTotalFloatType"] == "Start Float = Late Start - Early Start"
+    assert H.sched["MakeOpenEndedActivitiesCritical"] == "true" and H.sched["OverAllocationPercentage"] == "30.0"
+    assert p6.call("p6_eppm_status", check_server=False)["pending"]["count"] == 0
+
+
+def test_sched_push_key_activity_and_out_of_sequence_pair(push_env):
+    p6, H = push_env
+    set_server(p6, write_scope="extended")
+    wc = store.store_path("srv")
+    tid = dict(rows(wc, "SELECT task_code, task_id FROM TASK WHERE proj_id = 2"))["A1020"]
+    assert p6.apply("p6_set_schedule_options", project="DEMO-A", key_activity="A1020",
+                    options={"enable_multiple_longest_path_calc": "Y"})["applied"]
+    ch = p6.call("p6_eppm_status", check_server=False)["pending"]["changes"][0]
+    assert ch["fields"]["key_activity_for_multiple_longest_paths"] == {"pulled": "(none)", "local": "A1020"}
+    dry, out = push(p6)
+    assert not dry.get("would_refuse"), dry
+    body = H.calls[0][2][0]
+    assert body["MultipleFloatPathsEndingActivityObjectId"] == tid and body["MultipleFloatPathsEnabled"] is True
+    assert H.sched["MultipleFloatPathsEndingActivityObjectId"] == str(tid)
+    # clearing the key activity sends 0 (the server refuses a JSON null); retained logic N with progress override
+    # N (it already is N) is (N, N): Actual Dates
+    assert p6.apply("p6_set_schedule_options", project="DEMO-A", key_activity="none",
+                    options={"sched_retained_logic": "N"})["applied"]
+    dry, out = push(p6)
+    assert not dry.get("would_refuse"), dry
+    body = H.calls[1][2][0]
+    assert body == {"ProjectObjectId": 2, "UserObjectId": 25, "MultipleFloatPathsEndingActivityObjectId": 0,
+                    "OutOfSequenceScheduleType": "Actual Dates"}, body
+    assert H.sched["MultipleFloatPathsEndingActivityObjectId"] is None
+    assert H.sched["OutOfSequenceScheduleType"] == "Actual Dates"
+    # retained logic and progress override both Y has no OutOfSequenceScheduleType text: refused
+    assert p6.apply("p6_set_schedule_options", project="DEMO-A", options={"sched_retained_logic": "Y"})["applied"]
+    dry, _out = push(p6)
+    assert dry["calls"] == 1 and H.calls[-1][2][0]["OutOfSequenceScheduleType"] == "Retained Logic"  # (Y, N) is fine
+    assert p6.apply("p6_set_schedule_options", project="DEMO-A", options={"sched_progress_override": "Y"})["applied"]
+    dry = p6.call("p6_eppm_push")
+    assert dry["would_refuse"] and dry["calls"] == 0 and "confirmation_token" not in dry
+    assert "retained logic 'Y' with progress override 'Y'" in dry["conflicts"][0]["why"]
+    assert len(H.calls) == 3  # the refused dry run sent nothing
+
+
+def test_sched_push_conflict_already_done_and_discard(push_env):
+    p6, H = push_env
+    set_server(p6, write_scope="extended")
+    wc = store.store_path("srv")
+    assert p6.apply("p6_set_schedule_options", project="DEMO-A",
+                    options={"max_multiple_longest_path": 5, "level_within_float_flag": "Y"})["applied"]
+    H.sched["MaximumMultipleFloatPaths"] = "7"  # changed in P6 EPPM since the pull
+    dry = p6.call("p6_eppm_push")
+    assert dry["would_refuse"] and dry["calls"] == 0 and "confirmation_token" not in dry
+    (c,) = dry["conflicts"]
+    assert c["what"] == "schedule options of project DEMO-A" and c["id"] == "PROJPROP:2:scheduling"
+    assert c["why"] == ("changed on the server since the pull: MaximumMultipleFloatPaths: pulled 10, now 7 on the "
+                        "server"), c
+    assert not H.calls
+    # the server already holds the local values: nothing to send
+    H.sched["MaximumMultipleFloatPaths"] = "5"
+    H.sched["LevelWithinFloat"] = "true"
+    dry, out = push(p6)
+    assert dry["calls"] == 0 and len(dry["already_done"]) == 1 and out["applied"] and not H.calls
+    assert p6.call("p6_eppm_status", check_server=False)["pending"]["count"] == 0
+    # discard: PROJPROP 'scheduling' takes the pulled values back (options, pair and key activity)
+    assert p6.apply("p6_set_schedule_options", project="DEMO-A", key_activity="A1020", options={
+        "sched_float_type": "FT_SS", "sched_retained_logic": "N", "sched_progress_override": "Y",
+        "level_over_alloc_pct": 40})["applied"]
+    assert "FT_SS" in sched_prop(wc) and "A1020" not in sched_prop(wc)
+    res = p6.apply("p6_eppm_discard", changes=["PROJPROP:2:scheduling"])
+    assert res["applied"] and p6.call("p6_eppm_status", check_server=False)["pending"]["count"] == 0
+    text = sched_prop(wc)
+    assert "FT_FF" in text and "FT_SS" not in text and "-99" in text and "|25.0|" in text, text
+    assert not H.calls  # a discard never touches the server
+
+
+def test_sched_push_refuses_what_the_rest_api_has_not_and_needs_extended(push_env):
+    p6, H = push_env
+    # the default scope (plan) refuses the edit tool before anything is written
+    with pytest.raises(ValueError, match="needs the extended write scope"):
+        p6.call("p6_set_schedule_options", project="DEMO-A", options={"sched_float_type": "FT_SS"})
+    set_server(p6, write_scope="extended")
+    # the Check Schedule thresholds are local only: not a pending change, no REST field
+    assert p6.apply("p6_set_schedule_options", project="DEMO-A", check_options={"logic_target": 8})["applied"]
+    assert p6.call("p6_eppm_status", check_server=False)["pending"]["count"] == 0
+    # options without a scheduleOptions field this push sends: refused, nothing sent
+    assert p6.apply("p6_set_schedule_options", project="DEMO-A", options={
+        "limit_multiple_longest_path_calc": "N", "sched_float_type": "FT_SS"})["applied"]
+    dry = p6.call("p6_eppm_push")
+    assert dry["would_refuse"] and dry["calls"] == 0 and "confirmation_token" not in dry, dry
+    assert dry["conflicts"] == [{"what": "schedule options of project DEMO-A", "id": "PROJPROP:2:scheduling",
+                                 "why": "schedule option(s) limit_multiple_longest_path_calc cannot be sent to P6 "
+                                        "EPPM (not among the scheduleOptions fields this push sends): discard the "
+                                        "change, or set them in P6 EPPM"}], dry["conflicts"]
+    assert not H.calls
+    assert p6.apply("p6_eppm_discard", changes=["all"])["applied"]
+    assert p6.call("p6_eppm_status", check_server=False)["pending"]["count"] == 0
+    # the scope lowered after the edits still holds at the push: one schedulable option edited under extended
+    assert p6.apply("p6_set_schedule_options", project="DEMO-A", options={"sched_float_type": "FT_SS"})["applied"]
+    set_server(p6, write_scope="plan")
+    dry = p6.call("p6_eppm_push")
+    assert dry["would_refuse"] and dry["calls"] == 1 and dry["write_safety"]["needed_scope"] == "extended", dry
+    assert any("extended write scope" in str(r) and "schedule options of project DEMO-A" in str(r)
+               for r in dry["refuse_reasons"]), dry["refuse_reasons"]
+    assert not H.calls
+    set_server(p6, write_scope="extended")
+    assert p6.apply("p6_eppm_discard", changes=["all"])["applied"]
+    assert p6.call("p6_eppm_status", check_server=False)["pending"]["count"] == 0
+    assert not H.calls
+
+
+def test_fix_out_of_sequence_pushes_the_relationship_edit(push_env):
+    p6, H = push_env
+    # the default scope (plan) refuses the fix before anything is written
+    with pytest.raises(ValueError, match="needs the extended write scope"):
+        p6.call("p6_fix_out_of_sequence", project="DEMO-A", fix="change_type")
+    set_server(p6, write_scope="extended")
+    con = sqlite3.connect(store.store_path("srv"))
+    con.execute("UPDATE TASK SET status_code = 'TK_Active', act_start_date = '2026-02-23 08:00:00' "
+                "WHERE task_id = 103")  # the synthetic out-of-sequence case (tests/test_out_of_sequence.py)
+    con.commit()
+    con.close()
+    assert p6.call("p6_out_of_sequence", project="DEMO-A")["total"] == 1
+    res = p6.apply("p6_fix_out_of_sequence", project="DEMO-A", fixes=[{"task_pred_id": 202, "fix": "change_type"}])
+    assert res["applied"], res
+    pend = p6.call("p6_eppm_status", check_server=False)["pending"]
+    assert pend["by_table"] == {"TASKPRED": {"update": 1}}
+    dry, out = push(p6)
+    assert not dry.get("would_refuse"), dry
+    assert dry["write_safety"]["needed_scope"] == "extended" and dry["calls"] == 1
+    assert [(m, e) for m, e, _b in H.calls] == [("PUT", "relationship")]
+    assert H.calls[0][2] == [{"ObjectId": 202, "Type": "Start to Start", "Lag": 120.0}], H.calls[0][2]
+    assert out["applied"] and p6.call("p6_eppm_status", check_server=False)["pending"]["count"] == 0
+
+
+def test_sched_push_key_activity_survives_a_new_pull(push_env):
+    # P6 EPPM 25.12 keeps MultipleFloatPathsEndingActivityShortName empty after a PUT of the ObjectId (measured):
+    # a new pull reads the key activity back from the ObjectId (docs/EPPM_PLAN.md section 19)
+    p6, H = push_env
+    set_server(p6, write_scope="extended")
+    wc = store.store_path("srv")
+    tid = dict(rows(wc, "SELECT task_code, task_id FROM TASK WHERE proj_id = 2"))["A1020"]
+    assert p6.apply("p6_set_schedule_options", project="DEMO-A", key_activity="A1020")["applied"]
+    dry, out = push(p6)
+    assert out["applied"] and H.sched["MultipleFloatPathsEndingActivityObjectId"] == str(tid)
+    assert not H.sched.get("MultipleFloatPathsEndingActivityShortName")
+    p6.call("p6_eppm_pull", projects=["DEMO-A"])
+    assert p6.call("p6_eppm_status", check_server=False)["pending"]["count"] == 0
+    opts = {o["option"]: o["db"] for o in p6.call("p6_schedule_options", project="DEMO-A")["options"]}
+    assert opts["key_activity_for_multiple_longest_paths"] == "A1020"
+    # the server's key activity cleared in P6 EPPM: a pull stores none again
+    H.sched["MultipleFloatPathsEndingActivityObjectId"] = None
+    p6.call("p6_eppm_pull", projects=["DEMO-A"])
+    opts = {o["option"]: o["db"] for o in p6.call("p6_schedule_options", project="DEMO-A")["options"]}
+    assert opts["key_activity_for_multiple_longest_paths"] == "(none)"

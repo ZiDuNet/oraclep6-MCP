@@ -46,7 +46,7 @@ TOOL_SCOPE = {
 }
 # the scope a changed table needs (a change carries the tools that made it as well: need_of takes the higher)
 TABLE_SCOPE = {"UDFVALUE": "extended", "TASKACTV": "extended", "CALENDAR": "extended", "BASELINE": "extended",
-               "RSRC": "admin", "EPS": "admin", "PROJECT": "admin"}
+               "PROJPROP": "extended", "RSRC": "admin", "EPS": "admin", "PROJECT": "admin"}
 
 
 def rank(scope: str) -> int:

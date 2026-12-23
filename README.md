@@ -326,7 +326,7 @@ MCP 服务提供 107 个工具，下面的表格由 `tools/gen_docs.py` 根据�
 
 - **当前版本**：4.7.0（见 `p6mcp/__init__.py` 与 [CHANGELOG.md](CHANGELOG.md)）。
 - **EPPM**：已在 P6 EPPM 25.12（SQL Server 2022 + WebLogic）实机联调；Release 25 / 26 的官方 OpenAPI 已对照核查；Release 26 与 OCI / OAuth 尚未实机验证。代理仅支持 Basic 代理与自定义 CA，不支持 PAC。
-- **EPPM 推送范围**：push 支持 WBS 节点、作业、逻辑关系、资源分配的编辑，作业明细（步骤、记事本、费用）的新增 / 修改 / 删除，作业 UDF 值（文本、整数、小数、费用、日期、指示器四种颜色）与作业代码（分配 / 替换 / 清除，需 `extended` 写范围），以及服务器排程；预览会按 `risk.low / medium / high` 汇总风险并给出 `reschedule_needed`。`FT_CODE` 类型的 UDF 与 `UDF_G0` 图标不支持；拉取只带回已被分配的代码，工作副本里没有的代码无法选择（先在 EPPM 中分配一次再拉取）。修改日历 / 顺序修复 / 排程选项 / EPS、导入 XER、创建与分配基线等，请在 EPPM 中完成后重新拉取。
+- **EPPM 推送范围**：push 支持 WBS 节点、作业、逻辑关系、资源分配的编辑，作业明细（步骤、记事本、费用）的新增 / 修改 / 删除，作业 UDF 值（文本、整数、小数、费用、日期、指示器四种颜色）与作业代码（分配 / 替换 / 清除），项目排程选项（排程选项 `PROJPROP scheduling`：总浮时类型、滞后日历、顺序规则（保留逻辑 / 进度优先 / 实际日期）、多浮时路径与关键作业、资源平衡参数等，需 `extended` 写范围），顺序倒置修复（`p6_fix_out_of_sequence`，需 `extended` 写范围），以及服务器排程；预览会按 `risk.low / medium / high` 汇总风险并给出 `reschedule_needed`。`FT_CODE` 类型的 UDF 与 `UDF_G0` 图标不支持；拉取只带回已被分配的代码，工作副本里没有的代码无法选择（先在 EPPM 中分配一次再拉取）。排程选项中 REST 没有字段的项（`limit_multiple_longest_path_calc`、`sched_setplantoforecast`、平衡优先级列表）与 Check Schedule 阈值不会推送（后者仅保存在工作副本）；修改日历 / EPS、导入 XER、创建与分配基线等，请在 EPPM 中完成后重新拉取。
 - **本地能力**：本地 SQLite、XER 只读与可编辑工作区、EPPM 本地工作副本等功能由 `tests/` 下的 pytest 用例覆盖。
 
 <a id="development"></a>

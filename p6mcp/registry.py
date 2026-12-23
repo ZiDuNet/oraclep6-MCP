@@ -241,7 +241,8 @@ def _eppm_refusal(tool: str) -> str:
               "changes, moves and deletions, activity edits, moves, additions and deletions, relationships, "
               "resource assignment additions, deletions, edits and resource or role swaps, activity details "
               "(steps, notebook notes, expenses: additions, edits and deletions), activity UDF values and activity "
-              "code values only. Do it in P6 EPPM, then pull again.", tool=tool)
+              "code values, project schedule options and out-of-sequence fixes only. Do it in P6 EPPM, then pull "
+              "again.", tool=tool)
 
 
 TOOL_HINTS: dict[str, dict[str, bool]] = {}

@@ -245,8 +245,12 @@ def _copy_table(cur, out: sqlite3.Connection, sqlcfg: dict, table: str, where: s
     return n
 
 
-def sched_values(row: dict, task_ids: Callable[[str], Optional[int]]) -> tuple[dict, Optional[list], list[str]]:
-    """REST scheduleOptions row -> (PROJPROP 'scheduling' values, level priority list, warnings)."""
+def sched_values(row: dict, task_ids: Callable[[str], Optional[int]],
+                 task_ids_by_id: Optional[Callable[[str], Optional[int]]] = None
+                 ) -> tuple[dict, Optional[list], list[str]]:
+    """REST scheduleOptions row -> (PROJPROP 'scheduling' values, level priority list, warnings). task_ids maps an
+    Activity ID (the server's MultipleFloatPathsEndingActivityShortName) to the working copy task_id, task_ids_by_id
+    maps a server task ObjectId (MultipleFloatPathsEndingActivityObjectId) to the same."""
     vals, warn = {}, []
 
     def flag(v) -> Optional[str]:
@@ -281,20 +285,34 @@ def sched_values(row: dict, task_ids: Callable[[str], Optional[int]]) -> tuple[d
         elif text:
             warn.append(_t("schedule option {option}={value!r} not known: the default is kept", option=field,
                            value=row[field]))
+    # the key activity: P6 EPPM 25.12 leaves MultipleFloatPathsEndingActivityShortName empty when the key
+    # activity was set through PUT /scheduleOptions (measured, docs/EPPM_PLAN.md section 19); the ObjectId is
+    # then the only name the server answers, and a pulled activity's working copy task_id is that ObjectId
     end = str(row.get("MultipleFloatPathsEndingActivityShortName") or "").strip()
-    if end:
-        tid = task_ids(end)
-        vals["key_activity_for_multiple_longest_paths"] = str(tid) if tid else "-99"
-        if not tid:
-            warn.append(_t("multiple float paths ending activity {code!r} not found in the project: none kept",
-                           code=end))
+    end_id = str(row.get("MultipleFloatPathsEndingActivityObjectId") or "").strip()
+    if end_id in ("0", "None"):
+        end_id = ""
+    tid = task_ids(end) if end else None
+    if tid is None and end_id and task_ids_by_id is not None:
+        tid = task_ids_by_id(end_id)
+    if tid:
+        vals["key_activity_for_multiple_longest_paths"] = str(tid)
+    elif end:
+        vals["key_activity_for_multiple_longest_paths"] = "-99"
+        warn.append(_t("multiple float paths ending activity {code!r} not found in the project: none kept",
+                       code=end))
+    elif end_id:
+        vals["key_activity_for_multiple_longest_paths"] = "-99"
+        warn.append(_t("multiple float paths ending activity ObjectId {id} is not an activity of the project: "
+                       "none kept", id=end_id))
     lpl = [(f, o) for f, o in re.findall(r"\(0\|\|(\w+)\(sort_type\|(ASC|DESC)", str(row.get("PriorityList") or ""))]
     return vals, (lpl or None), warn
 
 
 SCHED_FIELDS = list(SCHED_FLAGS) + list(SCHED_NUMS) + [
     "IgnoreOtherProjectRelationships", "OutOfSequenceScheduleType", "ComputeTotalFloatType", "RelationshipLagCalendar",
-    "MultipleFloatPathsEndingActivityShortName", "PriorityList", "ProjectObjectId"]
+    "MultipleFloatPathsEndingActivityShortName", "MultipleFloatPathsEndingActivityObjectId", "PriorityList",
+    "ProjectObjectId"]
 ROUTES = ("auto", "sql", "rest")
 
 
@@ -596,7 +614,15 @@ def _finish(out: sqlite3.Connection, profile: dict, projects: list[dict], sched_
             def task_ids(code: str, pid=p["object_id"]) -> Optional[int]:
                 r = out.execute("SELECT task_id FROM TASK WHERE proj_id = ? AND task_code = ?", (pid, code)).fetchone()
                 return int(r[0]) if r else None
-            vals, lpl, warn = sched_values(row, task_ids)
+
+            def task_ids_by_id(tid: str, pid=p["object_id"]) -> Optional[int]:
+                try:
+                    key = int(tid)
+                except ValueError:
+                    return None
+                r = out.execute("SELECT task_id FROM TASK WHERE proj_id = ? AND task_id = ?", (pid, key)).fetchone()
+                return int(r[0]) if r else None
+            vals, lpl, warn = sched_values(row, task_ids, task_ids_by_id)
             warnings += [_t("{project}: {warning}", project=p["project_id"], warning=w) for w in warn]
             try:
                 vals = {k: (v if k == "key_activity_for_multiple_longest_paths"

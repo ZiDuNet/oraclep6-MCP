@@ -40,6 +40,27 @@ the `extended` write scope. Live-tested on P6 EPPM 25.12 (see `docs/EPPM_PLAN.md
   read back per activity for the conflict check, `p6_eppm_discard` undoes them. `FT_CODE` UDFs and `UDF_G0` are
   refused; a code the pull did not bring into the working copy cannot be picked. `p6mcp/eppm/pending.py`,
   `p6mcp/eppm/push.py`, `p6mcp/tools/eppm.py`; 8 new cases in `tests/test_eppm_push.py`.
+- `p6_eppm_push` sends project schedule options (`PUT /scheduleOptions`, one call per project, the signed-in user's
+  row): the changed PROJPROP `scheduling` options as JSON booleans, numbers or the enum text the GET answers, the
+  out-of-sequence rule from its two local flags, the key activity as its ObjectId (`0` clears it); the body is an
+  array and carries `ProjectObjectId` and `UserObjectId` (ints). The conflict check compares each changed option
+  with the server's value; `p6_eppm_discard` restores PROJPROP `scheduling`; the dry run counts the call as
+  `medium` risk (`reschedule_needed`). `p6_set_schedule_options` on an EPPM working copy points to
+  `p6_eppm_push`; Check Schedule thresholds stay local only. `p6_fix_out_of_sequence` is an EPPM edit tool
+  (`EPPM_EDIT_TOOLS`, 26 in total). `p6mcp/eppm/pending.py`, `p6mcp/eppm/push.py`, `p6mcp/eppm/safety.py`,
+  `p6mcp/tools/eppm.py`, `p6mcp/tools/admin.py`.
+- A pull reads the key activity of the multiple float paths from `MultipleFloatPathsEndingActivityObjectId` when
+  P6 EPPM 25.12 leaves `MultipleFloatPathsEndingActivityShortName` empty (after a PUT of the ObjectId), and the
+  XER reader treats the `0` that 25.12 exports for a cleared key activity as none. `p6mcp/eppm/store.py`,
+  `p6mcp/core/props.py`; 2 new cases (`tests/test_eppm_pull.py`, `tests/test_options_eps_xer.py`).
+
+Project schedule options and out-of-sequence fixes on a P6 EPPM working copy: `p6_set_schedule_options` and
+`p6_fix_out_of_sequence` are edited locally as on any database; `p6_eppm_push` sends the changed options with
+`PUT /scheduleOptions` and the fixes as ordinary relationship or activity edits, with the same per-field conflict
+check, two-step confirmation and first-failure stop; both need the `extended` write scope. Options the REST API
+has no field for in this push (`limit_multiple_longest_path_calc`, `sched_setplantoforecast`, the leveling priority
+list) are refused by the plan, and the Check Schedule thresholds are local only. Live-tested on P6 EPPM 25.12
+(see `docs/EPPM_PLAN.md` section 19).
 
 ### Changed
 
@@ -72,6 +93,8 @@ other push. `p6_eppm_discard` undoes them. Live-tested on P6 EPPM 25.12 (see `do
 
 - Text of steps, notebook notes and expenses is compared and sent without CR / LF: the EPPM XER export drops
   them, which made a conflict check report a false conflict on an unchanged notebook note.
+- A P6 EPPM 25.12 pull warned `key_activity_for_multiple_longest_paths: XER task_id 0 has no activity in the
+  project` after a key activity was cleared through the push: `0` is read as none now.
 
 ## [4.7.0] - 2026-12-23
 

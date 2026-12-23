@@ -735,3 +735,123 @@ a concurrent delete of a UDF type on the server (planned as a conflict), Release
 returns assigned codes, so a code that is in the server's code list but on no pulled activity could not be
 assigned in this run (MEC 3177; ELE 3178 and CIV 3176 were used). The unit tests and the fake server verified
 the rest.
+
+## 19. Schedule options and out-of-sequence fixes in a push (live test server, 2026-12-23)
+
+`p6_set_schedule_options` (PROJPROP `scheduling`) and `p6_fix_out_of_sequence` (relationship edits, or an
+activity edit for `record_predecessor_progress`) now also work on the working copy of an EPPM server: the edit is
+made locally as on any database and `p6_eppm_push` sends it with the same conflict check, two-step confirmation,
+first-failure stop and snapshot as the other tables. Both need the `extended` write scope (`safety.TOOL_SCOPE`
+already listed the two tools; `safety.TABLE_SCOPE` now lists `PROJPROP`), so a profile left at the default `plan`
+refuses the edit at the tool and a push planned before the scope was lowered is refused again. Neither is in
+`registry._eppm_refusal` any more. The out-of-sequence fix is an ordinary relationship edit: `change_type` and
+`relax_lag` log `update_relationship` (PUT `/relationship`), `delete_link` logs `delete_relationship`
+(DELETE `/relationship`), `record_predecessor_progress` logs `update_activity` (PUT `/activity`) -- all three calls
+were already in the push.
+
+### 19.1 REST `scheduleOptions`, measured on 25.12
+
+- `GET /scheduleOptions?Filter=ProjectObjectId :eq: <pid>` answers one row per project **and signed-in user** (the
+  row of the current user); the values come back as text (`"true"`, `"25.0"`, `"Retained Logic"`), and
+  `MultipleFloatPathsEndingActivityObjectId` is absent when none is set.
+- `PUT /scheduleOptions` takes a **JSON array** `[{...}]` (a single object is refused: 400 `Cannot deserialize ...
+  ArrayList`). Each element must carry `ProjectObjectId` (int) and `UserObjectId` (int, from the GET row; without
+  it the server answers 500 `Request failed.`). Only the changed fields are sent (partial update); the answer is
+  `true`.
+- Value types: a flag is a JSON boolean (a string is refused: 500), a number a JSON number, an enumeration the
+  exact English text the GET answers (another spelling is refused: 400).
+
+| local option (`PROJPROP scheduling`) | REST field | sent as |
+|---|---|---|
+| `sched_open_critical_flag` | `MakeOpenEndedActivitiesCritical` | boolean |
+| `sched_lag_early_start_flag` | `StartToStartLagCalculationType` | boolean (Y = from early start) |
+| `sched_use_expect_end_flag` | `UseExpectedFinishDates` | boolean |
+| `sched_use_project_end_date_for_float` | `CalculateFloatBasedOnFinishDate` | boolean |
+| `enable_multiple_longest_path_calc` | `MultipleFloatPathsEnabled` | boolean |
+| `use_total_float_multiple_longest_paths` | `MultipleFloatPathsUseTotalFloat` | boolean |
+| `level_all_rsrc_flag` | `LevelAllResources` | boolean |
+| `level_within_float_flag` | `LevelWithinFloat` | boolean |
+| `level_keep_sched_date_flag` | `PreserveScheduledEarlyAndLateDates` | boolean |
+| `level_outer_assign_flag` | `IncludeExternalResAss` | boolean |
+| `max_multiple_longest_path` | `MaximumMultipleFloatPaths` | integer |
+| `level_float_thrs_cnt` | `MinFloatToPreserve` | integer |
+| `level_outer_assign_priority` | `ExternalProjectPriorityLimit` | integer |
+| `level_over_alloc_pct` | `OverAllocationPercentage` | number (`30` -> `30.0`) |
+| `sched_outer_depend_type` | `IgnoreOtherProjectRelationships` | `SD_None` -> true, `SD_Both` -> false |
+| `sched_float_type` | `ComputeTotalFloatType` | text: `FT_FF` -> `Finish Float = Late Finish - Early Finish`, `FT_SS` -> `Start Float = Late Start - Early Start`, `FT_Min` -> `Smallest of Start Float and Finish Float` |
+| `sched_calendar_on_relationship_lag` | `RelationshipLagCalendar` | text: `rcal_Predecessor` -> `Predecessor Activity Calendar`, `rcal_Successor` -> `Successor Activity Calendar`, `rcal_24Hour` -> `24 Hour Calendar`, `rcal_ProjDefault` -> `Project Default Calendar` |
+| `sched_retained_logic` + `sched_progress_override` | `OutOfSequenceScheduleType` | text: `(Y, N)` -> `Retained Logic`, `(N, Y)` -> `Progress Override`, `(N, N)` -> `Actual Dates` |
+| `key_activity_for_multiple_longest_paths` | `MultipleFloatPathsEndingActivityObjectId` | the activity's server ObjectId (int); `0` clears it |
+
+- **Out-of-sequence rule**: the two local flags are one REST field. The plan takes the server's current text as the
+  starting pair and applies the flags the pending change carries; `(Y, Y)` is a state P6 25.12 stores (parity case
+  prg-oos-both) but no `OutOfSequenceScheduleType` text is taken for it, so it is refused by the plan.
+- **Key activity**: a JSON `null` is refused by the server (400 `Unable to convert value parameter (null) to valid
+  ObjectId`); `0` clears it and the GET then answers no ObjectId. An activity added in the working copy is sent
+  with its server ObjectId once it exists on the server (`id_map` of the manifest, or earlier in the same push).
+  After a PUT of the ObjectId P6 25.12 leaves `MultipleFloatPathsEndingActivityShortName` empty, so the pull reads
+  the key activity from `MultipleFloatPathsEndingActivityObjectId` when the short name is empty
+  (`store.sched_values`, `SCHED_FIELDS` asks for both), and a pulled activity's working copy `task_id` is that
+  ObjectId. The XER export of a cleared key activity writes `0`; `props._xer_sched_values` / `_xer_sched_export`
+  / `_key_task` read `0` as none (no warning).
+- **Not sent** (the plan refuses a change to them with "cannot be sent to P6 EPPM"): `limit_multiple_longest_path_calc`
+  and `sched_setplantoforecast` (both in the working copy's SCHED_SPEC, no scheduleOptions field this push sends)
+  and the leveling priority list `levelprioritylist` (`PriorityList`: readable, writing was not attempted).
+  `check_options` (PROJPROP `schedule_check`, the Check Schedule thresholds of `p6_health_check`) are local only:
+  not a pending change, no REST field; `p6_set_schedule_options` says so in `next`. `CriticalActivityFloatThreshold`
+  and `CriticalActivityPathType` exist on the REST object but were not reliable on 25.12 (a PUT of 2.5 read back
+  `0.0`, `Longest Path` read back `Critical Float`) and are not part of `SCHED_OPT`.
+- **Planning** (`push._plan_sched`): one call per project, listed after the `TASKACTV` changes and before the
+  relationship creations (`ORDER`); `risk` medium, so `reschedule_needed` is true (the server dates change with
+  the next F9). For each changed option: server value == pulled value -> sent; == local value -> already done;
+  anything else -> conflict (`{field}: pulled X, now Y on the server`) that refuses the whole push. The server's
+  text is compared through `_sched_cur` in the same form `_sched_send` gives (bool, int, float, canonical text).
+  `pending.PROJPROP_SENT` keeps `schedule_check` out of the pending changes. `p6_eppm_discard` restores the
+  scheduling row from the pulled values (`_eppm_revert_sched`, an ordinary `set_schedule_options` edit log entry).
+
+Tests (`tests/test_eppm_push.py`, fake REST server with a `PUT /scheduleOptions` that checks the body):
+`test_sched_push_sets_the_options_the_rest_api_takes`, `test_sched_push_key_activity_and_out_of_sequence_pair`,
+`test_sched_push_conflict_already_done_and_discard`,
+`test_sched_push_refuses_what_the_rest_api_has_not_and_needs_extended`,
+`test_fix_out_of_sequence_pushes_the_relationship_edit`, `test_sched_push_key_activity_survives_a_new_pull`.
+`tests/test_eppm_pull.py`: `test_sched_values_reads_the_key_activity_from_the_object_id_when_the_short_name_is_empty`.
+`tests/test_options_eps_xer.py`: `test_xer_sched_key_activity_zero_is_none`.
+
+Live check on the 25.12 test server (2026-12-23, 192.168.14.18:8206, context p6ws, database P6EPPM, project
+P6MCP-T01, ObjectId 369, signed-in user ObjectId 25), through the product's own tools (`p6_eppm_pull`,
+`p6_set_schedule_options`, `p6_schedule_options`, `p6_eppm_push`, `p6_eppm_status`, `p6_eppm_discard`,
+`p6_out_of_sequence`, `p6_fix_out_of_sequence`) with a REST readback after each push:
+
+- the server's row was saved first; a pull at `extended` scope brought the original values into the working copy;
+- one `p6_set_schedule_options` call changed all 19 REST-mapped options and the key activity (A1020) -- 20 changed
+  options, pending `PROJPROP:369:scheduling` with 20 fields; dry run: no refusal, 1 call, risk
+  `{low 0, medium 1, high 0}`, `reschedule_needed` true, `write_safety.needed_scope` extended, confirmation text
+  `PUSH TO srv`; apply: `applied`, sent `["schedule options of project P6MCP-T01"]`, pending 0; REST readback: all
+  20 values as sent (`ComputeTotalFloatType` `Start Float = Late Start - Early Start`, `RelationshipLagCalendar`
+  `24 Hour Calendar`, `OutOfSequenceScheduleType` `Progress Override`, `MakeOpenEndedActivitiesCritical` true,
+  `MultipleFloatPathsEnabled` true, `MultipleFloatPathsEndingActivityObjectId` `35847`, `MaximumMultipleFloatPaths`
+  `5`, `OverAllocationPercentage` `30.0`, `MinFloatToPreserve` `3`, `ExternalProjectPriorityLimit` `7`,
+  `StartToStartLagCalculationType` false, `IgnoreOtherProjectRelationships` true, `LevelAllResources` false,
+  `LevelWithinFloat` true, `UseExpectedFinishDates` false, `PreserveScheduledEarlyAndLateDates` false,
+  `IncludeExternalResAss` true, `CalculateFloatBasedOnFinishDate` false, `MultipleFloatPathsUseTotalFloat` false);
+  `MultipleFloatPathsEndingActivityShortName` stayed empty;
+- a new pull (REST route) showed all 20 values again, key activity A1020 read from the ObjectId, no warning;
+- discard: 4 options edited locally (key activity none, `FT_FF`, retained logic Y, overallocation 25.0) -> pending
+  4 fields -> `p6_eppm_discard(["PROJPROP:369:scheduling"])` (dry run, then apply) -> pending 0, the working copy
+  holds `FT_SS`, A1020, `(N, Y)`, `30.0` again, the server row unchanged (GET);
+- scope: `sched_float_type` edited under `extended`, the profile then set to `plan` -> dry push `would_refuse`,
+  `needed_scope` extended, reason `1 change(s) need the extended write scope ... schedule options of project
+  P6MCP-T01 ...`, no token; the edit tool itself refused at `plan` scope; back to `extended`, discard all -> pending 0;
+- out-of-sequence: the test project has no out-of-sequence link (`p6_out_of_sequence` total 0), so
+  `p6_fix_out_of_sequence(fix="change_type")` answered `unchanged` ("No out-of-sequence link in P6MCP-T01: nothing to
+  fix."), pending 0;
+- restore: `p6_set_schedule_options` with the original 19 options and key activity `none` -> 20 changed -> one PUT
+  -> REST readback equal to the saved row in every field (diff empty), pending 0; a new pull shows the original
+  values (`(none)`, `FT_FF`, retained logic Y / progress override N, 25.0 ...), no warning, pending 0. The only
+  calls this check sent to the server were three `PUT /scheduleOptions`; no activity, relationship or other row was
+  written.
+
+Not verified live: the push of a real out-of-sequence fix (the project has no out-of-sequence link: that needs
+progress data; the fake server test covers the relationship edit), the `PriorityList` write, `limit_multiple_longest_path_calc`
+and `sched_setplantoforecast` (no REST field sent), Release 26, OCI / OAuth. The unit tests and the fake server
+verified those parts.

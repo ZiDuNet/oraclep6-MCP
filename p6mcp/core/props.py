@@ -215,7 +215,7 @@ def _sched_diff(db_opts: dict, xer_opts: dict, db_code: Callable[[str], Optional
     Numbers compare as floats; the key activity id is shown as an Activity ID ('-99' = none; an id
     the XER does not contain resolves to none, as P6 cannot use it either)."""
     def label(v, code, where):
-        if v is None or str(v).strip() in ("", "-99"):
+        if v is None or str(v).strip() in ("", "-99", "0"):  # 0: the XER export of a key activity cleared by REST
             return None if v is None else "(none)"
         return code(str(v).strip()) or f"{v} (not in this {where}: none)"
 
@@ -361,7 +361,7 @@ def _norm_opt(prop: str, key: str, v: Any, lenient: bool = False) -> tuple[str, 
 def _key_task(con, pid: int, code: Any) -> str:
     """Key activity for multiple float paths: Activity ID of project pid -> task_id text ('-99' = none)."""
     c = "" if code is None else str(code).strip()
-    if c.lower() in ("", "-99", "none", "(none)"):
+    if c.lower() in ("", "-99", "0", "none", "(none)"):  # 0: P6 EPPM 25.12 XER export of "none"
         return "-99"
     tid = _task_id_by_code(con, pid, c)
     if tid is None:
@@ -386,8 +386,8 @@ def _xer_sched_values(x: dict, xp: dict, key_map: Callable[[str], Optional[int]]
             continue
         if k == "key_activity_for_multiple_longest_paths":
             raw = "" if v is None else str(v).strip()
-            tid = None if raw in ("", "-99") else key_map(raw)
-            if raw not in ("", "-99") and tid is None:
+            tid = None if raw in ("", "-99", "0") else key_map(raw)  # 0: P6 EPPM 25.12 XER export of "none"
+            if raw not in ("", "-99", "0") and tid is None:
                 warn.append(_t("key_activity_for_multiple_longest_paths: XER task_id {task_id} has no activity in "
                                "the project (not in the XER, or no Activity ID match): -99 (none) written",
                                task_id=raw))
@@ -428,7 +428,7 @@ def _xer_sched_export(con, pid: int, tasks: set) -> tuple[Optional[list], list[s
     warn = []
     key = str(opts.get("key_activity_for_multiple_longest_paths") or "").strip()
     known = key.isdigit() and int(key) in tasks
-    if key not in ("", "-99") and not known:
+    if key not in ("", "-99", "0") and not known:
         warn.append(_t("SCHEDOPTIONS: key activity task_id {task_id} is not an activity of the project: written as "
                        "none", task_id=key))
     opts["key_activity_for_multiple_longest_paths"] = key if known else ""
@@ -522,7 +522,7 @@ def _project_row(con, project: str) -> dict:
 def _opt_rows(con, rows: Iterable[dict]) -> list[dict]:
     """_set_props option rows for the caller: key activity as Activity ID, changed options first."""
     def lab(v):
-        if v is None or v in ("", "-99"):
+        if v is None or str(v).strip() in ("", "-99", "0"):
             return None if v is None else "(none)"
         return _db_task_code(con, v) or f"{v} (no such activity)"
     out = [{**r, "old": lab(r["old"]), "new": lab(r["new"])}

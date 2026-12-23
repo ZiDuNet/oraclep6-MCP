@@ -12,6 +12,7 @@ from time import monotonic
 from typing import Optional, get_args
 
 from p6mcp.core import state as _state
+from p6mcp.core.constants import EPPM_NEXT
 from p6mcp.core.state import _cols_cache, _engine_cache_clear, _schema_cache
 from p6mcp.registry import (
     DateTimeStr, EpsOrder, LevelPriority, Limit, Offset, _plan_gate, ProjectId, ProjectList, SchedValues, _tool,
@@ -321,7 +322,7 @@ def p6_set_schedule_options(project: ProjectId, options: Optional[SchedValues] =
                            file=os.path.basename(from_xer), project=xer[1]['proj_short_name']))
         if backup:
             plan.append(_t("Backup: {path}", path=backup))
-        log = [{"operation": "set_schedule_options", "proj_id": pid, "table": "PROJPROP",
+        log = [{"operation": "set_schedule_options", "proj_id": pid, "project": project, "table": "PROJPROP",
                 "keys": {"proj_id": pid, "prop_name": prop},
                 "before": {o["option"]: o["old"] for o in rows if o["changed"]},
                 "after": {o["option"]: o["new"] for o in rows if o["changed"]},
@@ -334,7 +335,13 @@ def p6_set_schedule_options(project: ProjectId, options: Optional[SchedValues] =
         if res.get("applied"):
             if xer:
                 res["verify"] = p6_schedule_options(project, from_xer, xer_project)["summary"]
-            res["next"] = _t("Open P6, check Tools > Schedule > Options, then press F9.")
+            if not _state.SETTINGS.eppm:
+                res["next"] = _t("Open P6, check Tools > Schedule > Options, then press F9.")
+            elif "scheduling" in shown:  # the scheduling options: sent by p6_eppm_push (scheduleOptions)
+                res["next"] = EPPM_NEXT
+            else:  # Check Schedule thresholds only: no REST field, they stay in this PC's working copy
+                res["next"] = _t("Check Schedule thresholds are stored in this PC's working copy only: the P6 "
+                                 "EPPM server has no field for them.")
         return res
 
 

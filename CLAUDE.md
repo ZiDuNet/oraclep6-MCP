@@ -462,6 +462,24 @@ stay outside this repository.
   `_eppm_pushed_stamps` counts the touched activities. Tests: `tests/test_eppm_push.py` (8 new cases).
   Live record: `docs/EPPM_PLAN.md` section 18.
 
+- **EPPM push of schedule options and out-of-sequence fixes**: `p6_set_schedule_options` and
+  `p6_fix_out_of_sequence` are in `EPPM_EDIT_TOOLS` (26); `safety.TABLE_SCOPE` PROJPROP = extended;
+  `pending.OPERATIONS` `set_schedule_options` -> update, `ID_KEYS` PROJPROP = (proj_id, prop_name),
+  `PROJPROP_SENT` = ("scheduling",) (Check Schedule thresholds `schedule_check` stay local). `push.SCHED_OPT`
+  maps the 18 local options to the REST `scheduleOptions` fields and kinds (flag / int / num / outer /
+  float_type / lag_cal / key_activity); `SCHED_OOS*` maps the retained-logic + progress-override pair to
+  `OutOfSequenceScheduleType`; `_sched_send` makes the PUT value (bool, number, enum text, key activity ObjectId
+  with 0 = none), `_sched_cur` the server text in the same form, `_plan_sched` builds one `PUT /scheduleOptions`
+  body `[{ProjectObjectId, UserObjectId, changed fields}]` per project after TASKACTV and before TASKPRED
+  creates (`ORDER`, `ENTITY` PROJPROP = scheduleOptions; `risk` medium). Options not in `SCHED_OPT` and changed
+  are refused (no REST field sent: limit_multiple_longest_path_calc, sched_setplantoforecast, levelprioritylist).
+  `_eppm_push_ctx` adds `task_ids` (Activity ID -> task_id) and `id_map`; `_eppm_revert_sched` restores PROJPROP
+  scheduling on discard (`_eppm_revert`); `ids_only` adds UserObjectId. Pull: `store.sched_values(row, task_ids,
+  task_ids_by_id)` reads the key activity from `MultipleFloatPathsEndingActivityObjectId` when
+  `...ShortName` is empty (P6 25.12 leaves it empty after a PUT); `SCHED_FIELDS` asks for both; `props` reads
+  the XER `0` of a cleared key activity as none. Tests: `tests/test_eppm_push.py` (6 new cases),
+  `tests/test_eppm_pull.py`, `tests/test_options_eps_xer.py` (1 each). Live record: `docs/EPPM_PLAN.md` section 19.
+
 - P6 Professional on SQL Server or Oracle (plan item P1, read only; `p6mcp/pmdb.py`): config `data_source: pmdb`,
   `pmdb_profiles` ({name, driver mssql/oracle, host, port, service = SQL Server database or Oracle service, schema =
   owner, user, tls, projects [Project IDs], eps [EPS IDs], baselines current/all/none, confirmed, ...}; checked by

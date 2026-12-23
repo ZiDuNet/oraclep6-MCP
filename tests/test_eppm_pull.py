@@ -458,3 +458,24 @@ def test_driver_install_checks_the_digest(tmp_path, monkeypatch):
         drivers.install("mssql", opener=evil)
     assert drivers._pick([{"packagetype": "bdist_wheel", "filename": "c-44.0-cp39-abi3-win_amd64.whl"}])
     assert drivers._pick([{"packagetype": "bdist_wheel", "filename": "c-44.0-cp39-abi3-manylinux.whl"}]) is None
+
+
+def test_sched_values_reads_the_key_activity_from_the_object_id_when_the_short_name_is_empty():
+    # P6 EPPM 25.12 answers MultipleFloatPathsEndingActivityShortName empty after a PUT of the ObjectId
+    row = {"OutOfSequenceScheduleType": "Retained Logic",
+           "ComputeTotalFloatType": "Finish Float = Late Finish - Early Finish",
+           "MultipleFloatPathsEndingActivityShortName": "", "MultipleFloatPathsEndingActivityObjectId": "35847"}
+    vals, _lpl, warn = store.sched_values(row, lambda code: {"A1020": 35847}.get(code),
+                                          lambda tid: 35847 if tid == "35847" else None)
+    assert vals["key_activity_for_multiple_longest_paths"] == "35847" and not warn
+    # the short name wins when the server fills it (both name the same activity)
+    vals, _lpl, warn = store.sched_values({**row, "MultipleFloatPathsEndingActivityShortName": "A1020"},
+                                          lambda code: {"A1020": 99}.get(code), lambda tid: None)
+    assert vals["key_activity_for_multiple_longest_paths"] == "99" and not warn
+    # the ObjectId names no activity of the project: none is kept, with a warning
+    vals, _lpl, warn = store.sched_values(row, lambda code: None, lambda tid: None)
+    assert vals["key_activity_for_multiple_longest_paths"] == "-99" and len(warn) == 1 and "35847" in warn[0]
+    # 0 (the server's "cleared") is none without a warning
+    vals, _lpl, warn = store.sched_values({**row, "MultipleFloatPathsEndingActivityObjectId": "0"},
+                                          lambda code: None, lambda tid: None)
+    assert "key_activity_for_multiple_longest_paths" not in vals and not warn

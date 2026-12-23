@@ -62,7 +62,10 @@ def _eppm_push_ctx() -> dict:
     of every activity UDF type (UDFTYPE -> udf_types) and the short name of every activity code (ACTVCODE -> codes,
     for readable conflicts). A working copy without those tables (a project with no UDFs or codes) gives empty
     maps: the push then reports a change to one of them as not supported."""
-    ctx: dict = {"udf_types": {}, "codes": {}}
+    # for the schedule options: Activity ID -> task_id of every activity (the key activity option stores an Activity
+    # ID) and the id_map of the manifest (a key activity added and pushed before is on the server under its ObjectId)
+    ctx: dict = {"udf_types": {}, "codes": {}, "task_ids": {},
+                 "id_map": dict((_state.EPPM_MANIFEST or {}).get("id_map") or {})}
     try:
         with closing(_connect(readonly=True)) as con:
             if {"udf_type_id", "logical_data_type"} <= _cols(con, "UDFTYPE"):
@@ -75,8 +78,12 @@ def _eppm_push_ctx() -> dict:
                 for r in con.execute("SELECT actv_code_id, short_name FROM ACTVCODE" + alive):
                     ctx["codes"][int(r["actv_code_id"])] = r["short_name"] if r["short_name"] is not None else str(
                         r["actv_code_id"])
+            if {"task_id", "task_code"} <= _cols(con, "TASK"):
+                for r in con.execute("SELECT task_id, task_code FROM TASK"):
+                    if r["task_code"] is not None:
+                        ctx["task_ids"][str(r["task_code"])] = int(r["task_id"])
     except Exception:  # noqa: BLE001 - the map only names types and codes: without it the plan refuses such a change
-        return {"udf_types": {}, "codes": {}}
+        return {"udf_types": {}, "codes": {}, "task_ids": {}, "id_map": ctx["id_map"]}
     return ctx
 
 
@@ -766,6 +773,8 @@ def _eppm_revert(con, c: dict) -> dict:
         return _eppm_revert_udf(con, c, stamp)
     if t == "TASKACTV":
         return _eppm_revert_code(con, c, stamp)
+    if t == "PROJPROP":
+        return _eppm_revert_sched(con, c)
     raise ValueError(_t("{id}: a {table} {action} cannot be dropped (pull again)", id=c.get("id"), table=t, action=act))
 
 
@@ -921,6 +930,41 @@ def _eppm_revert_code(con, c: dict, stamp) -> dict:
             "log": [{"operation": "update_activity_code", "proj_id": c.get("proj_id"), "table": "TASKACTV",
                      "keys": lkeys, "before": before, "after": {"actv_code_id": pulled},
                      "summary": "discard: " + plan}]}
+
+
+def _eppm_revert_sched(con, c: dict) -> dict:
+    """Drop a pending change of a project's scheduling options: PROJPROP 'scheduling' takes the pulled value of
+    every changed option back, as an ordinary set_schedule_options edit (pending.net then cancels the change)."""
+    from p6mcp.core import props as _props
+    pid = int(c["keys"]["proj_id"])
+    fields = c.get("fields") or {}
+    if str(c["keys"].get("prop_name") or "").lower() != "scheduling":
+        raise ValueError(_t("{id}: this project setting cannot be dropped (pull again)", id=c.get("id")))
+    row = con.execute("SELECT * FROM PROJPROP WHERE proj_id = ? AND prop_name = 'scheduling'", (pid,)).fetchone()
+    if row is None:
+        raise ValueError(_t("the schedule options of project {project} are no longer in the working copy",
+                            project=c.get("project") or pid))
+    pulled = {k: (v or {}).get("pulled") for k, v in fields.items()}
+    before = {k: (v or {}).get("local") for k, v in fields.items()}
+    lpl, vals = None, {}
+    for k, v in pulled.items():
+        if k == "levelprioritylist":
+            lpl = _props._xer_lpl(v) if v else []
+        elif k == "key_activity_for_multiple_longest_paths":  # the log holds the Activity ID: stored as a task_id
+            vals[k] = "-99" if v in (None, "", "(none)") else _props._key_task(con, pid, v)
+        elif v is not None:
+            vals[k] = str(v)
+    if vals or lpl is not None:
+        _props._set_props(con, pid, "scheduling", vals, lpl, _now_str(con))
+    after = dict(pulled)
+    if lpl is not None:
+        after["levelprioritylist"] = _props._lpl_text(lpl) if lpl else None
+    plan = _t("schedule options of {project}: {items}", project=c.get("project") or pid,
+              items=", ".join(f"{k} {before.get(k)!r} -> {after.get(k)!r}" for k in pulled))
+    return {"plan": plan, "projects": [c.get("proj_id")],
+            "log": [{"operation": "set_schedule_options", "proj_id": pid, "project": c.get("project"),
+                     "table": "PROJPROP", "keys": {"proj_id": pid, "prop_name": "scheduling"}, "before": before,
+                     "after": after, "summary": "discard: " + plan}]}
 
 
 def _wbs_depends(x: dict, wid: int) -> bool:

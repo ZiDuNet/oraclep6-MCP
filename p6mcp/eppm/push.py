@@ -23,6 +23,11 @@ What is sent, as measured on P6 EPPM 25.12 and on the 25.x test server (docs/EPP
   ActivityCodeTypeObjectId}]). Neither entity has an ObjectId: the server answers a creation with the created
   object, and the working copy already keys them by (udf_type_id, fk_id) and (task_id, actv_code_type_id).
   docs/EPPM_PLAN.md section 18.
+- project schedule options (PUT /scheduleOptions, the signed-in user's row of the project: array body with
+  ProjectObjectId and UserObjectId (ints) and the changed fields only, a flag as a JSON boolean, a number as a
+  number, a total float type / lag calendar / out-of-sequence rule as the text the GET answers, the key activity
+  as its ObjectId with 0 = none; risk medium, reschedules the server dates on the next F9) and out-of-sequence
+  fixes (ordinary relationship edits, PUT /relationship). docs/EPPM_PLAN.md section 19.
 What P6 recalculates itself from those (costs of an assignment after a reprice, unit rollups of an activity) is not
 sent. The server has no optimistic lock (a stale LastUpdateDate is accepted), so the conflict check is ours: each
 object is read live just before the push and compared with the value pulled:
@@ -56,11 +61,12 @@ ORDER = (("TASKPRED", "delete"), ("TASKRSRC", "delete"), ("PROJWBS", "create"), 
          ("TASKMEMO", "create"), ("TASKMEMO", "update"), ("TASKMEMO", "delete"),
          ("PROJCOST", "create"), ("PROJCOST", "update"), ("PROJCOST", "delete"),
          ("UDFVALUE", "update"), ("UDFVALUE", "delete"), ("TASKACTV", "update"), ("TASKACTV", "delete"),
+         ("PROJPROP", "update"),
          ("TASKPRED", "create"), ("TASKPRED", "update"), ("TASKRSRC", "create"),
          ("TASKRSRC", "update"), ("PROJWBS", "update"), ("TASK", "delete"), ("PROJWBS", "delete"))
 ENTITY = {"TASK": "activity", "TASKPRED": "relationship", "TASKRSRC": "resourceAssignment", "PROJWBS": "wbs",
           "TASKPROC": "activityStep", "TASKMEMO": "activityNote", "PROJCOST": "activityExpense",
-          "UDFVALUE": "udfValue", "TASKACTV": "activityCodeAssignment"}
+          "UDFVALUE": "udfValue", "TASKACTV": "activityCodeAssignment", "PROJPROP": "scheduleOptions"}
 # the entities whose objects have no ObjectId: keyed by their two ids instead, created with the created object as
 # the answer, deleted with a body of keys (docs/EPPM_PLAN.md section 18)
 KEYED = ("UDFVALUE", "TASKACTV")
@@ -104,6 +110,49 @@ UDF_FIELDS = ("UDFTypeObjectId", "ForeignObjectId", "ProjectObjectId", "Text", "
 # the activityCodeAssignment fields the conflict check reads back
 ACTV_FIELDS = ("ActivityObjectId", "ActivityCodeTypeObjectId", "ActivityCodeObjectId", "ActivityCodeValue",
                "ActivityCodeTypeName")
+# schedule options, measured on P6 EPPM 25.12 (docs/EPPM_PLAN.md section 19): the working copy's PROJPROP
+# 'scheduling' options and what PUT /scheduleOptions takes for them. local option -> (REST field, kind).
+SCHED_OPT = {
+    "sched_open_critical_flag": ("MakeOpenEndedActivitiesCritical", "flag"),
+    "sched_lag_early_start_flag": ("StartToStartLagCalculationType", "flag"),
+    "sched_use_expect_end_flag": ("UseExpectedFinishDates", "flag"),
+    "sched_use_project_end_date_for_float": ("CalculateFloatBasedOnFinishDate", "flag"),
+    "enable_multiple_longest_path_calc": ("MultipleFloatPathsEnabled", "flag"),
+    "use_total_float_multiple_longest_paths": ("MultipleFloatPathsUseTotalFloat", "flag"),
+    "level_all_rsrc_flag": ("LevelAllResources", "flag"),
+    "level_within_float_flag": ("LevelWithinFloat", "flag"),
+    "level_keep_sched_date_flag": ("PreserveScheduledEarlyAndLateDates", "flag"),
+    "level_outer_assign_flag": ("IncludeExternalResAss", "flag"),
+    "max_multiple_longest_path": ("MaximumMultipleFloatPaths", "int"),
+    "level_float_thrs_cnt": ("MinFloatToPreserve", "int"),
+    "level_over_alloc_pct": ("OverAllocationPercentage", "num"),
+    "level_outer_assign_priority": ("ExternalProjectPriorityLimit", "int"),
+    "sched_outer_depend_type": ("IgnoreOtherProjectRelationships", "outer"),
+    "sched_float_type": ("ComputeTotalFloatType", "float_type"),
+    "sched_calendar_on_relationship_lag": ("RelationshipLagCalendar", "lag_cal"),
+    "key_activity_for_multiple_longest_paths": ("MultipleFloatPathsEndingActivityObjectId", "key_activity"),
+}
+# the two local flags behind one REST field; (Y, N) retained logic, (N, Y) progress override, (N, N) actual dates.
+# Both Y is a state P6 25.12 stores (parity case prg-oos-both) but REST takes none of the three texts for it.
+SCHED_OOS = ("sched_retained_logic", "sched_progress_override")
+SCHED_OOS_FIELD = "OutOfSequenceScheduleType"
+SCHED_OOS_TEXT = {("Y", "N"): "Retained Logic", ("N", "Y"): "Progress Override", ("N", "N"): "Actual Dates"}
+SCHED_OOS_PAIRS = {"retained logic": ("Y", "N"), "progress override": ("N", "Y"), "actual dates": ("N", "N")}
+SCHED_FLOAT = {"FT_FF": "Finish Float = Late Finish - Early Finish", "FT_SS": "Start Float = Late Start - Early Start",
+               "FT_Min": "Smallest of Start Float and Finish Float"}
+SCHED_FLOAT_PREFIX = {"finish": "FT_FF", "start": "FT_SS", "smallest": "FT_Min"}
+SCHED_LAG = {"rcal_Predecessor": "Predecessor Activity Calendar", "rcal_Successor": "Successor Activity Calendar",
+             "rcal_24Hour": "24 Hour Calendar", "rcal_ProjDefault": "Project Default Calendar"}
+SCHED_LAG_PREFIX = {"predecessor": "rcal_Predecessor", "successor": "rcal_Successor", "24": "rcal_24Hour",
+                    "project": "rcal_ProjDefault"}
+# the scheduleOptions fields the conflict check reads back (the row of the signed-in user: UserObjectId)
+SCHED_READ = ["ProjectObjectId", "UserObjectId", SCHED_OOS_FIELD, "MultipleFloatPathsEndingActivityObjectId",
+              "MakeOpenEndedActivitiesCritical", "StartToStartLagCalculationType", "UseExpectedFinishDates",
+              "CalculateFloatBasedOnFinishDate", "MultipleFloatPathsEnabled", "MultipleFloatPathsUseTotalFloat",
+              "LevelAllResources", "LevelWithinFloat", "PreserveScheduledEarlyAndLateDates", "IncludeExternalResAss",
+              "MaximumMultipleFloatPaths", "MinFloatToPreserve", "OverAllocationPercentage",
+              "ExternalProjectPriorityLimit", "IgnoreOtherProjectRelationships", "ComputeTotalFloatType",
+              "RelationshipLagCalendar"]
 # REST numbers kept in another unit than the working copy's column: PercentComplete of an activityStep is the
 # fraction 0..1 of the working copy's complete_pct (percent 0..100, as the P6 table stores it)
 SCALE = {("TASKPROC", "complete_pct"): 0.01}
@@ -276,6 +325,8 @@ def _label(c: dict) -> str:
     if c["table"] == "TASKACTV":
         return _t("activity code {type} of activity {code}", type=lb.get("code_type") or
                   c["keys"].get("actv_code_type_id"), code=lb.get("task_code", "?"))
+    if c["table"] == "PROJPROP":
+        return _t("schedule options of project {project}", project=c.get("project") or c["keys"].get("proj_id"))
     code, who = str(lb.get("task_code", "")).strip(), str(lb.get("resource") or lb.get("role") or "").strip()
     if code and who:
         return _t("assignment {code} {who}", code=code, who=who)
@@ -628,6 +679,201 @@ def _plan_actv(c: dict, item: dict, calls: list, done: list, conflicts: list, ct
                       body=[{"ActivityObjectId": tid, "ActivityCodeObjectId": local, "ActivityCodeTypeObjectId": typ}]))
 
 
+class _SchedRefused(ValueError):
+    """A scheduling option value that cannot be sent to the server; the message says why."""
+
+
+def _yn(v: Any) -> Any:
+    """A working copy Y/N flag ('true' / '1' too), None when it is none of them, None for None."""
+    if v is None:
+        return None
+    s = str(v).strip().upper()
+    return "Y" if s in ("Y", "TRUE", "YES", "1") else "N" if s in ("N", "FALSE", "NO", "0") else None
+
+
+def _sched_send(opt: str, kind: str, v: Any, ctx: dict, local_base: int) -> Any:
+    """A working copy value of one scheduling option -> what PUT /scheduleOptions takes (a JSON boolean, an int, a
+    float or the enum text); _SchedRefused when the value cannot be sent."""
+    if kind == "outer":
+        s = str(v).strip()
+        if s == "SD_None":
+            return True  # IgnoreOtherProjectRelationships
+        if s == "SD_Both":
+            return False
+        raise _SchedRefused(_t("schedule option {option}: {value!r} is not SD_Both or SD_None", option=opt, value=v))
+    if kind == "flag":
+        y = _yn(v)
+        if y is None:
+            raise _SchedRefused(_t("schedule option {option}: {value!r} is not Y or N", option=opt, value=v))
+        return y == "Y"
+    if kind == "int":
+        try:
+            f = float(v)
+        except (TypeError, ValueError):
+            f = None
+        if f is None or not f.is_integer():
+            raise _SchedRefused(_t("schedule option {option}: {value!r} is not a whole number", option=opt, value=v))
+        return int(f)
+    if kind == "num":
+        try:
+            return float(v)
+        except (TypeError, ValueError):
+            raise _SchedRefused(_t("schedule option {option}: {value!r} is not a number", option=opt,
+                                   value=v)) from None
+    if kind == "float_type":
+        if v in SCHED_FLOAT:
+            return SCHED_FLOAT[v]
+        raise _SchedRefused(_t("schedule option {option}: {value!r} is not one of the total float types P6 EPPM "
+                               "takes ({known})", option=opt, value=v, known=", ".join(SCHED_FLOAT)))
+    if kind == "lag_cal":
+        if v in SCHED_LAG:
+            return SCHED_LAG[v]
+        raise _SchedRefused(_t("schedule option {option}: {value!r} is not one of the lag calendars P6 EPPM takes "
+                               "({known})", option=opt, value=v, known=", ".join(SCHED_LAG)))
+    # the key activity of the multiple float paths: an Activity ID (or '(none)' / '-99'), sent as its ObjectId;
+    # 0 clears it (a JSON null is refused by the server, measured)
+    s = "" if v is None else str(v).strip()
+    if s in ("", "-99", "0", "(none)"):
+        return 0
+    tid = (ctx.get("task_ids") or {}).get(s, int(s) if s.isdigit() else None)
+    if tid is None:
+        raise _SchedRefused(_t("the key activity {code!r} of the multiple float paths is not in the working copy: "
+                               "choose an activity of the project or (none)", code=s))
+    if tid >= local_base:  # an activity added in the working copy: its server ObjectId (once pushed) is the id_map
+        mapped = (ctx.get("id_map") or {}).get(f"TASK:{tid}")
+        if mapped is None:
+            raise _SchedRefused(_t("the key activity {code!r} of the multiple float paths was added in the working "
+                                   "copy and is not on the server yet: push it first", code=s))
+        return int(mapped)
+    return int(tid)
+
+
+def _sched_cur(kind: str, raw: Any) -> Any:
+    """The server's scheduleOptions value read back, in the form _sched_send gives (bool, int, float, canonical
+    enum text); None when it cannot be read."""
+    if kind in ("flag", "outer"):
+        y = _yn(raw)
+        return None if y is None else y == "Y"
+    if kind == "int":
+        try:
+            return int(float(raw))
+        except (TypeError, ValueError):
+            return None
+    if kind == "num":
+        try:
+            return float(raw)
+        except (TypeError, ValueError):
+            return None
+    if kind == "float_type":
+        t = str(raw or "").strip().lower()
+        return next((SCHED_FLOAT[v] for k, v in SCHED_FLOAT_PREFIX.items() if t.startswith(k)), None)
+    if kind == "lag_cal":
+        t = str(raw or "").strip().lower()
+        return next((SCHED_LAG[v] for k, v in SCHED_LAG_PREFIX.items() if t.startswith(k)), None)
+    # key activity: an ObjectId, empty (null) = none, sent as 0
+    if raw in (None, "", 0, "0"):
+        return 0
+    try:
+        return int(float(raw))
+    except (TypeError, ValueError):
+        return None
+
+
+def _plan_sched(c: dict, item: dict, calls: list, done: list, conflicts: list, ctx: dict, live: dict,
+                local_base: int) -> None:
+    """One project's scheduling options changed in the copy (PROJPROP 'scheduling'): the PUT /scheduleOptions call
+    that sets the changed fields after the conflict check field by field, a conflict, or already done on the
+    server. The body names the project and the user row the server answered (UserObjectId); a flag goes as a JSON
+    boolean, a number as a number, an enum as the text the GET answers."""
+    pid = int(c["keys"]["proj_id"])
+    row = live.get(("PROJPROP", pid))
+    problems: list[dict] = []
+    if row is None:
+        conflicts.append(dict(item, reason=_t("no schedule options of this project are readable on the server")))
+        return
+    uid = mapping.value(row.get("UserObjectId"), "id")
+    if uid is None:
+        conflicts.append(dict(item, reason=_t("the schedule options this server answered name no user (UserObjectId)")))
+        return
+    fields = c.get("fields") or {}
+    send: dict[str, Any] = {}
+    diffs: list[str] = []
+    no_rest: list[str] = []
+
+    def diff(field: str, pulled: Any, now: Any) -> None:
+        diffs.append(_t("{field}: pulled {pulled!r}, now {now!r} on the server", field=field, pulled=pulled, now=now))
+
+    for opt, fc in fields.items():
+        if opt in SCHED_OOS:
+            continue  # the pair is one REST field (below)
+        if opt not in SCHED_OPT:
+            no_rest.append(opt)
+            continue
+        field, kind = SCHED_OPT[opt]
+        try:
+            tgt = _sched_send(opt, kind, fc.get("local"), ctx, local_base)
+            pv = _sched_send(opt, kind, fc.get("pulled"), ctx, local_base) if fc.get("pulled") is not None else None
+        except _SchedRefused as e:
+            problems.append(dict(item, reason=str(e)))
+            continue
+        cur = _sched_cur(kind, row.get(field))
+        if pv is None or cur == pv:
+            if cur != tgt:
+                send[field] = tgt
+        elif cur == tgt:
+            pass  # the server already holds the local value
+        else:
+            diff(field, pv, cur)
+    if no_rest:
+        problems.append(dict(item, reason=_t("schedule option(s) {options} cannot be sent to P6 EPPM (not among the "
+                                             "scheduleOptions fields this push sends): discard the change, or set "
+                                             "them in P6 EPPM", options=", ".join(sorted(no_rest)))))
+    if any(o in fields for o in SCHED_OOS):  # retained logic + progress override -> OutOfSequenceScheduleType
+        cur_pair = SCHED_OOS_PAIRS.get(str(row.get(SCHED_OOS_FIELD) or "").strip().lower())
+        if cur_pair is None:
+            problems.append(dict(item, reason=_t("{field}: the server's value {value!r} is not one this tool knows",
+                                                 field=SCHED_OOS_FIELD, value=row.get(SCHED_OOS_FIELD))))
+        else:
+            tgt_pair, pulled_pair, bad = list(cur_pair), list(cur_pair), None
+            for i, o in enumerate(SCHED_OOS):
+                if o not in fields:
+                    continue
+                pv, lv = _yn(fields[o].get("pulled")), _yn(fields[o].get("local"))
+                if lv is None:
+                    bad = o
+                    continue
+                if pv is not None:
+                    pulled_pair[i] = pv
+                tgt_pair[i] = lv
+            if bad is not None:
+                problems.append(dict(item, reason=_t("schedule option {option}: {value!r} is not Y or N", option=bad,
+                                                     value=fields[bad].get("local"))))
+            else:
+                tp, pp = tuple(tgt_pair), tuple(pulled_pair)
+                if tp not in SCHED_OOS_TEXT:
+                    problems.append(dict(item, reason=_t("schedule options: retained logic {r!r} with progress "
+                                                         "override {p!r} is no combination P6 EPPM takes for "
+                                                         "{field}", r=tp[0], p=tp[1], field=SCHED_OOS_FIELD)))
+                elif tp == cur_pair:
+                    pass  # the server already holds the local values
+                elif pp == cur_pair:
+                    send[SCHED_OOS_FIELD] = SCHED_OOS_TEXT[tp]
+                else:
+                    diff(SCHED_OOS_FIELD, SCHED_OOS_TEXT.get(pp, pp), str(row.get(SCHED_OOS_FIELD)))
+    if diffs:
+        problems.append(dict(item, reason=_t("changed on the server since the pull: {diffs}",
+                                             diffs=_join("; ", diffs))))
+    if problems:
+        conflicts.extend(problems)
+        return
+    if not send:
+        done.append(dict(item, reason=_t("the server already holds the local values")))
+        return
+    body = {"ProjectObjectId": pid, "UserObjectId": int(uid)}
+    body.update(send)
+    calls.append(dict(item, method="PUT", path="/scheduleOptions", body=[body]))
+
+
 def plan(sess, changes: list[dict], local_base: int, ctx: Optional[dict] = None) -> dict:
     """Read the live objects and classify every change. Returns {calls, already_done, conflicts, unsupported, plan}
     (plan = the lines shown to the user; the confirmation token is bound to them). ctx: what the working copy knows
@@ -647,6 +893,11 @@ def plan(sess, changes: list[dict], local_base: int, ctx: Optional[dict] = None)
             for r in sess.read(ENTITY[table], fields, " :or: ".join(f"ObjectId :eq: {x}" for x in chunk)):
                 live[(table, int(r["ObjectId"]))] = r
     _live_keyed(sess, todo, local_base, live)
+    # the schedule options of the projects whose options changed (the signed-in user's row of each project)
+    for pid in sorted({int(c["keys"]["proj_id"]) for c in todo if c["table"] == "PROJPROP"
+                       and c["action"] == "update"}):
+        rows = sess.read("scheduleOptions", SCHED_READ, f"ProjectObjectId :eq: {pid}")
+        live[("PROJPROP", pid)] = rows[0] if rows else None
     # What this push itself takes out of a WBS node before the node's DELETE is sent (ORDER: assignment and
     # relationship deletes, WBS and activity creations, activity moves, WBS moves, then activity deletes, then WBS
     # deletes): a node whose children and activities are all removed by those earlier calls is empty on the server
@@ -681,6 +932,9 @@ def plan(sess, changes: list[dict], local_base: int, ctx: Optional[dict] = None)
                     "change": c, "risk": risk(table, action)}
             if table in KEYED:  # no ObjectId: UDF values and activity code assignments
                 (_plan_udf if table == "UDFVALUE" else _plan_actv)(c, item, calls, done, conflicts, ctx, live)
+                continue
+            if table == "PROJPROP":  # schedule options: one row per project and user
+                _plan_sched(c, item, calls, done, conflicts, ctx, live, local_base)
                 continue
             if action == "create":
                 _plan_create(sess, table, c, item, calls, done, conflicts, local_base)
@@ -746,7 +1000,7 @@ def plan(sess, changes: list[dict], local_base: int, ctx: Optional[dict] = None)
     # the fields sent, without the ids that only say which object or activities are meant (the label names them)
     ids_only = ("ObjectId", "ProjectObjectId", "ActivityObjectId", "PredecessorActivityObjectId",
                 "SuccessorActivityObjectId", "UDFTypeObjectId", "ForeignObjectId", "ActivityCodeObjectId",
-                "ActivityCodeTypeObjectId")
+                "ActivityCodeTypeObjectId", "UserObjectId")
     def shown(x: dict) -> str:
         """The fields of a call's body beside the ids that only say which object is meant ('' when none)."""
         fields = [f"{k} = {v!r}" for k, v in x["body"][0].items() if k not in ids_only] if x["body"] else []

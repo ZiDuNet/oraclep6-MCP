@@ -25,13 +25,18 @@ OPERATIONS = {"update_activity": "update", "update_assignment": "update", "updat
               "add_step": "create", "update_step": "update", "delete_step": "delete",
               "add_notebook": "create", "set_notebook": "update", "delete_notebook": "delete",
               "add_expense": "create", "update_expense": "update", "delete_expense": "delete",
-              "update_activity_code": "set", "clear_activity_code": "delete"}
+              "update_activity_code": "set", "clear_activity_code": "delete",
+              "set_schedule_options": "update"}
 # the object an id key names, when it is not the entry's own table: a UDF value (udf_type_id, fk_id) and an
 # activity code value (task_id, actv_code_type_id) name their activity, which a push may have created on the server
 # (the manifest's id_map holds "TASK:<local id>" -> ObjectId)
 ID_KEYS = {"TASK": ("task_id",), "TASKPRED": ("task_pred_id",), "TASKRSRC": ("taskrsrc_id",),
            "UDFVALUE": ("udf_type_id", "fk_id"), "PROJWBS": ("wbs_id",), "TASKPROC": ("proc_id",),
-           "TASKMEMO": ("memo_id",), "PROJCOST": ("cost_item_id",), "TASKACTV": ("task_id", "actv_code_type_id")}
+           "TASKMEMO": ("memo_id",), "PROJCOST": ("cost_item_id",), "TASKACTV": ("task_id", "actv_code_type_id"),
+           "PROJPROP": ("proj_id", "prop_name")}
+# PROJPROP holds the project's scheduling options ('scheduling': sent to the server as scheduleOptions) and the
+# Check Schedule thresholds ('schedule_check': read by p6_health_check, local only: no REST field)
+PROJPROP_SENT = ("scheduling",)
 KEY_TABLE = {("UDFVALUE", "fk_id"): "TASK", ("TASKACTV", "task_id"): "TASK"}
 # labels kept for the user next to the ids (Activity IDs, resource, UDF name, code type, WBS ID and name)
 LABEL_KEYS = ("task_code", "successor", "predecessor", "resource", "role", "udf", "label", "wbs_short_name",
@@ -69,6 +74,8 @@ def _key(e: dict, id_map: Optional[dict] = None) -> Optional[tuple]:
     ids = ID_KEYS.get(t)
     if not ids or any(keys.get(k) is None for k in ids):
         return None
+    if t == "PROJPROP" and str(keys.get("prop_name") or "").lower() not in PROJPROP_SENT:
+        return None  # local only (Check Schedule thresholds): never a pending change
     return (t,) + tuple(_mapped(keys[k], KEY_TABLE.get((t, k), t), id_map) for k in ids)
 
 

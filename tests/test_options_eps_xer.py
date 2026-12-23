@@ -97,3 +97,21 @@ def test_inspect_xer(p6):
         fh.write(b"\r\n".join(lines))
     errors = p6.call("p6_inspect_xer", path=bad)["preflight"]["errors"]
     assert [(e["check"], e["count"]) for e in errors] == [("duplicate_task_code", 1)], errors
+
+
+def test_xer_sched_key_activity_zero_is_none():
+    # P6 EPPM 25.12 writes key_activity_for_multiple_longest_paths = 0 in the XER export of a key activity
+    # cleared through PUT /scheduleOptions (measured, docs/EPPM_PLAN.md section 19): read as none, no warning
+    from p6mcp.core import props
+    x = {"SCHEDOPTIONS": [{"schedoptions_id": "1", "proj_id": "7", "sched_float_type": "FT_FF",
+                           "key_activity_for_multiple_longest_paths": "0"}]}
+    xp = {"proj_id": "7", "proj_short_name": "P"}
+    vals, lpl, warn = props._xer_sched_values(x, xp, lambda tid: None)
+    assert vals["key_activity_for_multiple_longest_paths"] == "-99" and not warn and lpl is None
+    # an id that names no activity of the project still warns
+    x["SCHEDOPTIONS"][0]["key_activity_for_multiple_longest_paths"] = "35847"
+    vals, _lpl, warn = props._xer_sched_values(x, xp, lambda tid: None)
+    assert vals["key_activity_for_multiple_longest_paths"] == "-99" and len(warn) == 1
+    # an id that does name one is written as that activity's task_id
+    vals, _lpl, warn = props._xer_sched_values(x, xp, lambda tid: 21 if tid == "35847" else None)
+    assert vals["key_activity_for_multiple_longest_paths"] == "21" and not warn
