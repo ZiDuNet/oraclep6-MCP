@@ -9,7 +9,12 @@ What is sent, as measured on P6 EPPM 25.12 and on the 25.x test server (docs/EPP
   (a deleted activity, with what P6 hangs on it);
 - relationships: POST, PUT and DELETE /relationship;
 - resource assignments: PUT /resourceAssignment (units, another resource or role), POST /resourceAssignment (a new
-  assignment), DELETE /resourceAssignment (a deleted assignment).
+  assignment), DELETE /resourceAssignment (a deleted assignment);
+- activity details, which P6 never reschedules from: steps (POST, PUT, DELETE /activityStep: Name, SequenceNumber,
+  Weight, PercentComplete as a fraction 0..1 of the working copy's complete_pct 0..100, IsCompleted, Description),
+  notebooks (POST, PUT, DELETE /activityNote: the topic's ObjectId and Note) and expenses (POST, PUT, DELETE
+  /activityExpense: ExpenseItem, category, planned / actual / remaining cost and units, price per unit, unit,
+  accrual, auto-compute actuals, vendor, document number, description).
 What P6 recalculates itself from those (costs of an assignment after a reprice, unit rollups of an activity) is not
 sent. The server has no optimistic lock (a stale LastUpdateDate is accepted), so the conflict check is ours: each
 object is read live just before the push and compared with the value pulled:
@@ -36,13 +41,51 @@ from typing import Any, Optional
 from p6mcp.eppm import mapping
 from p6mcp.messages import _join, _t
 
-# the order of the calls: deletes that free logic and units first, then edits, creations, and activity deletes last
+# the order of the calls: deletes that free logic and units first, then edits, creations, the activity details
+# (after the activities they belong to exist on the server), and activity deletes last
 ORDER = (("TASKPRED", "delete"), ("TASKRSRC", "delete"), ("PROJWBS", "create"), ("TASK", "update"),
-         ("TASK", "create"), ("TASKPRED", "create"), ("TASKPRED", "update"), ("TASKRSRC", "create"),
+         ("TASK", "create"), ("TASKPROC", "create"), ("TASKPROC", "update"), ("TASKPROC", "delete"),
+         ("TASKMEMO", "create"), ("TASKMEMO", "update"), ("TASKMEMO", "delete"),
+         ("PROJCOST", "create"), ("PROJCOST", "update"), ("PROJCOST", "delete"),
+         ("TASKPRED", "create"), ("TASKPRED", "update"), ("TASKRSRC", "create"),
          ("TASKRSRC", "update"), ("PROJWBS", "update"), ("TASK", "delete"), ("PROJWBS", "delete"))
-ENTITY = {"TASK": "activity", "TASKPRED": "relationship", "TASKRSRC": "resourceAssignment", "PROJWBS": "wbs"}
+ENTITY = {"TASK": "activity", "TASKPRED": "relationship", "TASKRSRC": "resourceAssignment", "PROJWBS": "wbs",
+          "TASKPROC": "activityStep", "TASKMEMO": "activityNote", "PROJCOST": "activityExpense"}
+# Activity details: the REST fields and kinds of a step, a notebook note and an expense (the kinds the conflict
+# check converts the server's text values with; as in mapping.ACTIVITY: REST field, column, kind)
+STEP = (("ObjectId", "proc_id", "id"), ("ActivityObjectId", "task_id", "id"), ("Name", "proc_name", "text"),
+        ("Description", "proc_descr", "text"), ("SequenceNumber", "seq_num", "int"), ("Weight", "proc_wt", "num"),
+        ("PercentComplete", "complete_pct", "num"), ("IsCompleted", "complete_flag", "flag"))
+NOTE = (("ObjectId", "memo_id", "id"), ("ActivityObjectId", "task_id", "id"),
+        ("NotebookTopicObjectId", "memo_type_id", "id"), ("Note", "task_memo", "text"))
+EXPENSE = (("ObjectId", "cost_item_id", "id"), ("ActivityObjectId", "task_id", "id"),
+           ("ExpenseItem", "cost_name", "text"), ("ExpenseCategoryObjectId", "cost_type_id", "id"),
+           ("PlannedCost", "target_cost", "num"), ("ActualCost", "act_cost", "num"),
+           ("RemainingCost", "remain_cost", "num"), ("PlannedUnits", "target_qty", "num"),
+           ("UnitOfMeasure", "qty_name", "text"), ("PricePerUnit", "cost_per_qty", "num"),
+           ("AccrualType", "cost_load_type", "text"), ("AutoComputeActuals", "auto_compute_act_flag", "flag"),
+           ("Vendor", "vendor_name", "text"), ("DocumentNumber", "po_number", "text"),
+           ("ExpenseDescription", "cost_descr", "text"))
 SPEC = {"TASK": mapping.ACTIVITY, "TASKPRED": mapping.RELATIONSHIP, "TASKRSRC": mapping.ASSIGNMENT,
-        "PROJWBS": mapping.WBS}
+        "PROJWBS": mapping.WBS, "TASKPROC": STEP, "TASKMEMO": NOTE, "PROJCOST": EXPENSE}
+# activity detail tables: their calls never move a date (P6 does not reschedule from them)
+DETAIL_TABLES = ("TASKPROC", "TASKMEMO", "PROJCOST")
+# REST numbers kept in another unit than the working copy's column: PercentComplete of an activityStep is the
+# fraction 0..1 of the working copy's complete_pct (percent 0..100, as the P6 table stores it)
+SCALE = {("TASKPROC", "complete_pct"): 0.01}
+# document columns (a step description, a notebook note, an expense description, kept as HTML text): the server's
+# XER export drops the line breaks of a text (CR LF), so the working copy holds the document without them. The push
+# compares the server's value in that form and sends it in that form: the server then holds what the copy holds.
+DOC_COLS = {"TASKPROC": ("proc_descr",), "TASKMEMO": ("task_memo",), "PROJCOST": ("cost_descr",)}
+
+
+def _doc(v: Any) -> Any:
+    """A document text as the working copy holds it after a pull (the XER export drops line breaks)."""
+    return None if v is None else str(v).replace("\r\n", "").replace("\r", "").replace("\n", "")
+
+
+def _is_doc(table: str, col: str) -> bool:
+    return col in DOC_COLS.get(table, ())
 # local column -> REST field, for the columns the edit tools write (others are recomputed by P6: rollups, costs)
 PUSHED = {
     "TASK": {"task_name": "Name", "target_drtn_hr_cnt": "PlannedDuration", "remain_drtn_hr_cnt": "RemainingDuration",
@@ -56,6 +99,14 @@ PUSHED = {
                  "rsrc_id": "ResourceObjectId", "role_id": "RoleObjectId", "rsrc_type": "ResourceType"},
     "PROJWBS": {"wbs_short_name": "Code", "wbs_name": "Name", "parent_wbs_id": "ParentObjectId",
                 "seq_num": "SequenceNumber"},
+    "TASKPROC": {"proc_name": "Name", "proc_descr": "Description", "seq_num": "SequenceNumber", "proc_wt": "Weight",
+                 "complete_pct": "PercentComplete", "complete_flag": "IsCompleted"},
+    "TASKMEMO": {"task_memo": "Note"},
+    "PROJCOST": {"cost_name": "ExpenseItem", "cost_type_id": "ExpenseCategoryObjectId", "target_qty": "PlannedUnits",
+                 "qty_name": "UnitOfMeasure", "cost_per_qty": "PricePerUnit", "target_cost": "PlannedCost",
+                 "act_cost": "ActualCost", "remain_cost": "RemainingCost", "cost_load_type": "AccrualType",
+                 "auto_compute_act_flag": "AutoComputeActuals", "vendor_name": "Vendor",
+                 "po_number": "DocumentNumber", "cost_descr": "ExpenseDescription"},
 }
 # local column -> REST field of the body that creates an object (POST /activity, POST /resourceAssignment). Values
 # the local creation leaves empty are not sent: the server fills P6's defaults.
@@ -87,8 +138,11 @@ TEXT = {  # P6 code -> the REST text
                       "DT_FixedQty": "Fixed Units", "DT_FixedRate": "Fixed Units/Time"},
     "complete_pct_type": {"CP_Phys": "Physical", "CP_Drtn": "Duration", "CP_Units": "Units"},
     "rsrc_type": {"RT_Labor": "Labor", "RT_Equip": "Nonlabor", "RT_Mat": "Material"},
+    "cost_load_type": {"CL_Uniform": "Uniform Over Activity", "CL_Start": "Start of Activity",
+                       "CL_End": "End of Activity"},
 }
-ID_FIELD = {"TASK": "ObjectId", "TASKPRED": "ObjectId", "TASKRSRC": "ObjectId", "PROJWBS": "ObjectId"}
+ID_FIELD = {"TASK": "ObjectId", "TASKPRED": "ObjectId", "TASKRSRC": "ObjectId", "PROJWBS": "ObjectId",
+            "TASKPROC": "ObjectId", "TASKMEMO": "ObjectId", "PROJCOST": "ObjectId"}
 # where the ObjectId the server gives a created object goes in the working copy: (table, column)
 REMAP = {"TASK": (("TASK", "task_id"), ("TASKPRED", "task_id"), ("TASKPRED", "pred_task_id"),
                   ("TASKRSRC", "task_id"), ("TASKACTV", "task_id"), ("TASKMEMO", "task_id"),
@@ -96,7 +150,22 @@ REMAP = {"TASK": (("TASK", "task_id"), ("TASKPRED", "task_id"), ("TASKPRED", "pr
          "TASKPRED": (("TASKPRED", "task_pred_id"),),
          "TASKRSRC": (("TASKRSRC", "taskrsrc_id"), ("TRSRCFIN", "taskrsrc_id"), ("RSRCHOUR", "taskrsrc_id"),
                       ("ASGNMNTACAT", "taskrsrc_id")),
-         "PROJWBS": (("PROJWBS", "wbs_id"), ("PROJWBS", "parent_wbs_id"), ("TASK", "wbs_id"))}
+         "PROJWBS": (("PROJWBS", "wbs_id"), ("PROJWBS", "parent_wbs_id"), ("TASK", "wbs_id")),
+         "TASKPROC": (("TASKPROC", "proc_id"),),
+         "TASKMEMO": (("TASKMEMO", "memo_id"),),
+         "PROJCOST": (("PROJCOST", "cost_item_id"),)}
+# what a call does, for the risk summary of a push: low = an activity detail (step, notebook, expense: P6 does not
+# reschedule from it, dates stay), medium = schedule data (WBS nodes, activities, relationships, assignments: the
+# server dates are recalculated by the next schedule), high = deletes an activity or a WBS node (with what hangs on it)
+RISK_LEVELS = ("low", "medium", "high")
+
+
+def risk(table: str, action: str) -> str:
+    if table in DETAIL_TABLES:
+        return "low"
+    if table in ("TASK", "PROJWBS") and action == "delete":
+        return "high"
+    return "medium"
 
 
 class PushError(ValueError):
@@ -108,18 +177,29 @@ def _kind(table: str, col: str) -> Any:
 
 
 def to_rest(table: str, col: str, v: Any) -> Any:
-    """A working copy value -> what the REST API takes (text enums, ISO dates, numbers as numbers)."""
+    """A working copy value -> what the REST API takes (text enums, ISO dates, numbers as numbers, a Y/N flag as a
+    boolean, PercentComplete of a step as its 0..1 fraction)."""
     if v is None:
         return None
     if col in TEXT:
         return TEXT[col].get(v, v)
     k = _kind(table, col)
+    if k == "flag":
+        return str(v).strip().upper() in ("Y", "TRUE", "YES", "1")
     if k == "date":
         s = str(v).strip().replace(" ", "T")
         return s[:19] + (":00" if len(s) == 16 else "")
     if k in ("num", "int", "id"):
-        return float(v) if k == "num" else int(v)
-    return v
+        x = float(v) if k == "num" else int(v)
+        return round(x * SCALE[(table, col)], 6) if (table, col) in SCALE else x
+    return _doc(v) if _is_doc(table, col) else v
+
+
+def from_rest(table: str, col: str, v: Any) -> Any:
+    """A REST value read back (already converted with mapping.value) in the working copy's unit."""
+    if v is None or (table, col) not in SCALE:
+        return v
+    return round(float(v) / SCALE[(table, col)], 6)
 
 
 def same(table: str, col: str, a: Any, b: Any) -> bool:
@@ -147,6 +227,14 @@ def _label(c: dict) -> str:
         code = lb.get("wbs_short_name") or c["keys"].get("wbs_id")
         return (_t("WBS {code} '{name}'", code=code, name=lb["wbs_name"]) if lb.get("wbs_name")
                 else _t("WBS {code}", code=code))
+    if c["table"] == "TASKPROC":
+        name = lb.get("step") or c["keys"].get("proc_id")
+        return _t("step {step} of activity {code}", step=name, code=lb.get("task_code", "?"))
+    if c["table"] == "TASKMEMO":
+        return _t("notebook {topic} of activity {code}", topic=lb.get("topic", "?"), code=lb.get("task_code", "?"))
+    if c["table"] == "PROJCOST":
+        return _t("expense {expense} of activity {code}", expense=lb.get("expense") or c["keys"].get("cost_item_id"),
+                  code=lb.get("task_code", "?"))
     code, who = str(lb.get("task_code", "")).strip(), str(lb.get("resource") or lb.get("role") or "").strip()
     if code and who:
         return _t("assignment {code} {who}", code=code, who=who)
@@ -193,6 +281,9 @@ def _plan_create(sess, table: str, c: dict, item: dict, calls: list, done: list,
                                                       "activities on the server, with another lag")))
             return
         calls.append(dict(item, method="POST", path=f"/{ENTITY[table]}", body=[body]))
+        return
+    if table in DETAIL_TABLES:  # a new step, notebook note or expense of an activity
+        _plan_create_detail(table, c, item, calls, conflicts)
         return
     body, unsent = _create_body(table, c)
     if unsent:
@@ -258,6 +349,43 @@ def _plan_create(sess, table: str, c: dict, item: dict, calls: list, done: list,
     calls.append(dict(item, method="POST", path="/resourceAssignment", body=[body]))
 
 
+def _plan_create_detail(table: str, c: dict, item: dict, calls: list, conflicts: list) -> None:
+    """One step, notebook note or expense added locally: the POST call that creates it on the server. The activity
+    is the one the change names (also one this push creates: its server ObjectId is put in when the call goes)."""
+    refs = c.get("refs") or {}
+    body: dict = {}
+    for col, field in PUSHED[table].items():
+        fc = (c.get("fields") or {}).get(col)
+        if fc is None:
+            continue
+        v = to_rest(table, col, fc["local"])
+        if v is None or v == "":
+            continue
+        body[field] = v
+    tid = refs.get("task_id")
+    if tid is None:
+        conflicts.append(dict(item, reason=_t("the activity of the new {what} is unknown", what=_detail_kind(table))))
+        return
+    body["ActivityObjectId"] = int(tid)
+    if table == "TASKPROC":
+        if not body.get("Name"):
+            conflicts.append(dict(item, reason=_t("the new step has no name")))
+            return
+    elif table == "TASKMEMO":
+        if refs.get("memo_type_id") is None:
+            conflicts.append(dict(item, reason=_t("the notebook topic of the new notebook note is unknown")))
+            return
+        body["NotebookTopicObjectId"] = int(refs["memo_type_id"])
+    elif not body.get("ExpenseItem"):
+        conflicts.append(dict(item, reason=_t("the new expense has no name")))
+        return
+    calls.append(dict(item, method="POST", path=f"/{ENTITY[table]}", body=[body]))
+
+
+def _detail_kind(table: str) -> str:
+    return {"TASKPROC": _t("step"), "TASKMEMO": _t("notebook note"), "PROJCOST": _t("expense")}[table]
+
+
 def plan(sess, changes: list[dict], local_base: int) -> dict:
     """Read the live objects and classify every change. Returns {calls, already_done, conflicts, unsupported, plan}
     (plan = the lines shown to the user; the confirmation token is bound to them)."""
@@ -304,7 +432,7 @@ def plan(sess, changes: list[dict], local_base: int) -> dict:
         for c in (c for c in todo if c["table"] == table and c["action"] == action):
             oid = int(c["keys"][list(c["keys"])[0]])
             item = {"table": table, "action": action, "object_id": oid, "label": _label(c), "project": c.get("project"),
-                    "change": c}
+                    "change": c, "risk": risk(table, action)}
             if action == "create":
                 _plan_create(sess, table, c, item, calls, done, conflicts, local_base)
                 continue
@@ -345,6 +473,9 @@ def plan(sess, changes: list[dict], local_base: int) -> dict:
                     continue
                 cur = mapping.value(row.get(f), _kind(table, col) if col not in TEXT else
                                     {v.lower(): k for k, v in TEXT[col].items()})
+                cur = from_rest(table, col, cur)
+                if _is_doc(table, col):
+                    cur = _doc(cur)
                 if not same(table, col, cur, fc["pulled"]):
                     if action != "delete" and same(table, col, cur, fc["local"]):
                         continue  # this field already holds the local value
@@ -370,8 +501,12 @@ def plan(sess, changes: list[dict], local_base: int) -> dict:
                 rest=(f" ({x['project']})" if x.get("project") else "")
                 + (": " + ", ".join(f"{k} = {v!r}" for k, v in x["body"][0].items() if k not in ids_only)
                    if x["body"] else "")) for i, x in enumerate(calls)]
+    counts = {level: 0 for level in RISK_LEVELS}
+    for x in calls:
+        counts[x["risk"]] += 1
     return {"calls": calls, "already_done": done, "conflicts": conflicts, "unsupported": unsupported,
-            "plan": lines or [_t("Nothing to send.")]}
+            "plan": lines or [_t("Nothing to send.")], "risk": counts,
+            "reschedule_needed": counts["medium"] + counts["high"] > 0}
 
 
 def _created_id(answer: Any) -> Optional[int]:

@@ -423,6 +423,19 @@ stay outside this repository.
   proxy keys only when they differ from the default. Tests: `test_eppm_connection.py` (`Proxy`, a local forward
   and CONNECT proxy that resolves `eppm.test` itself), `test_settings_app.py::test_eppm_proxy_in_settings`,
   `test_eppm_push.py` (push and schedule, diagnose).
+  Activity details (4.7.x): `p6_update_steps` / `p6_update_notebooks` / `p6_update_expenses` are in
+  `EPPM_EDIT_TOOLS` (22); `eppm/push.py` `SPEC` / `PUSHED` / `CREATE` carry STEP (activityStep: `proc_name`,
+  `proc_descr`, `seq_num`, `proc_wt`, `complete_pct` x0.01, `complete_flag`), NOTE (activityNote: `task_memo`,
+  `memo_type_id`) and EXPENSE (activityExpense: `cost_name`, `cost_type_id`, `target_qty`, `qty_name`,
+  `cost_per_qty`, `target_cost`, `act_cost`, `remain_cost`, `cost_load_type`, `auto_compute_act_flag`,
+  `vendor_name`, `po_number`, `cost_descr`); `ORDER` puts the detail calls after TASK create and before
+  TASKPRED create. `to_rest` / `from_rest` convert flags to JSON booleans, `percent` by `SCALE`, text by
+  `DOC_COLS` (`_doc` drops CR / LF that the XER export loses, `details._snap` stores it the same way).
+  `risk(table, action)` (low = `DETAIL_TABLES`, high = TASK / PROJWBS delete, else medium) feeds the
+  `p6_eppm_push` dry run `risk` counts and `reschedule_needed`. `p6_eppm_discard` reverts details through
+  `_eppm_revert_detail`. A pull (REST) adds MEMOTYPE / COSTTYPE from `GET /notebookTopic` /
+  `GET /expenseCategory` (`store._catalogs`) and `xerstore._support_tables` creates the detail tables.
+  Tests: `tests/test_eppm_push.py` (5 detail cases); live record in `docs/EPPM_PLAN.md` section 16.
 
 - P6 Professional on SQL Server or Oracle (plan item P1, read only; `p6mcp/pmdb.py`): config `data_source: pmdb`,
   `pmdb_profiles` ({name, driver mssql/oracle, host, port, service = SQL Server database or Oracle service, schema =

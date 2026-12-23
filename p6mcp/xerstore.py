@@ -207,11 +207,33 @@ def _support_tables(con: sqlite3.Connection, s) -> None:
                                   "proj_id INTEGER", "base_clndr_id INTEGER"))):
         if t not in have:  # the tables every read tool needs; the others are checked by the tools
             con.execute(f"CREATE TABLE {t} ({', '.join(cols)})")
+    # activity details (steps, notebooks, expenses): a project that uses none of them carries none of these tables,
+    # and the detail edit tools (and the EPPM push of their edits) need them to add the first one
+    for t, cols in DETAIL_TABLES:
+        if t not in have:
+            con.execute(f"CREATE TABLE {t} ({', '.join(cols)})")
     have = {r[0].upper() for r in con.execute("SELECT name FROM sqlite_master WHERE type = 'table'")}
     for t, c in (("TASK", "task_id"), ("TASK", "task_code"), ("TASKPRED", "task_id"), ("TASKPRED", "pred_task_id"),
                  ("PROJWBS", "wbs_id"), ("TASKRSRC", "task_id"), ("TASKACTV", "task_id"), ("UDFVALUE", "fk_id")):
         if t in have:
             con.execute(f"CREATE INDEX IF NOT EXISTS ix_{t}_{c} ON {t} ({c})")
+
+
+# P6's columns of the activity detail tables (a pulled working copy without any step, notebook or expense of a kind
+# has no such table; these empty ones let the detail edit tools add the first row)
+DETAIL_TABLES: tuple[tuple[str, tuple[str, ...]], ...] = (
+    ("MEMOTYPE", ("memo_type_id INTEGER", "seq_num INTEGER", "eps_flag TEXT", "proj_flag TEXT", "wbs_flag TEXT",
+                  "task_flag TEXT", "memo_type TEXT")),
+    ("TASKMEMO", ("memo_id INTEGER", "task_id INTEGER", "memo_type_id INTEGER", "proj_id INTEGER",
+                  "task_memo BLOB")),
+    ("TASKPROC", ("proc_id INTEGER", "task_id INTEGER", "proj_id INTEGER", "seq_num INTEGER", "proc_name TEXT",
+                  "complete_flag TEXT", "proc_wt REAL", "complete_pct REAL", "proc_descr BLOB")),
+    ("COSTTYPE", ("cost_type_id INTEGER", "seq_num INTEGER", "cost_type TEXT")),
+    ("PROJCOST", ("cost_item_id INTEGER", "acct_id INTEGER", "cost_type_id INTEGER", "proj_id INTEGER",
+                  "task_id INTEGER", "cost_name TEXT", "po_number TEXT", "vendor_name TEXT", "act_cost REAL",
+                  "cost_per_qty REAL", "remain_cost REAL", "target_cost REAL", "cost_load_type TEXT",
+                  "auto_compute_act_flag TEXT", "target_qty REAL", "qty_name TEXT", "cost_descr BLOB")),
+)
 
 
 def _schedule_options(con: sqlite3.Connection, manifest: dict) -> None:

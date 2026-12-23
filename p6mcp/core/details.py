@@ -28,6 +28,25 @@ NOTE_KEYS = ("task_code", "topic", "text", "action")
 EXPENSE_KEYS = ("task_code", "expense", "cost_item_id", "action", "new_name", "category", "cost_account",
                 "budgeted_units", "price_per_unit", "budgeted_cost", "actual_cost", "remaining_cost", "unit", "accrual",
                 "auto_compute_actuals", "vendor", "po_number", "description")
+# the columns of a snapshot the edit log keeps (docs/EPPM_PLAN.md 4.1: the EPPM push sends these values), and the
+# document columns kept as their text (an HTML BLOB as P6 stores it, or the TEXT a REST pull writes)
+STEP_SNAP = ("proc_name", "seq_num", "proc_wt", "complete_pct", "complete_flag", "proc_descr")
+NOTE_SNAP = ("task_memo",)
+EXPENSE_SNAP = ("cost_name", "cost_type_id", "target_qty", "qty_name", "cost_per_qty", "target_cost", "act_cost",
+                "remain_cost", "cost_load_type", "auto_compute_act_flag", "vendor_name", "po_number", "cost_descr")
+
+
+def _doc(v: Any) -> Any:
+    """A document text (HTML bytes as P6 stores them, or str) as the edit log keeps it: text without the line breaks
+    a P6 EPPM XER export drops, so a value pulled from the server and the same value written here compare equal."""
+    return None if v is None else _blob_text(v).replace("\r\n", "").replace("\r", "").replace("\n", "")
+
+
+def _snap(row: Any, cols: tuple[str, ...]) -> dict:
+    """{column: value} of a step, notebook or expense row for the edit log: a document column (description, notebook
+    text) as text (see _doc)."""
+    d = row if isinstance(row, Mapping) else _dict(row)
+    return {c: _doc(d.get(c)) if c.endswith("_descr") or c == "task_memo" else d.get(c) for c in cols}
 
 
 # ----------------------------------------------------------------- shared
@@ -191,13 +210,14 @@ def _step_set(con, project: str, it: Any) -> dict:
                **_stamp_cols(con, "TASKPROC", now, create=True)}
         _insert(con, "TASKPROC", row)
         plan = _t("{code}: add step {step}", code=code, step=_step_txt(row))
-        log = {"operation": "add_step", "before": None, "after": {k: row[k] for k in ("proc_id", "seq_num", "proc_name",
-                                                                                        "proc_wt", "complete_pct")}}
+        log = {"operation": "add_step", "before": None, "after": _snap(row, STEP_SNAP)}
         keys["proc_id"] = row["proc_id"]
+        keys["step"] = row["proc_name"]
     else:
         cur = _step_pick(rows, it, code)
         keys["proc_id"] = cur["proc_id"]
-        before = {k: cur[k] for k in ("proc_name", "proc_wt", "complete_pct", "complete_flag")}
+        keys["step"] = cur["proc_name"]
+        before = _snap(cur, STEP_SNAP)
         if act == "delete":
             if set(it) - {"task_code", "step", "proc_id", "action"}:
                 raise ValueError(_t("action delete takes task_code and step (or proc_id) only"))
@@ -217,8 +237,11 @@ def _step_set(con, project: str, it: Any) -> dict:
                       new=_step_txt({**_dict(cur), **changed}))
             if "proc_descr" in changed:
                 plan += _t(" (description changed)")
+            keys["step"] = changed.get("proc_name", cur["proc_name"])
             log = {"operation": "update_step", "before": before,
-                   "after": {k: v for k, v in changed.items() if k != "proc_descr"}}
+                   "after": {**before, **{k: v for k, v in changed.items() if k != "proc_descr"},
+                             **({"proc_descr": _snap(changed, ("proc_descr",))["proc_descr"]}
+                                if "proc_descr" in changed else {})}}
     return {"plan": plan, "projects": [], "_task": (t["task_id"], code, t["proj_id"]),
             "log": [{**log, "proj_id": t["proj_id"], "table": "TASKPROC", "keys": keys, "summary": plan}]}
 
@@ -281,7 +304,7 @@ def _note_set(con, project: str, it: Any) -> dict:
     if len(cur) > 1:
         raise ValueError(_t("{code} has {n} {topic!r} notebooks: edit them in P6", code=code, n=len(cur), topic=topic))
     cur = cur[0] if cur else None
-    keys = {"task_id": t["task_id"], "task_code": code, "topic": topic}
+    keys = {"task_id": t["task_id"], "task_code": code, "topic": topic, "memo_type_id": mt["memo_type_id"]}
     old = _memo_text(cur["task_memo"]) if cur is not None else None
     if act == "delete":
         if "text" in it:
@@ -291,7 +314,7 @@ def _note_set(con, project: str, it: Any) -> dict:
         con.execute("DELETE FROM TASKMEMO WHERE memo_id = ?", (cur["memo_id"],))
         plan = _t("{code}: delete notebook {topic!r} ({text!r})", code=code, topic=topic, text=_short(old))
         keys["memo_id"] = cur["memo_id"]
-        log = {"operation": "delete_notebook", "before": {"text": old}, "after": None}
+        log = {"operation": "delete_notebook", "before": _snap(cur, NOTE_SNAP), "after": None}
     else:
         text = _text(it.get("text"), "text")
         if not _paras(text):
@@ -304,6 +327,7 @@ def _note_set(con, project: str, it: Any) -> dict:
             _insert(con, "TASKMEMO", row)
             keys["memo_id"] = row["memo_id"]
             plan = _t("{code}: add notebook {topic!r}: {text!r}", code=code, topic=topic, text=_short(text))
+            log = {"operation": "add_notebook", "before": None, "after": {"task_memo": _doc(blob)}}
         else:
             blob = _html_append(cur["task_memo"], text) if act == "append" else _html_doc(text)
             if _memo_text(blob) == old:
@@ -316,8 +340,8 @@ def _note_set(con, project: str, it: Any) -> dict:
                     if act == "append" else
                     _t("{code}: replace notebook {topic!r}: {old!r} -> {text!r}", code=code, topic=topic,
                        old=_short(old, 40), text=_short(text, 40)))
-        log = {"operation": "set_notebook", "before": None if old is None else {"text": old},
-               "after": {"text": _memo_text(blob)}}
+            log = {"operation": "set_notebook", "before": {"task_memo": _doc(cur["task_memo"])},
+                   "after": {"task_memo": _doc(blob)}}
     return {"plan": plan, "projects": [],
             "log": [{**log, "proj_id": t["proj_id"], "table": "TASKMEMO", "keys": keys, "summary": plan}]}
 
@@ -457,7 +481,6 @@ def _expense_set(con, project: str, it: Any) -> dict:
     add_actual = bool(pr and pr[0] == "Y")
     rows = _expense_rows(con, t["task_id"])
     keys = {"task_id": t["task_id"], "task_code": code}
-    shown = ("cost_name", "target_cost", "act_cost", "remain_cost")
     if act == "add":
         if it.get("cost_item_id") is not None or "new_name" in it:
             raise ValueError(_t("action add takes expense (the new name), not cost_item_id or new_name"))
@@ -469,12 +492,14 @@ def _expense_set(con, project: str, it: Any) -> dict:
                **vals, **_stamp_cols(con, "PROJCOST", now, create=True)}
         _insert(con, "PROJCOST", row)
         keys["cost_item_id"] = row["cost_item_id"]
+        keys["expense"] = row["cost_name"]
         plan = _t("{code}: add expense {expense}", code=code, expense=_expense_txt(row))
-        log = {"operation": "add_expense", "before": None, "after": {k: row[k] for k in shown}}
+        log = {"operation": "add_expense", "before": None, "after": _snap(row, EXPENSE_SNAP)}
     else:
         cur = _expense_pick(rows, it, code)
         keys["cost_item_id"] = cur["cost_item_id"]
-        before = {k: cur[k] for k in shown}
+        keys["expense"] = cur["cost_name"]
+        before = _snap(cur, EXPENSE_SNAP)
         notes = []
         if act == "delete":
             if set(it) - {"task_code", "expense", "cost_item_id", "action"}:
@@ -492,8 +517,11 @@ def _expense_set(con, project: str, it: Any) -> dict:
                     {**changed, **_stamp_cols(con, "PROJCOST", now, create=False)})
             plan = _t("{code}: expense {old} -> {new}", code=code, old=_expense_txt(_dict(cur)),
                       new=_expense_txt({**_dict(cur), **changed}))
+            keys["expense"] = changed.get("cost_name", cur["cost_name"])
             log = {"operation": "update_expense", "before": before,
-                   "after": {k: v for k, v in changed.items() if k != "cost_descr"}}
+                   "after": {**before, **{k: v for k, v in changed.items() if k != "cost_descr"},
+                             **({"cost_descr": _snap(changed, ("cost_descr",))["cost_descr"]}
+                                if "cost_descr" in changed else {})}}
     if notes:
         plan += " (" + "; ".join(notes) + ")"
     return {"plan": plan, "projects": [], "_sum": (t["proj_id"], None, None),

@@ -49,8 +49,41 @@ def live_objects(db) -> dict:
                 o[f] = str(v)
             objs[o["ObjectId"]] = o
         out[entity] = objs
+    # activity details: steps, notebook notes and expenses (REST text values, as P6 EPPM 25.12 answered them:
+    # PercentComplete a fraction 0..1, IsCompleted / AutoComputeActuals JSON booleans, AccrualType its English text)
+    out["activityStep"] = {str(r["proc_id"]): {
+        "ObjectId": str(r["proc_id"]), "ActivityObjectId": str(r["task_id"]), "Name": r["proc_name"],
+        "Description": _doc_text(r["proc_descr"]), "SequenceNumber": str(r["seq_num"]), "Weight": str(r["proc_wt"]),
+        "PercentComplete": str(float(r["complete_pct"] or 0) / 100.0),
+        "IsCompleted": "true" if r["complete_flag"] == "Y" else "false"} for r in con.execute("SELECT * FROM TASKPROC")}
+    out["activityNote"] = {str(r["memo_id"]): {
+        "ObjectId": str(r["memo_id"]), "ActivityObjectId": str(r["task_id"]),
+        "NotebookTopicObjectId": str(r["memo_type_id"]), "Note": _doc_text(r["task_memo"])}
+        for r in con.execute("SELECT * FROM TASKMEMO")}
+    accrual = {"CL_Uniform": "Uniform Over Activity", "CL_Start": "Start of Activity", "CL_End": "End of Activity"}
+    out["activityExpense"] = {}
+    for r in con.execute("SELECT * FROM PROJCOST"):
+        o = {"ObjectId": str(r["cost_item_id"]), "ActivityObjectId": str(r["task_id"]), "ExpenseItem": r["cost_name"],
+             "ExpenseCategoryObjectId": None if r["cost_type_id"] is None else str(r["cost_type_id"]),
+             "PlannedCost": str(r["target_cost"]), "ActualCost": str(r["act_cost"]),
+             "RemainingCost": str(r["remain_cost"]), "PlannedUnits": str(r["target_qty"]),
+             "UnitOfMeasure": r["qty_name"], "PricePerUnit": str(r["cost_per_qty"]),
+             "AccrualType": accrual.get(r["cost_load_type"], r["cost_load_type"]),
+             "AutoComputeActuals": "true" if r["auto_compute_act_flag"] == "Y" else "false",
+             "Vendor": r["vendor_name"], "DocumentNumber": r["po_number"],
+             "ExpenseDescription": _doc_text(r["cost_descr"])}
+        out["activityExpense"][str(r["cost_item_id"])] = {k: v for k, v in o.items() if v is not None}
     con.close()
     return out
+
+
+def _doc_text(v):
+    """A document column of the synthetic database (HTML bytes with a BOM and a NUL, or text) as REST text."""
+    if v is None:
+        return None
+    if isinstance(v, (bytes, bytearray, memoryview)):
+        return bytes(v).rstrip(b"\x00").decode("utf-8-sig")
+    return str(v)
 
 
 def conds(filt: str) -> list[tuple[str, str]]:
@@ -1163,3 +1196,164 @@ def test_wbs_delete_plan_puts_children_first_and_counts_only_what_it_leaves(push
     assert [c["reason"] for c in pl["conflicts"]] == [
         "the WBS holds 1 child node(s) and 0 activities on the server now: P6 EPPM would delete them with it"]
 
+
+
+# ---------------------------------------------------------------------------------------------------------------
+# activity details on a P6 EPPM working copy: steps (TASKPROC -> activityStep), notebook notes (TASKMEMO ->
+# activityNote) and expenses (PROJCOST -> activityExpense). Measured on P6 EPPM 25.12: PercentComplete is a fraction
+# 0..1 (a value above 1 is refused), IsCompleted / AutoComputeActuals are JSON booleans, AccrualType is its English
+# text, the descriptions and notes keep the HTML they are sent, PUT takes the changed fields only.
+
+def test_detail_create_push_sends_steps_notebooks_expenses(push_env):
+    p6, H = push_env
+    wc = store.store_path("srv")
+    assert p6.apply("p6_update_steps", project="DEMO-A", items=[
+        {"task_code": "A1010", "step": "QA check", "action": "add", "weight": 2, "pct_complete": 25,
+         "description": "Kickoff & QA"}])["applied"]
+    assert p6.apply("p6_update_notebooks", project="DEMO-A", items=[
+        {"task_code": "A1040", "topic": "Site notes", "text": "Gate opens at 7\n\nBadge required"}])["applied"]
+    assert p6.apply("p6_update_expenses", project="DEMO-A", items=[
+        {"task_code": "A1040", "expense": "Scaffolding", "action": "add", "category": "Travel", "budgeted_units": 2,
+         "price_per_unit": 500, "vendor": "Vendor B", "po_number": "PO-9", "accrual": "end",
+         "description": "Two weeks"}])["applied"]
+    pend = p6.call("p6_eppm_status", check_server=False)["pending"]
+    assert pend["by_table"] == {"TASKPROC": {"create": 1}, "TASKMEMO": {"create": 1}, "PROJCOST": {"create": 1}}
+    dry, res = push(p6)
+    assert not dry.get("would_refuse") and dry["calls"] == 3
+    assert dry["risk"] == {"low": 3, "medium": 0, "high": 0} and dry["reschedule_needed"] is False
+    assert [x.split(" ")[1] for x in dry["would_do"]] == ["POST", "POST", "POST"]
+    assert str(dry["would_do"][0]).startswith("1. POST step QA check of activity A1010 (DEMO-A)")
+    assert res["applied"] and len(res["sent"]) == 3
+    assert [(m, e) for m, e, _b in H.calls] == [("POST", "activityStep"), ("POST", "activityNote"),
+                                                 ("POST", "activityExpense")]
+    step, note, exp = H.calls[0][2][0], H.calls[1][2][0], H.calls[2][2][0]
+    assert (step["ActivityObjectId"], step["Name"], step["Weight"], step["PercentComplete"], step["IsCompleted"]) == \
+        (102, "QA check", 2.0, 0.25, False)  # 25 % of the working copy is the fraction 0.25 on the wire
+    assert "Kickoff &amp; QA" in step["Description"] and "\n" not in step["Description"]
+    assert (note["ActivityObjectId"], note["NotebookTopicObjectId"]) == (105, 2)
+    assert "Gate opens at 7" in note["Note"] and "\n" not in note["Note"]  # the XER export drops line breaks
+    assert (exp["ActivityObjectId"], exp["ExpenseItem"], exp["ExpenseCategoryObjectId"]) == (105, "Scaffolding", 2)
+    assert (exp["PlannedCost"], exp["RemainingCost"], exp["PlannedUnits"], exp["PricePerUnit"]) == \
+        (1000.0, 1000.0, 2.0, 500.0)
+    assert (exp["AccrualType"], exp["AutoComputeActuals"], exp["Vendor"], exp["DocumentNumber"]) == \
+        ("End of Activity", False, "Vendor B", "PO-9")
+    assert "Two weeks" in exp["ExpenseDescription"]
+    assert res["new_ids"] == {"TASKPROC:2000000000": 900001, "TASKMEMO:2000000000": 900002,
+                              "PROJCOST:2000000000": 900003}
+    # the working copy uses the ObjectIds the server answered; nothing is pending any more
+    assert rows(wc, "SELECT proc_id, proc_name, seq_num, proc_wt, complete_pct, complete_flag FROM TASKPROC "
+                    "WHERE proc_name = 'QA check'") == [(900001, "QA check", 130, 2.0, 25.0, "N")]
+    assert rows(wc, "SELECT memo_id, memo_type_id, task_id FROM TASKMEMO WHERE task_id = 105") == [(900002, 2, 105)]
+    assert rows(wc, "SELECT cost_item_id, cost_name, target_cost, remain_cost FROM PROJCOST WHERE task_id = 105") == \
+        [(900003, "Scaffolding", 1000.0, 1000.0)]
+    assert not rows(wc, f"SELECT 1 FROM TASKPROC WHERE proc_id >= {store.LOCAL_ID_BASE}")
+    assert p6.call("p6_eppm_status", check_server=False)["pending"]["count"] == 0
+    assert H.live["activityStep"]["900001"]["Name"] == "QA check" and H.live["activityNote"]["900002"]["Note"]
+    assert H.live["activityExpense"]["900003"]["ExpenseItem"] == "Scaffolding"
+
+
+def test_detail_update_push_sends_changed_fields_only(push_env):
+    p6, H = push_env
+    # step 1 (task 102 "Concept"): rename, weight, percent (100 % -> 50 %), description
+    assert p6.apply("p6_update_steps", project="DEMO-A", items=[
+        {"task_code": "A1010", "proc_id": 1, "new_name": "Concept v2", "weight": 2.5, "pct_complete": 50,
+         "description": "Agreed with client & QA"}])["applied"]
+    # notebook memo 1 (task 102, topic Scope): a BLOB in the P6 table, a REST text on the server
+    assert p6.apply("p6_update_notebooks", project="DEMO-A", items=[
+        {"task_code": "A1010", "topic": "Scope", "text": "New scope text"}])["applied"]
+    # expense 1 (task 103 "Switchgear", 4 x 2500): price 3000 -> budget 12000 (the activity has not started)
+    assert p6.apply("p6_update_expenses", project="DEMO-A", items=[
+        {"task_code": "A1020", "expense": "Switchgear", "price_per_unit": 3000}])["applied"]
+    st = p6.call("p6_eppm_status", check_server=False)["pending"]
+    assert st["by_table"] == {"TASKPROC": {"update": 1}, "TASKMEMO": {"update": 1}, "PROJCOST": {"update": 1}}
+    by_id = {c["id"]: c for c in st["changes"]}
+    assert sorted(by_id["TASKPROC:1"]["fields"]) == ["complete_flag", "complete_pct", "proc_descr", "proc_name",
+                                                     "proc_wt"]
+    assert by_id["TASKPROC:1"]["labels"] == {"task_code": "A1010", "step": "Concept v2"}
+    assert by_id["TASKMEMO:1"]["labels"] == {"task_code": "A1010", "topic": "Scope"}
+    assert by_id["PROJCOST:1"]["labels"] == {"task_code": "A1020", "expense": "Switchgear"}
+    dry, res = push(p6)
+    assert not dry.get("would_refuse") and dry["calls"] == 3 and dry["risk"]["low"] == 3
+    assert res["applied"]
+    assert [(m, e) for m, e, _b in H.calls] == [("PUT", "activityStep"), ("PUT", "activityNote"),
+                                                 ("PUT", "activityExpense")]
+    step, note, exp = H.calls[0][2][0], H.calls[1][2][0], H.calls[2][2][0]
+    assert step["ObjectId"] == 1 and step["Name"] == "Concept v2" and step["Weight"] == 2.5
+    assert (step["PercentComplete"], step["IsCompleted"]) == (0.5, False)  # 50 % -> 0.5, the flag back to false
+    assert "Agreed with client &amp; QA" in step["Description"] and "SequenceNumber" not in step  # unchanged: not sent
+    assert note["ObjectId"] == 1 and "New scope text" in note["Note"]
+    assert exp["ObjectId"] == 1 and exp["PlannedCost"] == 12000.0 and exp["RemainingCost"] == 12000.0
+    assert exp["PricePerUnit"] == 3000.0
+    # unchanged fields (the item name, its units, the vendor...) are left out of the PUT
+    assert not {"ExpenseItem", "PlannedUnits", "Vendor"} & set(exp)
+    assert p6.call("p6_eppm_status", check_server=False)["pending"]["count"] == 0
+
+
+def test_detail_conflict_refuses_the_whole_push(push_env):
+    p6, H = push_env
+    assert p6.apply("p6_update_steps", project="DEMO-A", items=[
+        {"task_code": "A1010", "proc_id": 2, "weight": 4}])["applied"]
+    H.live["activityStep"]["2"]["Weight"] = "9"  # someone changed the same step in P6 EPPM since the pull
+    dry = p6.call("p6_eppm_push")
+    assert dry["would_refuse"] and "conflict" in dry["refuse_reasons"][0] and "confirmation_token" not in dry
+    assert dry["conflicts"][0]["what"].startswith("step Detail of activity A1010")
+    assert "Weight" in dry["conflicts"][0]["why"] and dry["calls"] == 0
+    assert not [c for c in H.calls if c[0] == "PUT"]  # nothing was sent
+    # the server already holds the local value: the change counts as done, nothing is sent
+    H.live["activityStep"]["2"]["Weight"] = "4.0"
+    dry, res = push(p6)
+    assert dry["calls"] == 0 and dry["already_done"] and res["applied"]
+    assert not [c for c in H.calls if c[0] == "PUT"]
+    assert p6.call("p6_eppm_status", check_server=False)["pending"]["count"] == 0
+
+
+def test_detail_delete_push_and_risk_summary(push_env):
+    p6, H = push_env
+    from p6mcp.eppm import push as _push
+    assert [_push.risk("TASK", "delete"), _push.risk("PROJWBS", "delete"), _push.risk("TASK", "update"),
+            _push.risk("TASKRSRC", "create"), _push.risk("TASKPROC", "delete")] == \
+        ["high", "high", "medium", "medium", "low"]
+    assert p6.apply("p6_update_steps", project="DEMO-A",
+                    items=[{"task_code": "A1010", "proc_id": 2, "action": "delete"}])["applied"]
+    assert p6.apply("p6_update_notebooks", project="DEMO-A", items=[
+        {"task_code": "A1030", "topic": "Site notes", "action": "delete"}])["applied"]
+    assert p6.apply("p6_update_expenses", project="DEMO-A", items=[
+        {"task_code": "A1030", "expense": "Site visits", "action": "delete"}])["applied"]
+    assert p6.apply("p6_update_activities", project="DEMO-A",
+                    items=[{"task_code": "A1010", "task_name": "Renamed"}])["applied"]
+    dry, res = push(p6)
+    # one schedule change beside the three detail deletes: the summary says the server is to be rescheduled
+    assert dry["risk"] == {"low": 3, "medium": 1, "high": 0} and dry["reschedule_needed"] is True
+    assert sorted(str(x).split(" ", 1)[1].split(" ")[0] for x in dry["would_do"]) == \
+        ["DELETE", "DELETE", "DELETE", "PUT"]
+    assert res["applied"] and len(res["sent"]) == 4
+    deletes = [(m, e, b) for m, e, b in H.calls if m == "DELETE"]
+    assert ("DELETE", "activityStep", ["2"]) in deletes and ("DELETE", "activityNote", ["2"]) in deletes
+    assert ("DELETE", "activityExpense", ["2"]) in deletes
+    assert all("2" not in H.live[e] for e in ("activityStep", "activityNote", "activityExpense"))
+    assert H.live["activityStep"]["1"]["Name"] == "Concept" and H.live["activityNote"]["1"]["Note"]  # the others stay
+    assert p6.call("p6_eppm_status", check_server=False)["pending"]["count"] == 0
+
+
+def test_detail_discard_puts_the_working_copy_back(push_env):
+    p6, H = push_env
+    wc = store.store_path("srv")
+    q = "SELECT proc_id, proc_name, proc_wt, complete_pct, complete_flag FROM TASKPROC ORDER BY proc_id"
+    before = rows(wc, q)
+    assert p6.apply("p6_update_steps", project="DEMO-A",
+                    items=[{"task_code": "A1010", "proc_id": 1, "weight": 5}])["applied"]
+    assert p6.apply("p6_update_steps", project="DEMO-A", items=[
+        {"task_code": "A1040", "step": "Temp step", "action": "add"}])["applied"]
+    assert p6.apply("p6_update_expenses", project="DEMO-A", items=[
+        {"task_code": "A1030", "expense": "Site visits", "action": "delete"}])["applied"]
+    ids = [c["id"] for c in p6.call("p6_eppm_status", check_server=False)["pending"]["changes"]]
+    assert ids == ["TASKPROC:1", "TASKPROC:2000000000", "PROJCOST:2"]
+    dry = p6.call("p6_eppm_discard", changes=ids)
+    assert dry["dry_run"] and "step Concept of activity A1010: back to its pulled values" in " ".join(dry["would_do"])
+    res = p6.apply("p6_eppm_discard", changes=ids)
+    assert res["applied"]
+    assert p6.call("p6_eppm_status", check_server=False)["pending"]["count"] == 0
+    assert rows(wc, q) == before
+    assert rows(wc, "SELECT cost_item_id, cost_name, target_cost FROM PROJCOST WHERE cost_item_id = 2") == \
+        [(2, "Site visits", 800.0)]
+    assert not [c for c in H.calls if c[0] in ("PUT", "POST", "DELETE")]  # the server was not touched

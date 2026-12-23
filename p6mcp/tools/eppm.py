@@ -330,12 +330,18 @@ def p6_eppm_push(schedule: bool = False, new_data_date: Optional[DateTimeStr] = 
     server since the pull is a conflict and refuses the push (pull again, or drop the local change).
     Calls go one object at a time in a fixed order (relationship deletes, assignment deletes, new WBS
     nodes, activity updates and WBS moves, new activities, new and updated relationships, new and updated
-    assignments, WBS node edits and moves, activity deletes, WBS node deletes) and the first failure stops
+    assignments, WBS node edits and moves, activity deletes, WBS node deletes); activity details go right
+    after the activities they belong to: steps (activityStep), notebook notes (activityNote) and expenses
+    (activityExpense), added, edited or deleted, which P6 never reschedules from. The first failure stops
     the push: the result and the journal say what reached the server, and a new push sends the rest. A
     WBS node, activity or assignment added in the working copy is created by the server; its ObjectId
     (new_ids) is written into the working copy, and relationships, assignments, activities or child WBS
     nodes of it that follow in the same push name the server's id. A WBS node is deleted on the server
     only when the server still has no child node and no activity in it (P6 EPPM deletes them with it).
+    The dry run also gives the risk of the calls it lists: risk.low counts activity details (steps,
+    notebook notes, expenses: no date changes), risk.medium schedule data (WBS nodes, activities,
+    relationships, assignments: the server recalculates dates at the next schedule) and risk.high a
+    deleted activity or WBS node; reschedule_needed is true when any call is medium or high.
     schedule: once every call has succeeded, also schedule the pushed projects on the server with P6's
     own scheduler (as p6_eppm_schedule: new_data_date moves the data date, YYYY-MM-DD [HH:MM]; pull_after
     pulls them again so the tools read the new dates); the same confirmation covers both steps, and a push
@@ -367,6 +373,7 @@ def p6_eppm_push(schedule: bool = False, new_data_date: Optional[DateTimeStr] = 
             sched_plan = _eppm_schedule_lines(p, targets, dd, after_push=True) + (
                 [_t("Then pull them again into the working copy")] if pull_after else []) if schedule else []
             view = {"calls": len(pl["calls"]),
+                    "risk": pl["risk"], "reschedule_needed": pl["reschedule_needed"],
                     "already_done": [{"what": x["label"], "why": x["reason"]} for x in pl["already_done"]],
                     "conflicts": [{"what": x["label"], "why": x["reason"], "id": x["change"].get("id")}
                                   for x in pl["conflicts"]],
@@ -707,6 +714,70 @@ def _eppm_revert(con, c: dict) -> dict:
             return {"plan": plan, "projects": [c.get("proj_id")],
                     "log": [{"operation": "add_wbs", "proj_id": c.get("proj_id"), "table": "PROJWBS",
                              "keys": wkeys, "before": None, "after": after, "summary": "discard: " + plan}]}
+    if t in ("TASKPROC", "TASKMEMO", "PROJCOST"):
+        return _eppm_revert_detail(con, c, stamp)
+    raise ValueError(_t("{id}: a {table} {action} cannot be dropped (pull again)", id=c.get("id"), table=t, action=act))
+
+
+def _eppm_revert_detail(con, c: dict, stamp) -> dict:
+    """Give one pending step, notebook note or expense the values it had at the pull (or put a deleted one back), as
+    an ordinary logged edit of the detail tools: pending.net then cancels the change."""
+    t, act, keys, refs, lb = c["table"], c["action"], c["keys"], c.get("refs") or {}, c.get("labels") or {}
+    fields = c.get("fields") or {}
+    idcol, add_op, set_op, del_op = {
+        "TASKPROC": ("proc_id", "add_step", "update_step", "delete_step"),
+        "TASKMEMO": ("memo_id", "add_notebook", "set_notebook", "delete_notebook"),
+        "PROJCOST": ("cost_item_id", "add_expense", "update_expense", "delete_expense")}[t]
+    oid = int(keys[idcol])
+    cols = _cols(con, t)
+    code = lb.get("task_code", "?")
+    who = (_t("step {step} of activity {code}", step=lb.get("step", oid), code=code) if t == "TASKPROC" else
+           _t("notebook {topic} of activity {code}", topic=lb.get("topic", oid), code=code) if t == "TASKMEMO" else
+           _t("expense {expense} of activity {code}", expense=lb.get("expense", oid), code=code))
+    lkeys = {idcol: oid, "task_id": refs.get("task_id"), "task_code": code}
+    for k in ("step", "topic", "expense"):
+        if lb.get(k) is not None:
+            lkeys[k] = lb[k]
+    if t == "TASKMEMO" and refs.get("memo_type_id") is not None:
+        lkeys["memo_type_id"] = refs["memo_type_id"]
+    row = con.execute(f"SELECT * FROM {t} WHERE {idcol} = ?", (oid,)).fetchone()
+    if act == "update":
+        if row is None:
+            raise ValueError(_t("{what} is no longer in the working copy", what=who))
+        sets = {k: fields[k]["pulled"] for k in fields if k in cols}
+        before = {k: row[k] for k in sets}
+        full = {**sets, **{k: v for k, v in stamp(t).items() if k in cols}}
+        con.execute(f"UPDATE {t} SET {', '.join(k + '=?' for k in full)} WHERE {idcol}=?", [*full.values(), oid])
+        plan = _t("{what}: back to its pulled values", what=who)
+        return {"plan": plan, "projects": [],
+                "log": [{"operation": set_op, "proj_id": c.get("proj_id"), "table": t, "keys": lkeys,
+                         "before": before, "after": sets, "summary": "discard: " + plan}]}
+    if act == "create":  # added locally: removed
+        if row is None:
+            raise ValueError(_t("{what} is no longer in the working copy", what=who))
+        before = {k: row[k] for k in fields if k in cols}
+        con.execute(f"DELETE FROM {t} WHERE {idcol} = ?", (oid,))
+        plan = _t("{what}: added locally, removed", what=who)
+        return {"plan": plan, "projects": [],
+                "log": [{"operation": del_op, "proj_id": c.get("proj_id"), "table": t, "keys": lkeys,
+                         "before": before, "after": None, "summary": "discard: " + plan}]}
+    if act == "delete":  # deleted locally: put back with its server id and the pulled values
+        if row is not None:
+            raise ValueError(_t("{what}: id {oid} is in use again in the working copy; pull again to get it back.",
+                                what=who, oid=oid))
+        rec: dict = {idcol: oid, "task_id": refs.get("task_id")}
+        if c.get("proj_id") is not None:
+            rec["proj_id"] = c.get("proj_id")
+        if t == "TASKMEMO" and refs.get("memo_type_id") is not None:
+            rec["memo_type_id"] = refs["memo_type_id"]
+        rec.update({k: v["pulled"] for k, v in fields.items() if k in cols})
+        rec = {k: v for k, v in rec.items() if k in cols and (v is not None or k in (idcol, "task_id"))}
+        con.execute(f"INSERT INTO {t} ({', '.join(chr(34) + k + chr(34) for k in rec)}) VALUES "
+                    f"({', '.join('?' * len(rec))})", list(rec.values()))
+        plan = _t("{what}: deleted locally, put back", what=who)
+        return {"plan": plan, "projects": [],
+                "log": [{"operation": add_op, "proj_id": c.get("proj_id"), "table": t, "keys": lkeys,
+                         "before": None, "after": {k: rec.get(k) for k in fields}, "summary": "discard: " + plan}]}
     raise ValueError(_t("{id}: a {table} {action} cannot be dropped (pull again)", id=c.get("id"), table=t, action=act))
 
 

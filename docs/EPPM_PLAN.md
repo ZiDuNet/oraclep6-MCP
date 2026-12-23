@@ -538,3 +538,56 @@ Notes:
 - Leftover test data on the server: none. Final REST read: WBS 3683 ROOT (parent 3681, seq 10), 3684 T1
   (seq 10), 3685 T2 (seq 20); activities 35845-35848, 35851, 35855; relationships 1231-1233 — as before the
   test. The test deployment is a private 25.12 instance; Release 26 and OCI/OAuth were not tested live.
+
+
+## 16. Activity details: steps, notebook notes and expenses (live test server, 2026-12-23)
+
+Server: the same P6 EPPM 25.12 test deployment at `http://192.168.14.18:8206` (context `p6ws`, database
+`P6EPPM`), project `P6MCP-T01` (ObjectId 369), activity A1040 (ObjectId 35855). Before the test the project
+had no step, notebook note or expense. Driven through the product's own tools (`p6_eppm_pull`,
+`p6_update_steps`, `p6_update_notebooks`, `p6_update_expenses`, `p6_eppm_status`, `p6_eppm_push`,
+`p6_eppm_discard`) over the REST route; every result was read back from the server with REST reads
+(`GET /activityStep`, `/activityNote`, `/activityExpense`).
+
+What the server does (measured with direct REST calls first):
+
+| Entity | Measured |
+|---|---|
+| `activityStep` | `POST` with `ActivityObjectId`, `Name`, `Description`, `SequenceNumber`, `Weight`, `PercentComplete`, `IsCompleted` answers `["ObjectId"]`. `PercentComplete` is a fraction **0..1**: 0.5 was read back 0.5, 50 was refused ("may not be set to greater than 1"); the working copy keeps `complete_pct` 0..100. `IsCompleted` is a JSON boolean. `Description` keeps the HTML it is sent. `PUT` {ObjectId, changed fields} answers `true` and leaves the other fields. `DELETE /activityStep?ObjectId=` answers `true`. The XER export returns the step as `TASKPROC` (`complete_pct` 50.0, `complete_flag` Y/N, `proc_descr` the HTML). |
+| `activityNote` | `POST` {ActivityObjectId, NotebookTopicObjectId, Note} answers `["ObjectId"]`; `Note` keeps the HTML, `RawTextNote` is its plain text. `PUT` {ObjectId, Note} replaces the text; `DELETE /activityNote?ObjectId=` removes it. `GET /notebookTopic` lists every topic (30 on the server: "Vendor Issues" 1, "Review Comments" 19, "Current Status" 23 ...); the XER export of a project carries only the topics its notes use, so a pull now also reads `/notebookTopic` and `/expenseCategory` into MEMOTYPE and COSTTYPE. |
+| `activityExpense` | `POST` {ActivityObjectId, ExpenseItem, ExpenseCategoryObjectId, PlannedCost, RemainingCost, PlannedUnits, PricePerUnit, UnitOfMeasure, AccrualType, AutoComputeActuals, Vendor, DocumentNumber, ExpenseDescription} answers `["ObjectId"]`; `AccrualType` is the English text (`Start of Activity` / `End of Activity` / `Uniform Over Activity` = `CL_Start` / `CL_End` / `CL_Uniform` in `PROJCOST.cost_load_type`), `AutoComputeActuals` a JSON boolean, the description keeps its HTML. `PUT` {ObjectId, changed fields} recalculates `AtCompletionCost` / `AtCompletionUnits` itself (1500.0 / 3.0 after planned cost 1500, units 3). `DELETE /activityExpense?ObjectId=` answers `true`. `GET /expenseCategory` lists the 11 categories (`Materials` 4 ... `Consulting` 26, `Travel` 27 ...). |
+
+| Scenario | Result |
+|---|---|
+| Create | One working copy, pulled after the probe rows were removed: `MEMOTYPE` 30 rows and `COSTTYPE` 11 rows came from the server catalogues, `TASKPROC` / `TASKMEMO` / `PROJCOST` exist empty, NEXTKEY seeds `proc_id`, `memo_id`, `cost_item_id` at 2000000000. `p6_update_steps` A1040 "设计交底" add (weight 2, 25 %, description "Kickoff with vendor & QA"), `p6_update_notebooks` A1040 topic "Current Status" text "第一次状态更新 / 等待图纸会审", `p6_update_expenses` A1040 "施工图审查费" add (category Consulting, 1 x 1000, vendor 审图中心, PO-2026-01, uniform, "第三方审查"). `p6_eppm_status`: 3 pending (`TASKPROC`/`TASKMEMO`/`PROJCOST` create). The push dry run listed 3 POSTs with `risk` low 3, `reschedule_needed` false; the apply sent POST /activityStep (PercentComplete 0.25, IsCompleted false), POST /activityNote (NotebookTopicObjectId 23), POST /activityExpense (PlannedCost 1000.0, RemainingCost 1000.0, PlannedUnits 1.0, PricePerUnit 1000.0, AccrualType "Uniform Over Activity") and returned `new_ids` TASKPROC 2000000000 -> 5745, TASKMEMO 2000000000 -> 9552, PROJCOST 2000000000 -> 755. Read back from the server: step 5745 (Name 设计交底, Weight 2.0, PercentComplete 0.25, IsCompleted false, Description the MSHTML document), note 9552 (RawTextNote "第一次状态更新\n等待图纸会审", topic 23), expense 755 (ExpenseItem 施工图审查费, category 26, PlannedCost 1000.0, Vendor 审图中心, AccrualType "Uniform Over Activity"). The working copy rows took the server ids, NEXTKEY moved to 2000000001; pending 0. |
+| Update | After a new pull: `p6_update_steps` "设计交底" -> "设计交底会", weight 3, 50 %; `p6_update_notebooks` "Current Status" -> "第二次状态更新"; `p6_update_expenses` budgeted_cost 1500, vendor 审图中心2. `p6_eppm_status` showed 3 updates: step `proc_name, proc_wt, complete_pct`; notebook `task_memo`; expense `cost_per_qty, target_cost, remain_cost, vendor_name`. The first push dry run was refused with a conflict on the notebook: the XER export of the server drops the CR LF of a text, so the pulled value ("...EN">\r\n<HTML>...") differed from the server's `Note`. Fixed: the edit log keeps step descriptions, notebook text and expense descriptions without CR LF (details._snap), and the push compares and sends them in that form (push._doc). The push then listed PUT /activityStep (Name, Weight, PercentComplete 0.5), PUT /activityNote, PUT /activityExpense (PricePerUnit 1500.0, PlannedCost 1500.0, RemainingCost 1500.0, Vendor 审图中心2) — changed fields only — applied; read back from the server: 设计交底会 3.0 0.5, RawTextNote 第二次状态更新, expense 1500.0 / 1500.0 / 1500.0 / 审图中心2. The next pull showed the same values; pending 0. |
+| Delete | After that pull: `p6_update_steps` / `p6_update_notebooks` / `p6_update_expenses` delete the three rows. `p6_eppm_status`: 3 deletes. Push dry run: 3 DELETEs, risk low 3. Apply: DELETE /activityStep?ObjectId=5745, /activityNote?ObjectId=9552, /activityExpense?ObjectId=755; the server reads are empty; pending 0. |
+| Discard | (a) Three created rows (step, notebook topic "Review Comments", expense category Travel) discarded: rows removed from the working copy, pending 0, the server was not called. (b) After a create push and pull: step weight/pct/description, notebook text and expense budget/vendor updated, then discarded: each reported "back to its pulled values", the working copy rows hold the pulled values again (weight 1.0, 0 %, the pulled HTML, budget 100.0, no vendor), pending 0. (c) The same three rows deleted locally and discarded: "deleted locally, put back", rows restored with their server ids 5746 / 9553 / 756, pending 0. (d) The restored rows then deleted and pushed: 3 DELETEs, pending 0. |
+
+Notes:
+
+- Rules of the mapping (`p6mcp.eppm.push`): TASKPROC -> activityStep (`proc_name` Name, `proc_descr` Description,
+  `seq_num` SequenceNumber, `proc_wt` Weight, `complete_pct` PercentComplete x0.01, `complete_flag`
+  IsCompleted), TASKMEMO -> activityNote (`task_memo` Note, `memo_type_id` NotebookTopicObjectId),
+  PROJCOST -> activityExpense (`cost_name` ExpenseItem, `cost_type_id` ExpenseCategoryObjectId, `target_qty`
+  PlannedUnits, `qty_name` UnitOfMeasure, `cost_per_qty` PricePerUnit, `target_cost` PlannedCost, `act_cost`
+  ActualCost, `remain_cost` RemainingCost, `cost_load_type` AccrualType, `auto_compute_act_flag`
+  AutoComputeActuals, `vendor_name` Vendor, `po_number` DocumentNumber, `cost_descr` ExpenseDescription).
+  Detail calls go right after the activity creations of the same push (a step, note or expense of a locally
+  added activity names the server's ActivityObjectId) and before activity deletes. A detail change whose
+  activity is deleted in the copy is not sent (the server removes it with the activity).
+- The expense's `acct_id` (cost account), `pobs_id`, `cbs_id` and `contract_manager_import` are not sent: the
+  REST export does not carry the ACCOUNT table into the working copy, so `cost_account` cannot be set on a
+  pulled copy and `acct_id` is NULL there. Expenses are limited to the columns listed above.
+- Risk summary of a push dry run: `risk.low` counts activity detail calls (steps, notebook notes, expenses:
+  P6 does not reschedule from them), `risk.medium` schedule data (WBS nodes, activities, relationships,
+  assignments: dates are recalculated by the next schedule), `risk.high` a deleted activity or WBS node;
+  `reschedule_needed` is true when any call is medium or high. In the delete scenario above: 3 low + 1
+  medium (the renamed activity), `reschedule_needed` true.
+- Not exercised live: a detail row of an activity created in the same push (unit test), two notebook topics
+  on one activity, a step of a project whose option "Activity percent complete based on activity steps" is
+  on (the local `_steps_physical` then also edits `TASK.phys_complete_pct`, which the push already sends),
+  and activity codes / UDFs (the test server has no `activityCodeType` / `udfType` data).
+- Leftover test data on the server: none. Final REST read: `activityStep`, `activityNote`, `activityExpense`
+  of A1040 empty; activities 35845-35848, 35851, 35855; WBS 3683 ROOT, 3684 T1, 3685 T2; relationships
+  1231-1233. The test deployment is a private 25.12 instance; Release 26 and OCI/OAuth were not tested live.

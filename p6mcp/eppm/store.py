@@ -35,10 +35,11 @@ STORE_VERSION = 3  # 2: the file is named after the profile (the edit log keys i
 # Rows created locally (a new relationship) get ids from here up, above every server ObjectId: the push sends them
 # as creations and maps them to the ObjectIds the server returns. Seeded in NEXTKEY for each LOCAL_KEYS table.
 LOCAL_ID_BASE = 2_000_000_000
-# WBS nodes, activities, relationships and assignments the user adds locally get ids above the server's; the push
-# creates them on the server and writes the server's ObjectIds back (eppm.push.remap)
+# WBS nodes, activities, relationships, assignments and activity details (steps, notebooks, expenses) the user adds
+# locally get ids above the server's; the push creates them on the server and writes the server's ObjectIds back
+# (eppm.push.remap)
 LOCAL_KEYS = (("TASKPRED", "task_pred_id"), ("TASK", "task_id"), ("TASKRSRC", "taskrsrc_id"),
-              ("PROJWBS", "wbs_id"))
+              ("PROJWBS", "wbs_id"), ("TASKPROC", "proc_id"), ("TASKMEMO", "memo_id"), ("PROJCOST", "cost_item_id"))
 BATCH = 1000
 
 # (table, WHERE clause with {S} = the pulled project ids, optional table)
@@ -448,6 +449,40 @@ def _export(sess, oids: list[int], folder: str, name: str) -> str:
     return path
 
 
+def _yn(v: Any) -> str:
+    return "Y" if str(v).strip().lower() in ("true", "y", "yes", "1") else "N"
+
+
+def _catalogs(sess, out: sqlite3.Connection) -> dict[str, int]:
+    """Notebook topics (MEMOTYPE) and expense categories (COSTTYPE) of the whole server, added to the working copy
+    beside the ones the pulled projects use (the XER export carries only those): the notebook and expense edit
+    tools pick a topic or a category by its name, so they need every one the server offers."""
+    counts: dict[str, int] = {}
+    topics = sess.read("notebookTopic", ["ObjectId", "Name", "SequenceNumber", "AvailableForActivity",
+                                         "AvailableForProject", "AvailableForWBS", "AvailableForEPS"])
+    have = {int(r[0]) for r in out.execute("SELECT memo_type_id FROM MEMOTYPE")}
+    for t in topics:
+        oid = int(t["ObjectId"])
+        if oid in have or not t.get("Name"):
+            continue
+        out.execute("INSERT INTO MEMOTYPE (memo_type_id, seq_num, eps_flag, proj_flag, wbs_flag, task_flag, "
+                    "memo_type) VALUES (?, ?, ?, ?, ?, ?, ?)",
+                    (oid, int(t.get("SequenceNumber") or 0), _yn(t.get("AvailableForEPS")),
+                     _yn(t.get("AvailableForProject")), _yn(t.get("AvailableForWBS")),
+                     _yn(t.get("AvailableForActivity")), str(t["Name"])))
+    counts["MEMOTYPE"] = len(topics)
+    cats = sess.read("expenseCategory", ["ObjectId", "Name", "SequenceNumber"])
+    have = {int(r[0]) for r in out.execute("SELECT cost_type_id FROM COSTTYPE")}
+    for c in cats:
+        oid = int(c["ObjectId"])
+        if oid in have or not c.get("Name"):
+            continue
+        out.execute("INSERT INTO COSTTYPE (cost_type_id, seq_num, cost_type) VALUES (?, ?, ?)",
+                    (oid, int(c.get("SequenceNumber") or 0), str(c["Name"])))
+    counts["COSTTYPE"] = len(cats)
+    return counts
+
+
 def pull_rest(profile: dict, project_ids: Iterable[str], password: str, include_baseline: bool = True,
               rest_opener: Optional[Callable] = None, server_module: Any = None) -> dict:
     """Pull by REST alone: the server's XER export of the projects (one file, so the ids stay the ObjectIds), built
@@ -472,6 +507,11 @@ def pull_rest(profile: dict, project_ids: Iterable[str], password: str, include_
             cols = {r[1].lower() for r in out.execute("PRAGMA table_info(PROJECT)")}
             if "sum_base_proj_id" not in cols:
                 out.execute("ALTER TABLE PROJECT ADD COLUMN sum_base_proj_id INTEGER")
+            xerstore._support_tables(out, None)  # the activity detail tables an export without them lacks
+            try:
+                counts.update(_catalogs(sess, out))
+            except (rest.EppmError, ValueError, sqlite3.Error) as e:
+                warnings.append(_t("notebook topics and expense categories not pulled: {error}", error=e))
             done: set[int] = set()
             for p in projects:
                 bl = p["baseline_object_id"]

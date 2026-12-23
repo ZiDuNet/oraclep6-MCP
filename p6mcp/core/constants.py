@@ -95,6 +95,8 @@ EPPM_EDIT_TOOLS = frozenset({
     "p6_add_assignments", "p6_delete_assignments", "p6_backup_database", "p6_restore_backup",
     "p6_eppm_push", "p6_eppm_schedule", "p6_eppm_discard",
     "p6_import_progress",  # its edits are p6_update_activities edits
-    "p6_create_wbs", "p6_update_wbs", "p6_delete_wbs"})  # WBS nodes (PROJWBS)
+    "p6_create_wbs", "p6_update_wbs", "p6_delete_wbs",  # WBS nodes (PROJWBS)
+    # activity details (TASKPROC / TASKMEMO / PROJCOST): steps, notebook notes and expenses; they never move a date
+    "p6_update_steps", "p6_update_notebooks", "p6_update_expenses"})
 EPPM_NEXT = (_t("Changed in the local working copy only: nothing is sent to the P6 EPPM server until p6_eppm_push "
                 "(dry run first, then the user's yes). p6_eppm_status lists the pending changes."))

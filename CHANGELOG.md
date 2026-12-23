@@ -5,6 +5,33 @@ All notable changes to MCP for Primavera P6 (called P6 MCP before 2.0). The form
 
 ## [Unreleased]
 
+Activity details on a P6 EPPM working copy: steps, notebook notes and expenses are edited with
+`p6_update_steps` / `p6_update_notebooks` / `p6_update_expenses` and sent to the server by `p6_eppm_push`
+(create, update, delete), with the same conflict check, two-step confirmation and first-failure stop as every
+other push. `p6_eppm_discard` undoes them. Live-tested on P6 EPPM 25.12 (see `docs/EPPM_PLAN.md` section 16).
+
+### Added
+
+- P6 EPPM push of activity details: `activityStep` (TASKPROC: name, description, sequence, weight,
+  percent complete x0.01, completed flag), `activityNote` (TASKMEMO: notebook topic and text) and
+  `activityExpense` (PROJCOST: item, category, units, unit of measure, price per unit, planned / actual /
+  remaining cost, accrual type, auto compute actuals, vendor, document number, description). Detail calls go
+  right after the activity creations of the same push and before activity deletes; a detail change of an
+  activity deleted in the copy is not sent.
+- `p6_eppm_pull` (REST route) also reads the server catalogues `GET /notebookTopic` and `GET /expenseCategory`
+  into MEMOTYPE and COSTTYPE, and the working copy always has the TASKPROC, TASKMEMO and PROJCOST tables.
+- The `p6_eppm_push` dry run carries a risk summary: `risk.low` (steps, notes, expenses: P6 does not
+  reschedule from them), `risk.medium` (WBS nodes, activities, relationships, assignments) and `risk.high`
+  (a deleted activity or WBS node), plus `reschedule_needed` (any medium or high call).
+- `p6_update_steps`, `p6_update_notebooks` and `p6_update_expenses` are now EPPM edit tools
+  (`EPPM_EDIT_TOOLS`, 22 in total); their refusal text on an EPPM copy is gone. New tool messages in the
+  source text (English) with Chinese and French translations; 1746 templates, 0 problems.
+
+### Fixed
+
+- Text of steps, notebook notes and expenses is compared and sent without CR / LF: the EPPM XER export drops
+  them, which made a conflict check report a false conflict on an unchanged notebook note.
+
 ## [4.7.0] - 2026-12-23
 
 4.7.0: WBS nodes can be created, renamed, recoded, reordered, moved and deleted with the tools, in the standalone
