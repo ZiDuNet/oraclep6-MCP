@@ -1,6 +1,10 @@
 """Push of the pending changes of a working copy to the P6 EPPM server (docs/EPPM_PLAN.md section 4).
 
 What is sent, as measured on P6 EPPM 25.12 and on the 25.x test server (docs/EPPM_PLAN.md section 14):
+- WBS nodes: POST /wbs (a new node), PUT /wbs (edited Code, Name, SequenceNumber, or ParentObjectId for a move),
+  DELETE /wbs?ObjectId= (an empty node: the server deletes a node's children with it, so the plan refuses while
+  the server still has child nodes or activities in it that this push does not itself remove first; children are
+  deleted before their parent);
 - activities: PUT /activity (edited fields, a WBS move), POST /activity (a new activity), DELETE /activity
   (a deleted activity, with what P6 hangs on it);
 - relationships: POST, PUT and DELETE /relationship;
@@ -11,13 +15,15 @@ sent. The server has no optimistic lock (a stale LastUpdateDate is accepted), so
 object is read live just before the push and compared with the value pulled:
   live = pulled -> the call is sent; live = local -> already done (nothing sent); else -> conflict, and the whole
   push is refused until the user pulls again (or drops the local change).
-REST has no transaction: the calls go in a fixed order (relationship and assignment deletes, activity updates and
-creations, relationship creations and updates, assignment creations and updates, activity deletes), one object per
-call, and the first failure stops the push. A journal line per call (`push_<stamp>.jsonl` beside the working copy)
+REST has no transaction: the calls go in a fixed order (relationship and assignment deletes, WBS creations,
+activity updates and creations, relationship creations and updates, assignment creations and updates, WBS
+updates, activity deletes, WBS deletes), one object per call, and the first failure stops the push. A journal line
+per call (`push_<stamp>.jsonl` beside the working copy)
 records what reached the server; a new push sends the rest, since the pushed edits no longer count as pending.
 An object added locally carries a local id (store.LOCAL_ID_BASE). The server answers its creation with the new
 ObjectId; later calls of the same push that name it (a relationship or an assignment of the new activity) are sent
-with the server's id, and remap() writes the server ids into the working copy once the push is done.
+with the server's id (a WBS node of a new activity, the parent of a new child node or WBS move), and remap()
+writes the server ids into the working copy once the push is done.
 """
 
 from __future__ import annotations
@@ -31,11 +37,12 @@ from p6mcp.eppm import mapping
 from p6mcp.messages import _join, _t
 
 # the order of the calls: deletes that free logic and units first, then edits, creations, and activity deletes last
-ORDER = (("TASKPRED", "delete"), ("TASKRSRC", "delete"), ("TASK", "update"), ("TASK", "create"),
-         ("TASKPRED", "create"), ("TASKPRED", "update"), ("TASKRSRC", "create"), ("TASKRSRC", "update"),
-         ("TASK", "delete"))
-ENTITY = {"TASK": "activity", "TASKPRED": "relationship", "TASKRSRC": "resourceAssignment"}
-SPEC = {"TASK": mapping.ACTIVITY, "TASKPRED": mapping.RELATIONSHIP, "TASKRSRC": mapping.ASSIGNMENT}
+ORDER = (("TASKPRED", "delete"), ("TASKRSRC", "delete"), ("PROJWBS", "create"), ("TASK", "update"),
+         ("TASK", "create"), ("TASKPRED", "create"), ("TASKPRED", "update"), ("TASKRSRC", "create"),
+         ("TASKRSRC", "update"), ("PROJWBS", "update"), ("TASK", "delete"), ("PROJWBS", "delete"))
+ENTITY = {"TASK": "activity", "TASKPRED": "relationship", "TASKRSRC": "resourceAssignment", "PROJWBS": "wbs"}
+SPEC = {"TASK": mapping.ACTIVITY, "TASKPRED": mapping.RELATIONSHIP, "TASKRSRC": mapping.ASSIGNMENT,
+        "PROJWBS": mapping.WBS}
 # local column -> REST field, for the columns the edit tools write (others are recomputed by P6: rollups, costs)
 PUSHED = {
     "TASK": {"task_name": "Name", "target_drtn_hr_cnt": "PlannedDuration", "remain_drtn_hr_cnt": "RemainingDuration",
@@ -47,6 +54,8 @@ PUSHED = {
     "TASKRSRC": {"target_qty": "PlannedUnits", "act_reg_qty": "ActualRegularUnits", "remain_qty": "RemainingUnits",
                  "target_qty_per_hr": "PlannedUnitsPerTime", "remain_qty_per_hr": "RemainingUnitsPerTime",
                  "rsrc_id": "ResourceObjectId", "role_id": "RoleObjectId", "rsrc_type": "ResourceType"},
+    "PROJWBS": {"wbs_short_name": "Code", "wbs_name": "Name", "parent_wbs_id": "ParentObjectId",
+                "seq_num": "SequenceNumber"},
 }
 # local column -> REST field of the body that creates an object (POST /activity, POST /resourceAssignment). Values
 # the local creation leaves empty are not sent: the server fills P6's defaults.
@@ -61,6 +70,8 @@ CREATE = {
                  ("target_qty", "PlannedUnits"), ("remain_qty", "RemainingUnits"),
                  ("act_reg_qty", "ActualRegularUnits"), ("target_qty_per_hr", "PlannedUnitsPerTime"),
                  ("remain_qty_per_hr", "RemainingUnitsPerTime")),
+    "PROJWBS": (("wbs_short_name", "Code"), ("wbs_name", "Name"), ("parent_wbs_id", "ParentObjectId"),
+                ("seq_num", "SequenceNumber")),
 }
 TEXT = {  # P6 code -> the REST text
     "pred_type": {"PR_FS": "Finish to Start", "PR_SS": "Start to Start", "PR_FF": "Finish to Finish",
@@ -77,14 +88,15 @@ TEXT = {  # P6 code -> the REST text
     "complete_pct_type": {"CP_Phys": "Physical", "CP_Drtn": "Duration", "CP_Units": "Units"},
     "rsrc_type": {"RT_Labor": "Labor", "RT_Equip": "Nonlabor", "RT_Mat": "Material"},
 }
-ID_FIELD = {"TASK": "ObjectId", "TASKPRED": "ObjectId", "TASKRSRC": "ObjectId"}
+ID_FIELD = {"TASK": "ObjectId", "TASKPRED": "ObjectId", "TASKRSRC": "ObjectId", "PROJWBS": "ObjectId"}
 # where the ObjectId the server gives a created object goes in the working copy: (table, column)
 REMAP = {"TASK": (("TASK", "task_id"), ("TASKPRED", "task_id"), ("TASKPRED", "pred_task_id"),
                   ("TASKRSRC", "task_id"), ("TASKACTV", "task_id"), ("TASKMEMO", "task_id"),
                   ("TASKPROC", "task_id"), ("PROJCOST", "task_id")),
          "TASKPRED": (("TASKPRED", "task_pred_id"),),
          "TASKRSRC": (("TASKRSRC", "taskrsrc_id"), ("TRSRCFIN", "taskrsrc_id"), ("RSRCHOUR", "taskrsrc_id"),
-                      ("ASGNMNTACAT", "taskrsrc_id"))}
+                      ("ASGNMNTACAT", "taskrsrc_id")),
+         "PROJWBS": (("PROJWBS", "wbs_id"), ("PROJWBS", "parent_wbs_id"), ("TASK", "wbs_id"))}
 
 
 class PushError(ValueError):
@@ -131,6 +143,10 @@ def _label(c: dict) -> str:
         return _t("activity {code}", code=lb.get("task_code", c["keys"]))
     if c["table"] == "TASKPRED":
         return _t("relationship {pred} -> {succ}", pred=lb.get("predecessor", "?"), succ=lb.get("successor", "?"))
+    if c["table"] == "PROJWBS":
+        code = lb.get("wbs_short_name") or c["keys"].get("wbs_id")
+        return (_t("WBS {code} '{name}'", code=code, name=lb["wbs_name"]) if lb.get("wbs_name")
+                else _t("WBS {code}", code=code))
     code, who = str(lb.get("task_code", "")).strip(), str(lb.get("resource") or lb.get("role") or "").strip()
     if code and who:
         return _t("assignment {code} {who}", code=code, who=who)
@@ -181,6 +197,28 @@ def _plan_create(sess, table: str, c: dict, item: dict, calls: list, done: list,
     body, unsent = _create_body(table, c)
     if unsent:
         item["not_sent"] = unsent
+    if table == "PROJWBS":
+        if c.get("proj_id") is None:
+            conflicts.append(dict(item, reason=_t("the new WBS names no project")))
+            return
+        body["ProjectObjectId"] = int(c["proj_id"])
+        missing = [f for f in ("ProjectObjectId", "ParentObjectId", "Code", "Name") if body.get(f) in (None, "")]
+        if missing:
+            conflicts.append(dict(item, reason=_t("the new WBS lacks {fields}", fields=", ".join(missing))))
+            return
+        code = str(body["Code"])
+        if "'" not in code:  # a quote cannot be written in the filter of the duplicate check
+            rows = sess.read("wbs", ["ObjectId", "Code", "ParentObjectId"],
+                             f"ProjectObjectId :eq: {body['ProjectObjectId']} :and: Code :eq: '{code}'")
+            hit = next((r for r in rows if r.get("Code") == code
+                        and str(r.get("ParentObjectId")) == str(body["ParentObjectId"])), None)
+            if hit:
+                conflicts.append(dict(item, reason=_t("a WBS with code {code} already exists under the same parent on "
+                                                      "the server (ObjectId {oid})", code=code,
+                                                      oid=hit.get("ObjectId"))))
+                return
+        calls.append(dict(item, method="POST", path="/wbs", body=[body]))
+        return
     if table == "TASK":
         if c.get("proj_id") is not None:
             body["ProjectObjectId"] = int(c["proj_id"])
@@ -236,6 +274,31 @@ def plan(sess, changes: list[dict], local_base: int) -> dict:
             chunk = ids[i:i + 100]
             for r in sess.read(ENTITY[table], fields, " :or: ".join(f"ObjectId :eq: {x}" for x in chunk)):
                 live[(table, int(r["ObjectId"]))] = r
+    # What this push itself takes out of a WBS node before the node's DELETE is sent (ORDER: assignment and
+    # relationship deletes, WBS and activity creations, activity moves, WBS moves, then activity deletes, then WBS
+    # deletes): a node whose children and activities are all removed by those earlier calls is empty on the server
+    # by the time its own DELETE runs.
+    gone_task = {int(c["keys"]["task_id"]) for c in todo if c["table"] == "TASK" and c["action"] == "delete"}
+    left_task = {int(c["keys"]["task_id"]) for c in todo if c["table"] == "TASK" and c["action"] == "update"
+                 and c["fields"].get("wbs_id", {}).get("local") is not None}
+    gone_wbs = {int(c["keys"]["wbs_id"]) for c in todo if c["table"] == "PROJWBS" and c["action"] == "delete"}
+    left_wbs = {int(c["keys"]["wbs_id"]) for c in todo if c["table"] == "PROJWBS" and c["action"] == "update"
+                and c["fields"].get("parent_wbs_id", {}).get("local") is not None}
+    # WBS deletes go children first: P6 EPPM removes a node's descendants together with the node, so a parent's
+    # DELETE sent first would take the children's DELETEs with it. _depth counts the ancestors also being deleted.
+    wbs_parent = {w: int(r["ParentObjectId"]) for (t, w), r in live.items()
+                  if t == "PROJWBS" and w in gone_wbs and str(r.get("ParentObjectId") or "").isdigit()}
+
+    def _depth(w: int) -> int:
+        n, seen = 0, set()
+        while w in wbs_parent and w not in seen:
+            seen.add(w)
+            w = wbs_parent[w]
+            n += w in gone_wbs
+        return n
+
+    todo = sorted(todo, key=lambda c: -_depth(int(c["keys"]["wbs_id"]))
+                  if c["table"] == "PROJWBS" and c["action"] == "delete" else 0)
     calls, done, conflicts = [], [], []
     for table, action in ORDER:
         for c in (c for c in todo if c["table"] == table and c["action"] == action):
@@ -261,6 +324,20 @@ def plan(sess, changes: list[dict], local_base: int) -> dict:
                 else:
                     conflicts.append(dict(item, reason=_t("no longer on the server (or not readable by this user)")))
                 continue
+            if action == "delete" and table == "PROJWBS":
+                # P6 EPPM deletes a WBS node's children with it (measured on the test server): refuse while the
+                # server still holds child nodes or activities in the node that the copy may not know of yet, or
+                # that this push does not itself remove in an earlier call (children are deleted before their
+                # parent, see the sort above; activities are moved or deleted before any WBS delete).
+                kids = [r for r in sess.read("wbs", ["ObjectId"], f"ParentObjectId :eq: {oid}")
+                        if int(r["ObjectId"]) not in gone_wbs and int(r["ObjectId"]) not in left_wbs]
+                acts = [r for r in sess.read("activity", ["ObjectId"], f"WBSObjectId :eq: {oid}")
+                        if int(r["ObjectId"]) not in gone_task and int(r["ObjectId"]) not in left_task]
+                if kids or acts:
+                    conflicts.append(dict(item, reason=_t("the WBS holds {n} child node(s) and {m} activities on the "
+                                                          "server now: P6 EPPM would delete them with it", n=len(kids),
+                                                          m=len(acts))))
+                    continue
             diffs, already = [], True
             for col, f in (fields.items() if action != "delete" else PUSHED[table].items()):
                 fc = c["fields"].get(col)
@@ -315,11 +392,13 @@ def _created_id(answer: Any) -> Optional[int]:
 
 
 def _resolve(body: Optional[list], created: dict) -> Optional[list]:
-    """A call's body with the local ids of activities created earlier in this push replaced by the server's."""
+    """A call's body with the local ids of activities and WBS nodes created earlier in this push replaced by the
+    server's."""
     if not body or not created:
         return body
     new_tasks = {local: server for (table, local), server in created.items() if table == "TASK"}
-    if not new_tasks:
+    new_wbs = {local: server for (table, local), server in created.items() if table == "PROJWBS"}
+    if not new_tasks and not new_wbs:
         return body
     out = []
     for row in body:
@@ -328,6 +407,10 @@ def _resolve(body: Optional[list], created: dict) -> Optional[list]:
             v = row.get(k)
             if type(v) is int and v in new_tasks:
                 row[k] = new_tasks[v]
+        for k in ("WBSObjectId", "ParentObjectId"):
+            v = row.get(k)
+            if type(v) is int and v in new_wbs:
+                row[k] = new_wbs[v]
         out.append(row)
     return out
 

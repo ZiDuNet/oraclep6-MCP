@@ -35,9 +35,10 @@ STORE_VERSION = 3  # 2: the file is named after the profile (the edit log keys i
 # Rows created locally (a new relationship) get ids from here up, above every server ObjectId: the push sends them
 # as creations and maps them to the ObjectIds the server returns. Seeded in NEXTKEY for each LOCAL_KEYS table.
 LOCAL_ID_BASE = 2_000_000_000
-# activities, relationships and assignments the user adds locally get ids above the server's; the push creates
-# them on the server and writes the server's ObjectIds back (eppm.push.remap)
-LOCAL_KEYS = (("TASKPRED", "task_pred_id"), ("TASK", "task_id"), ("TASKRSRC", "taskrsrc_id"))
+# WBS nodes, activities, relationships and assignments the user adds locally get ids above the server's; the push
+# creates them on the server and writes the server's ObjectIds back (eppm.push.remap)
+LOCAL_KEYS = (("TASKPRED", "task_pred_id"), ("TASK", "task_id"), ("TASKRSRC", "taskrsrc_id"),
+              ("PROJWBS", "wbs_id"))
 BATCH = 1000
 
 # (table, WHERE clause with {S} = the pulled project ids, optional table)

@@ -60,6 +60,7 @@ TOOL_KIND: dict[str, str] = {
     "p6_import_progress": WRITE,  # a progress update read from a CSV or Excel file (the p6_update_activities path)
     "p6_add_relationships": WRITE, "p6_update_relationships": WRITE, "p6_delete_relationships": WRITE,
     "p6_create_eps": WRITE, "p6_import_xer": WRITE,
+    "p6_create_wbs": WRITE, "p6_update_wbs": WRITE,  # WBS nodes: add, rename, recode, reorder, move
     "p6_set_schedule_options": WRITE, "p6_backup_database": WRITE,
     "p6_create_baseline": WRITE, "p6_set_baseline": WRITE,  # 4.1.0: baseline copy, project baseline
     "p6_update_calendar": WRITE,  # 4.1.0 (F6): exceptions, work week, hours per period of one calendar
@@ -71,6 +72,7 @@ TOOL_KIND: dict[str, str] = {
     "p6_xer_edit": WRITE, "p6_xer_write": WRITE, "p6_xer_transform": WRITE,
     # destructive
     "p6_delete_activity": DESTRUCTIVE, "p6_delete_project": DESTRUCTIVE, "p6_restore_backup": DESTRUCTIVE,
+    "p6_delete_wbs": DESTRUCTIVE,  # one WBS node, refused while anything still hangs on it
     "p6_eppm_push": DESTRUCTIVE,  # writes to the P6 EPPM server
     # PrimaPilot settings (p6_use_database: the data source of this server process only, never saved)
     "p6_shop_install": CONFIG, "p6_use_database": CONFIG,

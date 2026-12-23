@@ -92,6 +92,7 @@ from p6mcp.registry import (  # noqa: F401  (re-exported)
     UdfFilters, UdfNames, UdfOp, UdfValue, _version_kw, WhatIfEdit, WhatIfEdits, WhatIfOp, WindowDays, WindowWeeks,
     _wire, WRITE_DOC, XerTable, Year,
     ActType, NewActivities, NewActivity, _NewActKeys, NewLink, _NewLinkKeys,
+    NewWbsNode, NewWbsNodes, _NewWbsKeys, WbsEdit, WbsEdits, _WbsEditKeys, WbsRef,
 )
 from p6mcp.core.db import (  # noqa: F401  (re-exported)
     _act_from, _act_row, _act_view, _alive, _all_rows, _backup, _backup_dir, _backup_file, BACKUP_NAME,
@@ -220,6 +221,7 @@ from p6mcp.tools.writes import (  # noqa: F401  (re-exported)
 )
 from p6mcp.tools.writes import p6_move_activities, p6_update_activity_codes, p6_update_calendar  # noqa: F401
 from p6mcp.tools.writes import p6_update_expenses, p6_update_notebooks, p6_update_steps  # noqa: F401
+from p6mcp.tools.writes import p6_create_wbs, p6_update_wbs, p6_delete_wbs  # noqa: F401  (re-exported)
 from p6mcp.tools.progress import p6_import_progress  # noqa: F401  (re-exported)
 from p6mcp.tools.admin import (  # noqa: F401  (re-exported)
     p6_backup_database, p6_create_eps, p6_delete_project, p6_edit_log, p6_list_backups, p6_list_eps, p6_restore_backup,

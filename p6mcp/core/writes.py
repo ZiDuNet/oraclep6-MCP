@@ -20,7 +20,7 @@ from p6mcp.core.constants import (
 )
 from p6mcp.registry import (
     ActEdit, _ActEditKeys, AsgEdit, AsgNew, AsgRef, CodeEdit, LinkEdit, LinkNew, LinkRef, NewActivity, NewLink, _plan_gate, UdfEdit,
-    WbsMove,
+    NewWbsNode, WbsEdit, WbsMove,
 )
 from p6mcp.core.db import (
     _act_from, _alive, _backup, _cols, _connect, _days, _db_dt, _dict, _fmt_dt, _guard_write, _ids_sql, _insert, _next_key,
@@ -1546,6 +1546,261 @@ def _moves_next(res: dict, stale: bool) -> dict:
                          "WBS bands) follow at once; P6's summary tables only after Tools > Summarize.",
                          effect=res["schedule_effect"])
     return res
+
+
+# ----------------------------------------------------------------- WBS nodes: add, change, delete
+
+WBS_CODE_MAX = 40   # PROJWBS.WBS_SHORT_NAME is TEXT(40), as P6's WBS ID field
+WBS_NAME_MAX = 100  # PROJWBS.WBS_NAME is TEXT(100), as P6's WBS Name field
+WBS_SEQ_STEP = 10   # default sequence of a new node: after its last brother (P6 EPPM numbers them 10, 20, 30)
+WBS_CHANGE_COLS = ("wbs_short_name", "wbs_name", "parent_wbs_id", "seq_num")
+NEW_WBS_KEYS = set(NewWbsNode.__required_keys__) | set(NewWbsNode.__optional_keys__)
+WBS_EDIT_KEYS = set(WbsEdit.__required_keys__) | set(WbsEdit.__optional_keys__)
+
+
+def _wbs_text(v: Any, field: str, max_len: int) -> str:
+    if not isinstance(v, str) or not v.strip():
+        raise ValueError(_t("{field} is required", field=field))
+    s = v.strip()
+    if any(ord(ch) < 32 for ch in s):
+        raise ValueError(_t("{field} {value!r}: no tabs or line breaks", field=field, value=v))
+    if len(s) > max_len:
+        raise ValueError(_t("{field} has {n} characters, P6 takes at most {max}", field=field, n=len(s), max=max_len))
+    return s
+
+
+def _wbs_code(v: Any, sep: str) -> str:
+    """A WBS ID (wbs_short_name): no separator of the WBS codes in it (p6_list_wbs joins the codes with it)."""
+    code = _wbs_text(v, "wbs_code", WBS_CODE_MAX)
+    if sep in code:
+        raise ValueError(_t("WBS code {code!r} contains the name separator {sep!r}: p6_list_wbs joins WBS codes "
+                            "with it. Choose a code without it.", code=code, sep=sep))
+    return code
+
+
+def _wbs_seq(v: Any) -> int:
+    if isinstance(v, bool) or not isinstance(v, (int, float)) or v < 0 or int(v) != v:
+        raise ValueError(_t("sequence must be a whole number 0 or more"))
+    return int(v)
+
+
+def _wbs_next_id(con) -> int:
+    """Next PROJWBS id from NEXTKEY. On a P6 EPPM working copy pulled before this version seeded the counter, it
+    starts above the server's ids (eppm.store.LOCAL_ID_BASE), as a fresh pull does."""
+    if _state.SETTINGS.eppm and not con.execute(
+            "SELECT 1 FROM NEXTKEY WHERE lower(key_name) = 'projwbs_wbs_id'").fetchone():
+        from p6mcp.eppm.store import LOCAL_ID_BASE
+        con.execute("INSERT INTO NEXTKEY (key_name, key_seq_num) VALUES ('projwbs_wbs_id', ?)", (LOCAL_ID_BASE,))
+    return _next_key(con, "PROJWBS", "wbs_id")
+
+
+class _WbsCtx:
+    """The WBS tree of one project inside a write transaction: lookups by code or unique name, kept in step with
+    the nodes this call adds, renames and moves, so that a later item of the same call sees them."""
+
+    def __init__(self, con, project: str):
+        self.con, self.project = con, project
+        self.pid = _project_id(con, project)
+        self.sep = _name_sep(con, self.pid)
+        self.nodes = _wbs_tree(con, self.pid, self.sep)
+        if not self.nodes:
+            raise ValueError(_t("{project} has no project WBS node: P6 cannot hold a WBS there", project=project))
+        self.by_id = {n["wbs_id"]: n for n in self.nodes}
+
+    def find(self, wbs: Any) -> dict:
+        return _wbs_find(self.con, self.nodes, self.pid, self.project, wbs)
+
+    def editable(self, wbs: Any) -> dict:
+        """A WBS node below the project node (the project node is the project itself, not a WBS to change)."""
+        n = self.find(wbs)
+        if n["depth"] == 0:
+            raise ValueError(_t("WBS {code!r} is the project node: it cannot be changed or deleted here. Name a WBS "
+                                "node below it.", code=n["wbs_code"]))
+        return n
+
+    def subtree(self, wid: int) -> list[dict]:
+        out, i = [self.by_id[wid]], 0
+        while i < len(out):
+            n = out[i]
+            i += 1
+            out += [c for c in self.nodes if c["parent_wbs_id"] == n["wbs_id"]]
+        return out
+
+    def brother_code_taken(self, parent_id: int, code: str, skip: Optional[int] = None) -> bool:
+        """Another node under the same parent already has this WBS ID (case ignored, as P6)."""
+        key = code.casefold()
+        return any(n["parent_wbs_id"] == parent_id and n["wbs_id"] != skip
+                   and (n["wbs_short_name"] or "").casefold() == key for n in self.nodes)
+
+    def recode(self) -> None:
+        """Recompute wbs_code and depth of every node from the project node down (after a rename or a move)."""
+        root, kids = self.nodes[0], {}
+        for n in self.nodes[1:]:
+            kids.setdefault(n["parent_wbs_id"], []).append(n)
+        root["wbs_code"], root["depth"] = root["wbs_short_name"], 0
+        stack = [root]
+        while stack:
+            p = stack.pop()
+            for c in kids.get(p["wbs_id"], []):
+                c["wbs_code"] = p["wbs_code"] + self.sep + (c["wbs_short_name"] or "")
+                c["depth"] = p["depth"] + 1
+                stack.append(c)
+
+
+def _wbs_add(con, ctx: _WbsCtx, it: Any) -> dict:
+    """Insert one new WBS node (a NewWbsNode) under its parent on an open write connection: the project node when
+    parent is left out, else a node of the project by code or unique name (also one added earlier in this call).
+    Returns {plan, log, projects, wbs_id, wbs_code, wbs_short_name, wbs_name, parent_wbs_code, sequence}."""
+    if not isinstance(it, Mapping):
+        raise ValueError(_t("an item must be an object with wbs_code and wbs_name"))
+    bad = sorted(set(it) - NEW_WBS_KEYS)
+    if bad:
+        raise ValueError(_t("unknown key(s) {bad}; allowed: {allowed}", bad=bad, allowed=sorted(NEW_WBS_KEYS)))
+    code = _wbs_code(it.get("wbs_code"), ctx.sep)
+    name = _wbs_text(it.get("wbs_name"), "wbs_name", WBS_NAME_MAX)
+    parent = ctx.nodes[0] if it.get("parent") is None else ctx.find(it.get("parent"))
+    if ctx.brother_code_taken(parent["wbs_id"], code):
+        raise ValueError(_t("WBS code {code!r} is already used under {parent} in {project}: a WBS ID is unique "
+                            "among brothers.", code=code, parent=parent["wbs_code"], project=ctx.project))
+    seq = _wbs_seq(it["sequence"]) if it.get("sequence") is not None else None
+    prow = con.execute("SELECT * FROM PROJWBS WHERE wbs_id = ?", (parent["wbs_id"],)).fetchone()
+
+    def inherit(col: str, default: Any = None) -> Any:
+        return prow[col] if prow is not None and col in prow.keys() and prow[col] is not None else default
+
+    if seq is None:
+        top = con.execute("SELECT MAX(seq_num) FROM PROJWBS WHERE proj_id = ? AND parent_wbs_id = ?"
+                          + _alive(con, "PROJWBS"), (ctx.pid, parent["wbs_id"])).fetchone()[0]
+        seq = int(top or 0) + WBS_SEQ_STEP
+    wid = _wbs_next_id(con)
+    row = {"wbs_id": wid, "proj_id": ctx.pid, "parent_wbs_id": parent["wbs_id"], "wbs_short_name": code,
+           "wbs_name": name, "seq_num": seq, "proj_node_flag": "N", "sum_data_flag": inherit("sum_data_flag", "Y"),
+           "status_code": inherit("status_code", "WS_Open"), "obs_id": inherit("obs_id"),
+           "est_wt": inherit("est_wt", 1.0), "ev_compute_type": inherit("ev_compute_type", "EC_Cmp_pct"),
+           "ev_user_pct": inherit("ev_user_pct"), "ev_etc_user_value": inherit("ev_etc_user_value"),
+           "ev_etc_compute_type": inherit("ev_etc_compute_type"),
+           "indep_remain_total_cost": inherit("indep_remain_total_cost"),
+           "guid": _guid(), **_stamp_cols(con, "PROJWBS", _now_str(con), create=True)}
+    _insert(con, "PROJWBS", row)
+    node = {"wbs_id": wid, "parent_wbs_id": parent["wbs_id"], "depth": parent["depth"] + 1,
+            "wbs_code": parent["wbs_code"] + ctx.sep + code, "wbs_short_name": code, "wbs_name": name}
+    ctx.nodes.append(node)
+    ctx.by_id[wid] = node
+    after = {"wbs_short_name": code, "wbs_name": name, "parent_wbs_id": parent["wbs_id"], "seq_num": seq}
+    plan = _t("Add WBS {code} '{name}' under {parent} (wbs_id {id})", code=node["wbs_code"], name=name,
+              parent=parent["wbs_code"], id=wid)
+    log = [{"operation": "add_wbs", "proj_id": ctx.pid, "table": "PROJWBS",
+            "keys": {"wbs_id": wid, "wbs_short_name": code, "wbs_name": name, "parent_wbs_id": parent["wbs_id"]},
+            "before": None, "after": after, "summary": plan}]
+    return {"plan": plan, "log": log, "projects": [], "wbs_id": wid, "wbs_code": node["wbs_code"],
+            "wbs_short_name": code, "wbs_name": name, "parent_wbs_code": parent["wbs_code"], "sequence": seq}
+
+
+def _wbs_edit(con, ctx: _WbsCtx, it: Any) -> dict:
+    """Change one WBS node (a WbsEdit): a new wbs_code and/or wbs_name, another sequence among its brothers, and/or
+    another parent (the node moves there with its subtree; no cycle). Returns {plan, log, projects, wbs_id,
+    wbs_code, wbs_short_name, wbs_name, parent_wbs_code, sequence, wbs_summaries}; _Refused when nothing changes.
+    Dates depend on the parent only through WBS summary activities (TT_WBS): the project is stale when one sits
+    in the old or the new parent or above them."""
+    if not isinstance(it, Mapping):
+        raise ValueError(_t("an item must be an object with wbs and what to change"))
+    bad = sorted(set(it) - WBS_EDIT_KEYS)
+    if bad:
+        raise ValueError(_t("unknown key(s) {bad}; allowed: {allowed}", bad=bad, allowed=sorted(WBS_EDIT_KEYS)))
+    node = ctx.editable(it.get("wbs"))
+    wid, old_code = node["wbs_id"], node["wbs_code"]
+    cur = con.execute("SELECT * FROM PROJWBS WHERE wbs_id = ?", (wid,)).fetchone()
+    if cur is None:
+        raise ValueError(_t("WBS {code} is no longer in the working copy", code=old_code))
+    new_code = _wbs_code(it["wbs_code"], ctx.sep) if it.get("wbs_code") is not None else cur["wbs_short_name"]
+    new_name = _wbs_text(it["wbs_name"], "wbs_name", WBS_NAME_MAX) if it.get("wbs_name") is not None else cur["wbs_name"]
+    new_parent = ctx.find(it["parent"])["wbs_id"] if it.get("parent") is not None else cur["parent_wbs_id"]
+    new_seq = _wbs_seq(it["sequence"]) if it.get("sequence") is not None else cur["seq_num"]
+    if new_parent != cur["parent_wbs_id"]:
+        if new_parent in {n["wbs_id"] for n in ctx.subtree(wid)}:
+            raise ValueError(_t("WBS {code} cannot move under itself or under one of its own descendants ({target})",
+                                code=old_code, target=ctx.by_id[new_parent]["wbs_code"]))
+    if (new_code != cur["wbs_short_name"] or new_parent != cur["parent_wbs_id"]) \
+            and ctx.brother_code_taken(new_parent, new_code, skip=wid):
+        raise ValueError(_t("WBS code {code!r} is already used under {parent} in {project}: a WBS ID is unique "
+                            "among brothers.", code=new_code, parent=ctx.by_id[new_parent]["wbs_code"],
+                            project=ctx.project))
+    sets: dict[str, Any] = {}
+    if new_code != cur["wbs_short_name"]:
+        sets["wbs_short_name"] = new_code
+    if new_name != cur["wbs_name"]:
+        sets["wbs_name"] = new_name
+    if new_parent != cur["parent_wbs_id"]:
+        sets["parent_wbs_id"] = new_parent
+    if new_seq != cur["seq_num"]:
+        sets["seq_num"] = new_seq
+    if not sets:
+        raise _Refused(_t("Nothing to change: WBS {code} already has these values.", code=old_code))
+    old_parent, moved = cur["parent_wbs_id"], "parent_wbs_id" in sets
+    full_sets = {**sets, **_stamp_cols(con, "PROJWBS", _now_str(con), create=False)}
+    con.execute(f"UPDATE PROJWBS SET {', '.join(k + ' = ?' for k in full_sets)} WHERE wbs_id = ?",
+                [*full_sets.values(), wid])
+    node["wbs_short_name"], node["wbs_name"], node["parent_wbs_id"] = new_code, new_name, new_parent
+    if "wbs_short_name" in sets or moved:
+        ctx.recode()
+    spans = _wbs_summaries(con, ctx.pid, ctx.nodes, [old_parent, new_parent]) if moved else []
+    changed = [k for k in WBS_CHANGE_COLS if k in sets]
+    before = {k: cur[k] for k in changed}
+    after = {k: sets[k] for k in changed}
+    plan = _t("Change WBS {code}: {items}", code=old_code,
+              items=", ".join(f"{k} {before[k]!r} -> {after[k]!r}" for k in after))
+    if spans:
+        plan = _join("; ", [plan, _t("WBS summary activities to reschedule: {summaries}",
+                                     summaries=", ".join(spans[:10]))])
+    log = [{"operation": "update_wbs", "proj_id": ctx.pid, "table": "PROJWBS",
+            "keys": {"wbs_id": wid, "wbs_short_name": new_code, "wbs_name": new_name, "parent_wbs_id": new_parent},
+            "before": before, "after": after, "summary": plan}]
+    return {"plan": plan, "log": log, "projects": [ctx.pid] if spans else [], "wbs_id": wid,
+            "wbs_code": node["wbs_code"], "wbs_short_name": new_code, "wbs_name": new_name,
+            "parent_wbs_code": ctx.by_id[new_parent]["wbs_code"], "sequence": new_seq, "wbs_summaries": spans}
+
+
+def _wbs_remove(con, ctx: _WbsCtx, wbs: Any) -> dict:
+    """Delete one empty WBS node: no child node, no activity (any status, any type) and no other row naming it
+    (memos, documents, budgets, steps, resources, issues ...), so that nothing is left orphaned or cascaded away.
+    Returns {plan, log, projects, wbs_id, wbs_code}. The log keeps the whole row (restore snapshot)."""
+    node = ctx.editable(wbs)
+    wid, code = node["wbs_id"], node["wbs_code"]
+    kids = [n["wbs_code"] for n in ctx.nodes if n["parent_wbs_id"] == wid]
+    if kids:
+        raise ValueError(_t("WBS {code} has child nodes ({kids}): delete or move them first.", code=code,
+                            kids=", ".join(kids[:10])))
+    tasks = [r[0] for r in con.execute("SELECT task_code FROM TASK WHERE wbs_id = ?" + _alive(con, "TASK")
+                                       + " ORDER BY task_code, task_id", (wid,))]
+    if tasks:
+        raise ValueError(_t("WBS {code} holds {n} activities ({codes}): move or delete them first.", code=code,
+                            n=len(tasks), codes=", ".join(tasks[:20])))
+    deps = {}
+    for t in [r[0] for r in con.execute("SELECT name FROM sqlite_master WHERE type = 'table' ORDER BY name")]:
+        if t.lower() == "projwbs" or "wbs_id" not in _cols(con, t):
+            continue
+        try:
+            n = con.execute(f'SELECT COUNT(*) FROM "{t}" WHERE wbs_id = ?', (wid,)).fetchone()[0]
+        except sqlite3.Error:
+            continue
+        if n:
+            deps[t] = n
+    if deps:
+        raise ValueError(_t("WBS {code} is named by other rows ({deps}): remove what hangs on it in P6 first.",
+                            code=code, deps=", ".join(f"{t} {n}" for t, n in sorted(deps.items()))))
+    row = con.execute("SELECT * FROM PROJWBS WHERE wbs_id = ?", (wid,)).fetchone()
+    if row is None:
+        raise ValueError(_t("WBS {code} is no longer in the working copy", code=code))
+    full = {k: row[k] for k in row.keys()}
+    con.execute("DELETE FROM PROJWBS WHERE wbs_id = ?", (wid,))
+    ctx.nodes.remove(node)
+    ctx.by_id.pop(wid, None)
+    plan = _t("Delete WBS {code} '{name}' (wbs_id {id})", code=code, name=full.get("wbs_name"), id=wid)
+    log = [{"operation": "delete_wbs", "proj_id": ctx.pid, "table": "PROJWBS",
+            "keys": {"wbs_id": wid, "wbs_short_name": full.get("wbs_short_name"),
+                     "wbs_name": full.get("wbs_name"), "parent_wbs_id": full.get("parent_wbs_id")},
+            "before": {**full, "full": full}, "after": None, "summary": plan}]
+    return {"plan": plan, "log": log, "projects": [], "wbs_id": wid, "wbs_code": code}
 
 
 # ----------------------------------------------------------------- delete one activity

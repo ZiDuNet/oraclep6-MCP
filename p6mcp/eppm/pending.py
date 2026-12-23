@@ -12,18 +12,19 @@ from __future__ import annotations
 import json
 from typing import Callable, Iterable, Optional
 
-# edit log operation -> what it does to its object. The push sends these (docs/EPPM_PLAN.md section 4): activity
-# edits and moves, new and deleted activities, relationships, resource assignments (new, deleted, edited, swapped;
-# the cost reprice that follows is P6's own arithmetic and is not sent).
+# edit log operation -> what it does to its object. The push sends these (docs/EPPM_PLAN.md section 4): WBS nodes
+# (new, edited, moved, deleted), activity edits and moves, new and deleted activities, relationships, resource
+# assignments (new, deleted, edited, swapped; the cost reprice that follows is P6's own arithmetic and is not sent).
 OPERATIONS = {"update_activity": "update", "update_assignment": "update", "update_udf": "set", "clear_udf": "delete",
               "add_relationship": "create", "update_relationship": "update", "delete_relationship": "delete",
               "add_activity": "create", "delete_activity": "delete", "move_activity": "update",
               "add_assignment": "create", "delete_assignment": "delete", "swap_assignment": "update",
-              "reprice_assignment": "update"}
+              "reprice_assignment": "update", "add_wbs": "create", "update_wbs": "update", "delete_wbs": "delete"}
 ID_KEYS = {"TASK": ("task_id",), "TASKPRED": ("task_pred_id",), "TASKRSRC": ("taskrsrc_id",),
-           "UDFVALUE": ("udf_type_id", "fk_id")}
-# labels kept for the user next to the ids (Activity IDs, resource, UDF name)
-LABEL_KEYS = ("task_code", "successor", "predecessor", "resource", "role", "udf", "label")
+           "UDFVALUE": ("udf_type_id", "fk_id"), "PROJWBS": ("wbs_id",)}
+# labels kept for the user next to the ids (Activity IDs, resource, UDF name, WBS ID and name)
+LABEL_KEYS = ("task_code", "successor", "predecessor", "resource", "role", "udf", "label", "wbs_short_name",
+              "wbs_name")
 # the other ids the push needs (a new relationship: its two activities and the predecessor's project)
 REF_KEYS = ("task_id", "pred_task_id", "pred_proj_id", "udf_type_id", "fk_id", "taskrsrc_id")
 
@@ -120,9 +121,13 @@ def net(entries: Iterable[dict], id_map: Optional[dict] = None) -> list[dict]:
             for f, v in o["local"].items():
                 if f.startswith("TASK."):  # rollups P6 recomputes from the assignment
                     continue
-                if action == "update" and _same(o["pulled"].get(f), v):
+                pulled = None if action == "create" else o["pulled"].get(f)
+                if o["table"] in ("TASK", "PROJWBS") and f in ("wbs_id", "parent_wbs_id"):
+                    # a WBS node a push has created on the server: what names it carries the server's ObjectId
+                    v, pulled = _mapped(v, "PROJWBS", id_map), _mapped(pulled, "PROJWBS", id_map)
+                if action == "update" and _same(pulled, v):
                     continue
-                fields[f] = {"pulled": None if action == "create" else o["pulled"].get(f), "local": v}
+                fields[f] = {"pulled": pulled, "local": v}
             if action == "update" and not fields:
                 continue  # every field back to its pulled value
         else:

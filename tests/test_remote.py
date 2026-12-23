@@ -54,7 +54,8 @@ class StubVerifier:
 
 # ----------------------------------------------------------------- policy
 
-EXPECTED_NEVER = {"p6_delete_activity", "p6_delete_project", "p6_eppm_push", "p6_restore_backup", "p6_shop_search",
+EXPECTED_NEVER = {"p6_delete_activity", "p6_delete_wbs",  # 4.7.0: deleting a WBS node, as destructive as an activity
+                  "p6_delete_project", "p6_eppm_push", "p6_restore_backup", "p6_shop_search",
                   "p6_shop_get", "p6_shop_install", "p6_use_database",
                   "p6_import_progress",  # reads a CSV or Excel file on the PC (the upload page takes an XER only)
                   # 4.5.0: editable XER workspaces read and write files on this PC

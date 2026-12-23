@@ -14,7 +14,8 @@ from p6mcp.core.details import _expense_set, _note_set, _step_set, _steps_physic
 from p6mcp.core.constants import ACT_LINKS_CAP, MAX_ROWS, STATUS_NAMES, TYPE_NAMES
 from p6mcp.registry import (
     ActEdits, CalDays, ExpenseEdits, ExpenseSet, NoteEdits, NoteSet, StepEdits, StepSet, CalWorkDays, HoursPer, WorkWeek, Year, ActivityId, ActSet, ActWhere, AsgEdits, AsgNews, AsgPick, AsgRefs, AsgSet, CodeSet, ExcludeCodes,
-    LinkEdits, LinkIds, LinkNews, LinkRefs, NewActivities, ProjectId, ResourceType, _tool, UdfEdits, UdfSet, WbsSet,
+    LinkEdits, LinkIds, LinkNews, LinkRefs, NewActivities, NewWbsNodes, ProjectId, ResourceType, _tool, UdfEdits, UdfSet,
+    WbsEdits, WbsRef, WbsSet,
 )
 from p6mcp.core.db import _alive, _cols, _connect, _now_str, _project_id, _task
 from p6mcp.core.props import _sched_options
@@ -27,7 +28,7 @@ from p6mcp.core.writes import (
     _side_effects, _sum_plan, _summaries_stale, _udf_next, _udf_set, _write_session,
 )
 from p6mcp.registry import CodeEdits, WbsMoves  # activity code values and WBS moves
-from p6mcp.core.writes import _act_move, _code_set, _codes_next, _moves_next
+from p6mcp.core.writes import _act_move, _code_set, _codes_next, _moves_next, _WbsCtx, _wbs_add, _wbs_edit, _wbs_remove
 from p6mcp.messages import _join, _t
 
 
@@ -336,6 +337,90 @@ def p6_move_activities(project: ProjectId, items: Optional[WbsMoves] = None, whe
         res = _batch_commit(con, b, confirm, _where_head(head, flt), backup, tail=_sum_plan(sums))
         res["summaries_stale"] = sums
         return _with_filter(_moves_next(res, bool(b["projects"])), flt)
+
+
+@_tool(annotations={"readOnlyHint": False, "destructiveHint": True, "idempotentHint": True, "openWorldHint": False})
+def p6_create_wbs(project: ProjectId, items: NewWbsNodes, confirm: bool = False) -> dict:
+    """Create WBS nodes (WBS elements) in one transaction (all or nothing), parents before children. Item:
+    {wbs_code (the WBS ID shown with the WBS, e.g. 'T3' or 'T3.1'; unique among its brothers, case ignored),
+    wbs_name, parent (a WBS code as p6_list_wbs shows it, with or without the leading Project ID, or a WBS name
+    unique in the project; default the project node; a node added earlier in the same call may be the parent),
+    sequence (order among the brothers: an integer 0 or more; default after the last one, in steps of 10)}.
+    In the working copy a new node copies the OBS, status and earned-value settings of its parent and holds no
+    activities yet: add them with p6_add_activities(wbs=...). items: one report per node (wbs_id, wbs_code,
+    parent_wbs_code, or the error). One edit log entry per node. At most 500 items. Adding nodes moves no
+    activity dates: no F9 is needed. On a P6 EPPM working copy the nodes are created on the server by
+    p6_eppm_push (POST /wbs) and take the ObjectId the server answers."""
+    items = _items_arg(items)
+    with _write_session(confirm) as (con, backup):
+        ctx = _WbsCtx(con, project)
+        b = _batch(con, items, lambda i, it: _wbs_add(con, ctx, it))
+        for rep, it in zip(b["items"], items, strict=False):
+            rep["item"] = it
+        sums = _summaries_stale(con, [(ctx.pid, None, None)])
+        head = (_t("Add 1 WBS node to {project}", project=project) if len(items) == 1 else
+                _t("Add {n} WBS nodes to {project}", n=len(items), project=project))
+        res = _batch_commit(con, b, confirm, head, backup, tail=_sum_plan(sums))
+        res["summaries_stale"] = sums
+        if res.get("applied"):
+            res["next"] = _t("WBS rollups (p6_list_wbs) show the new nodes at once. Add activities under them with "
+                             "p6_add_activities (wbs=...); the nodes themselves need no F9.")
+        return res
+
+
+@_tool(annotations={"readOnlyHint": False, "destructiveHint": True, "idempotentHint": True, "openWorldHint": False})
+def p6_update_wbs(project: ProjectId, items: WbsEdits, confirm: bool = False) -> dict:
+    """Rename, recode, reorder or move WBS nodes in one transaction (all or nothing). Item: {wbs (the node's WBS
+    code as p6_list_wbs shows it, with or without the leading Project ID, or a WBS name unique in the project);
+    then any of wbs_code (new WBS ID, unique among the node's brothers), wbs_name, parent (move the node, with its
+    subtree, under another WBS node of the same project: a code as p6_list_wbs shows it, a unique name, or the
+    project node) and sequence (order among the brothers: an integer 0 or more)}. The project node itself cannot
+    be changed; a node cannot move under itself or under one of its own descendants. items: one report per item
+    (the change, wbs_code, parent_wbs_code, wbs_summaries or the error). Dates depend on the WBS only through WBS
+    summary activities: only a move into or out of the span of one marks the project stale (F9; schedule_effect).
+    WBS rollups follow at once; P6's summary tables only after Tools > Summarize. One edit log entry per node.
+    At most 500 items. On a P6 EPPM working copy the edits reach the server with p6_eppm_push (PUT /wbs)."""
+    items = _items_arg(items)
+    with _write_session(confirm) as (con, backup):
+        ctx = _WbsCtx(con, project)
+        b = _batch(con, items, lambda i, it: _wbs_edit(con, ctx, it))
+        for rep, it in zip(b["items"], items, strict=False):
+            rep["item"] = it
+        sums = _summaries_stale(con, [(ctx.pid, None, None)])
+        head = (_t("Change 1 WBS node in {project}", project=project) if len(items) == 1 else
+                _t("Change {n} WBS nodes in {project}", n=len(items), project=project))
+        res = _batch_commit(con, b, confirm, head, backup, tail=_sum_plan(sums))
+        res["summaries_stale"] = sums
+        res["schedule_effect"] = (
+            _t("A WBS summary activity sits above the old or the new parent: press F9 in P6 to reschedule it.")
+            if b["projects"] else
+            _t("Dates do not depend on the WBS here (no WBS summary activity spans the old or the new parent): no F9 "
+               "needed."))
+        if res.get("applied"):
+            res["next"] = _t("Open P6 to see the WBS in its new place. {effect} WBS rollups (p6_list_wbs) follow at "
+                             "once; P6's summary tables only after Tools > Summarize.", effect=res["schedule_effect"])
+        return res
+
+
+@_tool(annotations={"readOnlyHint": False, "destructiveHint": True, "idempotentHint": True, "openWorldHint": False})
+def p6_delete_wbs(project: ProjectId, wbs: WbsRef, confirm: bool = False) -> dict:
+    """Delete one empty WBS node, as P6 does (hard delete). wbs: its WBS code as p6_list_wbs shows it (with or
+    without the leading Project ID), or a WBS name unique in the project. The project node cannot be deleted.
+    Refused while anything still hangs on the node: child nodes, activities (any status or type) or other rows
+    naming it (documents, memos, budgets, steps, resources, issues): move or delete those first. One edit log
+    entry (on a P6 EPPM working copy the delete is dropped with p6_eppm_discard like any pending change).
+    Destructive: the apply needs the confirmation text the dry run gives."""
+    with _write_session(confirm) as (con, backup):
+        ctx = _WbsCtx(con, project)
+        r = _wbs_remove(con, ctx, wbs)
+        sums = _summaries_stale(con, [(ctx.pid, None, None)])
+        plan = [r["plan"]]
+        if backup:
+            plan.append(_t("Backup: {path}", path=backup))
+        plan += _sum_plan(sums)
+        res = _commit(con, plan, confirm, projects=r["projects"], log=r["log"])
+        res["summaries_stale"] = sums
+        return res
 
 
 @_tool(annotations={"readOnlyHint": False, "destructiveHint": True, "idempotentHint": True, "openWorldHint": False})

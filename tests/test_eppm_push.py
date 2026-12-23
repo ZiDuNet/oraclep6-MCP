@@ -32,7 +32,8 @@ def live_objects(db) -> dict:
     out = {}
     for entity, table, spec in (("activity", "TASK", mapping.ACTIVITY), ("relationship", "TASKPRED",
                                                                           mapping.RELATIONSHIP),
-                                ("resourceAssignment", "TASKRSRC", mapping.ASSIGNMENT)):
+                                ("resourceAssignment", "TASKRSRC", mapping.ASSIGNMENT),
+                                ("wbs", "PROJWBS", mapping.WBS)):
         objs = {}
         for r in con.execute(f"SELECT * FROM {table}"):
             o = {}
@@ -789,3 +790,376 @@ def test_discard_puts_back_a_deleted_assignment_and_undoes_a_swap(push_env):
     assert stable(wc, "TASK") == before_task
     assert p6.call("p6_eppm_status", check_server=False)["pending"]["count"] == 0
     assert H.calls == []
+
+
+# ---- WBS nodes added, changed, moved or deleted in the working copy (push and discard)
+
+WBS_Q = "SELECT wbs_id, parent_wbs_id, wbs_short_name, wbs_name, seq_num FROM PROJWBS WHERE proj_id = 2 ORDER BY wbs_id"
+
+
+@pytest.mark.parametrize("scalar_id", [True, False], ids=["release25-string", "release26-array"])
+def test_push_creates_wbs_nodes_and_an_activity_under_them(push_env, scalar_id):
+    p6, H = push_env
+    H.scalar_id = scalar_id
+    wc = store.store_path("srv")
+    assert rows(wc, WBS_Q) == [(10, 1, "DEMO-A", "Demo project A", 0), (11, 10, "ENG", "Engineering", 1),
+                               (12, 10, "CON", "Construction", 2)]
+    assert p6.apply("p6_create_wbs", project="DEMO-A", items=[
+        {"wbs_code": "DES", "wbs_name": "Design"},
+        {"wbs_code": "CIV", "wbs_name": "Civil design", "parent": "DES"}])["applied"]
+    assert p6.apply("p6_add_activities", project="DEMO-A", items=[
+        {"task_code": "N100", "task_name": "Civil drawings", "wbs": "DES.CIV", "original_days": 5}])["applied"]
+    pend = p6.call("p6_eppm_status", check_server=False)["pending"]
+    assert pend["by_table"] == {"PROJWBS": {"create": 2}, "TASK": {"create": 1}}
+    assert [c["id"] for c in pend["changes"]] == ["PROJWBS:2000000000", "PROJWBS:2000000001", "TASK:2000000000"]
+    assert pend["changes"][0]["labels"] == {"wbs_short_name": "DES", "wbs_name": "Design"}
+    assert pend["changes"][1]["fields"]["parent_wbs_id"] == {"pulled": None, "local": 2000000000}
+    assert pend["changes"][2]["fields"]["wbs_id"] == {"pulled": None, "local": 2000000001}
+    dry = p6.call("p6_eppm_push")
+    assert not dry.get("would_refuse"), dry
+    assert dry["calls"] == 3
+    assert dry["would_do"] == [
+        "1. POST WBS DES 'Design' (DEMO-A): Code = 'DES', Name = 'Design', ParentObjectId = 10, SequenceNumber = 12",
+        "2. POST WBS CIV 'Civil design' (DEMO-A): Code = 'CIV', Name = 'Civil design', ParentObjectId = 2000000000, "
+        "SequenceNumber = 10",
+        "3. POST activity N100 (DEMO-A): Id = 'N100', Name = 'Civil drawings', Type = 'Task Dependent', WBSObjectId = "
+        "2000000001, CalendarObjectId = 1, PlannedDuration = 40.0, RemainingDuration = 40.0, DurationType = 'Fixed "
+        "Duration and Units/Time', PercentCompleteType = 'Duration', PhysicalPercentComplete = 0.0",
+    ]
+    _dry, out = push(p6)
+    assert out["applied"] and len(out["sent"]) == 3 and not out.get("failed")
+    assert [(m, e) for m, e, _b in H.calls] == [("POST", "wbs"), ("POST", "wbs"), ("POST", "activity")]
+    # the body of the second node names the ObjectId the server gave the first one, the activity names the second's
+    assert H.calls[0][2] == [{"Code": "DES", "Name": "Design", "ParentObjectId": 10, "SequenceNumber": 12,
+                              "ProjectObjectId": 2}]
+    assert H.calls[1][2][0]["ParentObjectId"] == 900001
+    assert H.calls[2][2][0]["WBSObjectId"] == 900002 and H.calls[2][2][0]["ProjectObjectId"] == 2
+    assert H.live["wbs"]["900001"]["Code"] == "DES" and H.live["wbs"]["900001"]["ParentObjectId"] == "10"
+    assert H.live["wbs"]["900002"]["ParentObjectId"] == "900001"
+    assert H.live["activity"]["900003"]["WBSObjectId"] == "900002"
+    assert out["new_ids"] == {"PROJWBS:2000000000": 900001, "PROJWBS:2000000001": 900002, "TASK:2000000000": 900003}
+    # the working copy now holds the server's ObjectIds everywhere, and nothing is pending
+    assert rows(wc, WBS_Q) == [(10, 1, "DEMO-A", "Demo project A", 0), (11, 10, "ENG", "Engineering", 1),
+                               (12, 10, "CON", "Construction", 2), (900001, 10, "DES", "Design", 12),
+                               (900002, 900001, "CIV", "Civil design", 10)]
+    assert rows(wc, f"SELECT COUNT(*) FROM PROJWBS WHERE wbs_id >= {store.LOCAL_ID_BASE} OR "
+                    f"parent_wbs_id >= {store.LOCAL_ID_BASE} OR "
+                    f"wbs_name = 'Civil design' AND wbs_id <> 900002") == [(0,)]
+    assert rows(wc, "SELECT task_id, wbs_id FROM TASK WHERE task_code = 'N100'") == [(900003, 900002)]
+    assert rows(wc, f"SELECT COUNT(*) FROM TASK WHERE task_id >= {store.LOCAL_ID_BASE}") == [(0,)]
+    assert p6.call("p6_eppm_status", check_server=False)["pending"]["count"] == 0
+    assert p6.call("p6_eppm_push")["refuse_reasons"] == ["No pending change to push."]
+    lines = [json.loads(x) for x in open(out["journal"], encoding="utf-8")]
+    assert [x["ok"] for x in lines] == [True] * 3 and [x.get("server_id") for x in lines] == [900001, 900002, 900003]
+    assert [x["label"] for x in lines] == ["WBS DES 'Design'", "WBS CIV 'Civil design'", "activity N100"]
+    # the pushed nodes are the ones the local tools read as pulled: renaming DES now is an ordinary update
+    assert p6.apply("p6_update_wbs", project="DEMO-A", items=[{"wbs": "DEMO-A.DES", "wbs_name": "Detailed design"}])[
+        "applied"]
+    dry = p6.call("p6_eppm_push")
+    assert not dry.get("would_refuse") and dry["calls"] == 1
+    assert dry["would_do"] == ["1. PUT WBS DES 'Detailed design' (DEMO-A): Name = 'Detailed design'"]
+    _dry, out = push(p6)
+    assert out["applied"] and [(m, e) for m, e, _b in H.calls][-1] == ("PUT", "wbs")
+    assert H.live["wbs"]["900001"]["Name"] == "Detailed design"
+    assert p6.call("p6_eppm_status", check_server=False)["pending"]["count"] == 0
+
+
+def test_push_wbs_create_conflict_and_plan_checks(push_env):
+    p6, H = push_env
+    H.live["wbs"]["800001"] = {"ObjectId": "800001", "ProjectObjectId": "2", "ParentObjectId": "10", "Code": "DES",
+                               "Name": "Existing design", "SequenceNumber": "15"}
+    assert p6.apply("p6_create_wbs", project="DEMO-A", items=[{"wbs_code": "DES", "wbs_name": "Design"}])["applied"]
+    dry = p6.call("p6_eppm_push")
+    assert dry["would_refuse"] and "confirmation_token" not in dry and dry["calls"] == 0
+    assert dry["conflicts"] == [{"what": "WBS DES 'Design'", "id": "PROJWBS:2000000000",
+                                 "why": "a WBS with code DES already exists under the same parent on the server "
+                                        "(ObjectId 800001)"}]
+    assert dry["refuse_reasons"] == ["conflict: WBS DES 'Design': a WBS with code DES already exists under the same "
+                                     "parent on the server (ObjectId 800001)"]
+    assert H.calls == [] and p6.call("p6_eppm_status", check_server=False)["pending"]["count"] == 1
+    # the checks of a new node before any call is planned (push._plan_create called directly)
+    from p6mcp.eppm import push as _push
+
+    class Sess:
+        def __init__(self, rows=()):
+            self.rows, self.reads = list(rows), []
+
+        def read(self, entity, fields, filt):
+            self.reads.append((entity, tuple(fields), filt))
+            return self.rows if entity == "wbs" else []
+
+    item = {"table": "PROJWBS", "action": "create", "object_id": 2000000000, "label": "WBS DES 'Design'"}
+    base = {"wbs_short_name": {"pulled": None, "local": "DES"}, "wbs_name": {"pulled": None, "local": "Design"},
+            "parent_wbs_id": {"pulled": None, "local": 10}}
+    calls, done, conflicts = [], [], []
+    _push._plan_create(Sess(), "PROJWBS", {"proj_id": None, "fields": dict(base)}, dict(item), calls, done,
+                       conflicts, store.LOCAL_ID_BASE)
+    assert conflicts == [{**item, "reason": "the new WBS names no project"}] and not calls
+    conflicts.clear()
+    _push._plan_create(Sess(), "PROJWBS", {"proj_id": 2, "fields": {"wbs_short_name": base["wbs_short_name"]}},
+                       dict(item), calls, done, conflicts, store.LOCAL_ID_BASE)
+    assert [c["reason"] for c in conflicts] == ["the new WBS lacks ParentObjectId, Name"] and not calls
+    conflicts.clear()
+    hit = Sess([{"ObjectId": "800001", "Code": "DES", "ParentObjectId": "10"}])
+    _push._plan_create(hit, "PROJWBS", {"proj_id": 2, "fields": dict(base)}, dict(item), calls, done, conflicts,
+                       store.LOCAL_ID_BASE)
+    assert [c["reason"] for c in conflicts] == ["a WBS with code DES already exists under the same parent on the "
+                                                "server (ObjectId 800001)"] and not calls
+    assert hit.reads == [("wbs", ("ObjectId", "Code", "ParentObjectId"),
+                          "ProjectObjectId :eq: 2 :and: Code :eq: 'DES'")]
+    conflicts.clear()
+    # same code under another parent on the server: no conflict, POST /wbs
+    other = Sess([{"ObjectId": "800001", "Code": "DES", "ParentObjectId": "12"}])
+    _push._plan_create(other, "PROJWBS", {"proj_id": 2, "fields": dict(base)}, dict(item), calls, done, conflicts,
+                       store.LOCAL_ID_BASE)
+    assert not conflicts and len(calls) == 1 and calls[0]["method"] == "POST" and calls[0]["path"] == "/wbs"
+    assert calls[0]["body"] == [{"Code": "DES", "Name": "Design", "ParentObjectId": 10, "ProjectObjectId": 2}]
+
+
+def test_push_updates_moves_and_deletes_wbs_nodes(push_env):
+    p6, H = push_env
+    assert p6.apply("p6_update_wbs", project="DEMO-A", items=[
+        {"wbs": "DEMO-A.CON", "wbs_name": "Construction renamed", "wbs_code": "CONS", "sequence": 7}])["applied"]
+    assert p6.apply("p6_update_wbs", project="DEMO-A", items=[
+        {"wbs": "DEMO-A.ENG", "parent": "DEMO-A.CONS"}])["applied"]
+    pend = p6.call("p6_eppm_status", check_server=False)["pending"]
+    assert pend["by_table"] == {"PROJWBS": {"update": 2}}
+    assert [c["id"] for c in pend["changes"]] == ["PROJWBS:12", "PROJWBS:11"]
+    assert pend["changes"][1]["fields"] == {"parent_wbs_id": {"pulled": 10, "local": 12}}
+    dry = p6.call("p6_eppm_push")
+    assert not dry.get("would_refuse"), dry
+    assert dry["would_do"] == [
+        "1. PUT WBS CONS 'Construction renamed' (DEMO-A): Code = 'CONS', Name = 'Construction renamed', "
+        "SequenceNumber = 7",
+        "2. PUT WBS ENG 'Engineering' (DEMO-A): ParentObjectId = 12",
+    ]
+    _dry, out = push(p6)
+    assert out["applied"] and out["sent"] == ["WBS CONS 'Construction renamed'", "WBS ENG 'Engineering'"]
+    assert [(m, e) for m, e, _b in H.calls] == [("PUT", "wbs"), ("PUT", "wbs")]
+    assert H.calls[0][2] == [{"ObjectId": 12, "Code": "CONS", "Name": "Construction renamed", "SequenceNumber": 7}]
+    assert H.calls[1][2] == [{"ObjectId": 11, "ParentObjectId": 12}]
+    assert H.live["wbs"]["12"]["Code"] == "CONS" and H.live["wbs"]["11"]["ParentObjectId"] == "12"
+    assert p6.call("p6_eppm_status", check_server=False)["pending"]["count"] == 0
+    # a new node, pushed; then deleted in the copy and on the server
+    assert p6.apply("p6_create_wbs", project="DEMO-A", items=[{"wbs_code": "TMP", "wbs_name": "Temp"}])["applied"]
+    _dry, out = push(p6)
+    assert out["applied"] and out["new_ids"] == {"PROJWBS:2000000000": 900001}
+    assert p6.apply("p6_delete_wbs", project="DEMO-A", wbs="DEMO-A.TMP")["applied"]
+    pend = p6.call("p6_eppm_status", check_server=False)["pending"]
+    assert pend["by_table"] == {"PROJWBS": {"delete": 1}} and pend["changes"][0]["id"] == "PROJWBS:900001"
+    H.calls.clear()
+    dry = p6.call("p6_eppm_push")
+    assert dry["would_do"] == ["1. DELETE WBS TMP 'Temp' (DEMO-A)"]
+    _dry, out = push(p6)
+    assert out["applied"] and H.calls == [("DELETE", "wbs", ["900001"])]
+    assert "900001" not in H.live["wbs"] and p6.call("p6_eppm_status", check_server=False)["pending"]["count"] == 0
+
+
+def test_wbs_delete_is_refused_while_the_server_holds_children_or_activities(push_env):
+    p6, H = push_env
+    wc = store.store_path("srv")
+    assert p6.apply("p6_create_wbs", project="DEMO-A", items=[{"wbs_code": "TMP", "wbs_name": "Temp"}])["applied"]
+    _dry, out = push(p6)
+    assert out["applied"] and out["new_ids"] == {"PROJWBS:2000000000": 900001}
+    assert p6.apply("p6_delete_wbs", project="DEMO-A", wbs="DEMO-A.TMP")["applied"]
+    # in P6 EPPM someone adds a child node and an activity under the node the copy wants to delete
+    ids = dict(rows(wc, "SELECT task_code, task_id FROM TASK WHERE proj_id = 2"))
+    H.live["wbs"]["900002"] = {"ObjectId": "900002", "ProjectObjectId": "2", "ParentObjectId": "900001",
+                               "Code": "SUB", "Name": "Sub node", "SequenceNumber": "10"}
+    H.live["activity"][str(ids["A1000"])]["WBSObjectId"] = "900001"
+    H.calls.clear()
+    dry = p6.call("p6_eppm_push")
+    assert dry["would_refuse"] and "confirmation_token" not in dry and dry["calls"] == 0
+    why = ("the WBS holds 1 child node(s) and 1 activities on the server now: P6 EPPM would delete them with it")
+    assert dry["conflicts"] == [{"what": "WBS TMP 'Temp'", "why": why, "id": "PROJWBS:900001"}]
+    assert dry["refuse_reasons"] == ["conflict: WBS TMP 'Temp': " + why]
+    assert H.calls == []
+    res = p6.s.p6_eppm_push(confirm=True)  # direct call: no token needed
+    assert res["applied"] is False and res["error"] == "The push is refused: conflict: WBS TMP 'Temp': " + why
+    assert H.calls == [] and "900001" in H.live["wbs"]
+    # once P6 EPPM no longer holds anything in the node, the same pending delete goes through
+    del H.live["wbs"]["900002"]
+    H.live["activity"][str(ids["A1000"])]["WBSObjectId"] = "11"
+    _dry, out = push(p6)
+    assert out["applied"] and H.calls == [("DELETE", "wbs", ["900001"])] and "900001" not in H.live["wbs"]
+
+
+def test_discard_undoes_wbs_creates_edits_and_deletes(push_env):
+    p6, H = push_env
+    wc = store.store_path("srv")
+    assert p6.apply("p6_create_wbs", project="DEMO-A", items=[{"wbs_code": "TMP", "wbs_name": "Temp"}])["applied"]
+    _dry, out = push(p6)
+    assert out["applied"] and out["new_ids"] == {"PROJWBS:2000000000": 900001}
+    snap = stable(wc, "PROJWBS")
+    assert p6.apply("p6_delete_wbs", project="DEMO-A", wbs="DEMO-A.TMP")["applied"]  # a pulled node deleted locally
+    assert p6.apply("p6_create_wbs", project="DEMO-A", items=[
+        {"wbs_code": "DES", "wbs_name": "Design"},
+        {"wbs_code": "CIV", "wbs_name": "Civil design", "parent": "DES"}])["applied"]
+    assert p6.apply("p6_update_wbs", project="DEMO-A", items=[
+        {"wbs": "DEMO-A.ENG", "wbs_name": "Engineering (edited)"}])["applied"]
+    pend = p6.call("p6_eppm_status", check_server=False)["pending"]
+    assert pend["by_table"] == {"PROJWBS": {"delete": 1, "update": 1, "create": 2}}
+    assert [c["id"] for c in pend["changes"]] == ["PROJWBS:900001", "PROJWBS:2000000001", "PROJWBS:2000000002",
+                                                  "PROJWBS:11"]
+    # dropping the new parent alone needs the new child dropped with it
+    with pytest.raises(ValueError, match=r"WBS DES has pending nodes or activities under it "
+                       r"\(PROJWBS:2000000002\): drop them in the same call, or drop \['all'\]\."):
+        p6.call("p6_eppm_discard", changes=["PROJWBS:2000000001"])
+    # one change alone: the rename of ENG goes back to its pulled name, the other three stay pending
+    res = p6.apply("p6_eppm_discard", changes=["PROJWBS:11"])
+    assert res["applied"]
+    assert rows(wc, "SELECT wbs_name FROM PROJWBS WHERE wbs_id = 11") == [("Engineering",)]
+    pend = p6.call("p6_eppm_status", check_server=False)["pending"]
+    assert [c["id"] for c in pend["changes"]] == ["PROJWBS:900001", "PROJWBS:2000000001", "PROJWBS:2000000002"]
+    calls = list(H.calls)
+    res = p6.apply("p6_eppm_discard", changes=["all"])
+    assert res["applied"]
+    assert stable(wc, "PROJWBS") == snap  # the deleted node is back, the new nodes and the rename are gone
+    assert rows(wc, "SELECT wbs_name FROM PROJWBS WHERE wbs_id = 11") == [("Engineering",)]
+    assert p6.call("p6_eppm_status", check_server=False)["pending"]["count"] == 0
+    assert H.calls == calls  # the server is not touched
+    es = [e for e in p6.s._log_entries() if e.get("tool") == "p6_eppm_discard"]
+    assert [e["operation"] for e in es] == ["update_wbs", "add_wbs", "delete_wbs", "delete_wbs"]
+
+
+def test_discard_of_a_new_wbs_needs_its_new_activities_dropped_too(push_env):
+    p6, H = push_env
+    wc = store.store_path("srv")
+    assert p6.apply("p6_create_wbs", project="DEMO-A", items=[{"wbs_code": "DES", "wbs_name": "Design"}])["applied"]
+    assert p6.apply("p6_add_activities", project="DEMO-A", items=[
+        {"task_code": "N100", "task_name": "Civil drawings", "wbs": "DEMO-A.DES", "original_days": 5}])["applied"]
+    pend = p6.call("p6_eppm_status", check_server=False)["pending"]
+    assert pend["by_table"] == {"PROJWBS": {"create": 1}, "TASK": {"create": 1}}
+    with pytest.raises(ValueError, match=r"WBS DES has pending nodes or activities under it \(TASK:2000000000\): "
+                       r"drop them in the same call, or drop \['all'\]\."):
+        p6.call("p6_eppm_discard", changes=["PROJWBS:2000000000"])
+    # dropping the activity and then the node in one call works (deepest first, whatever the order given)
+    res = p6.apply("p6_eppm_discard", changes=["PROJWBS:2000000000", "TASK:2000000000"])
+    assert res["applied"]
+    assert rows(wc, "SELECT COUNT(*) FROM PROJWBS WHERE proj_id = 2") == [(3,)]
+    assert rows(wc, "SELECT COUNT(*) FROM TASK WHERE task_code = 'N100'") == [(0,)]
+    assert rows(wc, "SELECT COUNT(*) FROM PROJWBS WHERE wbs_id >= 2000000000") == [(0,)]
+    assert p6.call("p6_eppm_status", check_server=False)["pending"]["count"] == 0
+    assert H.calls == []
+
+
+def test_push_deletes_wbs_children_before_their_parent_in_one_push(push_env):
+    """A branch emptied in the working copy (leaves first, then the parent) is one push: the children's DELETEs
+    go before their parent's, and the parent's delete is not refused for children this push removes itself."""
+    p6, H = push_env
+    assert p6.apply("p6_create_wbs", project="DEMO-A", items=[
+        {"wbs_code": "TMP", "wbs_name": "Temp"},
+        {"wbs_code": "SUB", "wbs_name": "Sub node", "parent": "DEMO-A.TMP"}])["applied"]
+    _dry, out = push(p6)
+    assert out["applied"] and out["new_ids"] == {"PROJWBS:2000000000": 900001, "PROJWBS:2000000001": 900002}
+    assert H.live["wbs"]["900002"]["ParentObjectId"] == "900001"
+    assert p6.apply("p6_delete_wbs", project="DEMO-A", wbs="DEMO-A.TMP.SUB")["applied"]
+    assert p6.apply("p6_delete_wbs", project="DEMO-A", wbs="DEMO-A.TMP")["applied"]
+    pend = p6.call("p6_eppm_status", check_server=False)["pending"]
+    assert pend["by_table"] == {"PROJWBS": {"delete": 2}}
+    H.calls.clear()
+    dry = p6.call("p6_eppm_push")
+    assert not dry.get("would_refuse"), dry
+    assert dry["would_do"] == ["1. DELETE WBS SUB 'Sub node' (DEMO-A)", "2. DELETE WBS TMP 'Temp' (DEMO-A)"]
+    _dry, out = push(p6)
+    assert out["applied"] and out["sent"] == ["WBS SUB 'Sub node'", "WBS TMP 'Temp'"]
+    assert H.calls == [("DELETE", "wbs", ["900002"]), ("DELETE", "wbs", ["900001"])]
+    assert "900001" not in H.live["wbs"] and "900002" not in H.live["wbs"]
+    assert p6.call("p6_eppm_status", check_server=False)["pending"]["count"] == 0
+
+
+def test_push_deletes_a_nodes_activities_then_the_node_in_one_push(push_env):
+    """The activities of a node deleted in the working copy are sent as activity deletes before the node's
+    DELETE; the node's delete is not refused for activities this push removes itself."""
+    p6, H = push_env
+    wc = store.store_path("srv")
+    ids = dict(rows(wc, "SELECT task_code, task_id FROM TASK WHERE proj_id = 2"))
+    assert p6.apply("p6_create_wbs", project="DEMO-A", items=[{"wbs_code": "TMP", "wbs_name": "Temp"}])["applied"]
+    _dry, out = push(p6)
+    assert out["applied"] and out["new_ids"] == {"PROJWBS:2000000000": 900001}
+    # an activity of the project moved into the new node, then node and activity deleted in the working copy
+    assert p6.apply("p6_move_activities", project="DEMO-A", items=[{"task_code": "A1020", "wbs": "DEMO-A.TMP"}])[
+        "applied"]
+    _dry, out = push(p6)
+    assert out["applied"] and out["sent"] == ["activity A1020"]
+    assert H.live["activity"][str(ids["A1020"])]["WBSObjectId"] == "900001"
+    # the local copy still refuses the node while its activity is in it (delete the activity first)
+    with pytest.raises(ValueError, match=r"WBS DEMO-A\.TMP holds 1 activities \(A1020\): move or delete them first\."):
+        p6.call("p6_delete_wbs", project="DEMO-A", wbs="DEMO-A.TMP")
+    assert p6.apply("p6_delete_activity", project="DEMO-A", task_code="A1020")["applied"]
+    assert p6.apply("p6_delete_wbs", project="DEMO-A", wbs="DEMO-A.TMP")["applied"]
+    pend = p6.call("p6_eppm_status", check_server=False)["pending"]
+    assert pend["by_table"] == {"TASK": {"delete": 1}, "PROJWBS": {"delete": 1}}
+    H.calls.clear()
+    dry = p6.call("p6_eppm_push")
+    assert not dry.get("would_refuse"), dry
+    assert dry["would_do"] == ["1. DELETE activity A1020 (DEMO-A)", "2. DELETE WBS TMP 'Temp' (DEMO-A)"]
+    _dry, out = push(p6)
+    assert out["applied"] and H.calls == [("DELETE", "activity", [str(ids["A1020"])]),
+                                           ("DELETE", "wbs", ["900001"])]
+    assert "900001" not in H.live["wbs"] and str(ids["A1020"]) not in H.live["activity"]
+    assert p6.call("p6_eppm_status", check_server=False)["pending"]["count"] == 0
+
+
+def test_push_moves_a_child_out_and_deletes_its_old_parent_in_one_push(push_env):
+    """A child moved to another node in the working copy travels as a PUT before its old parent's DELETE."""
+    p6, H = push_env
+    assert p6.apply("p6_create_wbs", project="DEMO-A", items=[
+        {"wbs_code": "TMP", "wbs_name": "Temp"},
+        {"wbs_code": "SUB", "wbs_name": "Sub node", "parent": "DEMO-A.TMP"}])["applied"]
+    _dry, out = push(p6)
+    assert out["applied"] and out["new_ids"] == {"PROJWBS:2000000000": 900001, "PROJWBS:2000000001": 900002}
+    assert p6.apply("p6_update_wbs", project="DEMO-A", items=[{"wbs": "DEMO-A.TMP.SUB", "parent": "DEMO-A.ENG"}])[
+        "applied"]
+    assert p6.apply("p6_delete_wbs", project="DEMO-A", wbs="DEMO-A.TMP")["applied"]
+    pend = p6.call("p6_eppm_status", check_server=False)["pending"]
+    assert pend["by_table"] == {"PROJWBS": {"update": 1, "delete": 1}}
+    H.calls.clear()
+    dry = p6.call("p6_eppm_push")
+    assert not dry.get("would_refuse"), dry
+    assert dry["would_do"] == ["1. PUT WBS SUB 'Sub node' (DEMO-A): ParentObjectId = 11",
+                              "2. DELETE WBS TMP 'Temp' (DEMO-A)"]
+    _dry, out = push(p6)
+    assert out["applied"] and H.calls == [("PUT", "wbs", [{"ObjectId": 900002, "ParentObjectId": 11}]),
+                                           ("DELETE", "wbs", ["900001"])]
+    assert H.live["wbs"]["900002"]["ParentObjectId"] == "11" and "900001" not in H.live["wbs"]
+    assert p6.call("p6_eppm_status", check_server=False)["pending"]["count"] == 0
+
+
+def test_wbs_delete_plan_puts_children_first_and_counts_only_what_it_leaves(push_env):
+    """push.plan called directly: whatever order the pending list has, a parent's DELETE is planned after its
+    children's, and the server-side guard only counts children and activities this push does not remove."""
+    p6, H = push_env
+    from p6mcp.eppm import push as _push
+    assert p6.apply("p6_create_wbs", project="DEMO-A", items=[
+        {"wbs_code": "TMP", "wbs_name": "Temp"},
+        {"wbs_code": "SUB", "wbs_name": "Sub node", "parent": "DEMO-A.TMP"}])["applied"]
+    _dry, out = push(p6)
+    assert out["applied"] and out["new_ids"] == {"PROJWBS:2000000000": 900001, "PROJWBS:2000000001": 900002}
+    assert p6.apply("p6_delete_wbs", project="DEMO-A", wbs="DEMO-A.TMP.SUB")["applied"]
+    assert p6.apply("p6_delete_wbs", project="DEMO-A", wbs="DEMO-A.TMP")["applied"]
+    pend = p6.call("p6_eppm_status", check_server=False)["pending"]["changes"]
+    assert [c["id"] for c in pend] == ["PROJWBS:900002", "PROJWBS:900001"]
+
+    class Sess:
+        """Reads like the fake server: by ObjectId list, by ParentObjectId, by WBSObjectId."""
+        def read(self, entity, fields, filt):
+            rows = list(H.live.get(entity, {}).values())
+            if filt.startswith("ObjectId :eq:"):
+                ids = re.findall(r"ObjectId :eq: (\d+)", filt)
+                return [r for r in rows if str(r.get("ObjectId")) in ids]
+            m = re.match(r"(ParentObjectId|WBSObjectId) :eq: (\d+)$", filt)
+            assert m, filt
+            return [r for r in rows if str(r.get(m.group(1))) == m.group(2)]
+
+    pl = _push.plan(Sess(), list(reversed(pend)), store.LOCAL_ID_BASE)  # parent listed before its child
+    assert pl["conflicts"] == [] and pl["already_done"] == []
+    assert [(c["method"], c["path"], c["label"]) for c in pl["calls"]] == [
+        ("DELETE", "/wbs?ObjectId=900002", "WBS SUB 'Sub node'"),
+        ("DELETE", "/wbs?ObjectId=900001", "WBS TMP 'Temp'")]
+    # the parent's delete alone, with a child on the server that this push does not delete: still refused
+    pl = _push.plan(Sess(), [pend[1]], store.LOCAL_ID_BASE)
+    assert pl["calls"] == []
+    assert [c["reason"] for c in pl["conflicts"]] == [
+        "the WBS holds 1 child node(s) and 0 activities on the server now: P6 EPPM would delete them with it"]
+

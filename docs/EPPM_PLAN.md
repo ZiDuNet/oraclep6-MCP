@@ -148,13 +148,14 @@ present, from REST objects. A pull built from REST object reads alone is not imp
   the ones a local restore undid (`_undone_fn`).
 - Net change per server object and field: the first `before`, the last `after`; a field set back to its
   pulled value drops out; an object created then deleted locally drops out.
-- Supported: activity fields written by `p6_update_activities`, creating activities (`p6_add_activities`,
-  with their WBS), moving activities to another WBS (`p6_move_activities`), deleting an activity
-  (`p6_delete_activity`), relationships (add, update, delete), assignment units (`p6_update_assignments`),
-  adding an assignment (`p6_add_assignments`), deleting one (`p6_delete_assignments`) and swapping the
-  resource or role of an existing assignment (`new_resource` / `new_role`, mapped to an `update` of
-  TASKRSRC). Activity UDF values are not: the UDF tools are outside `server.EPPM_EDIT_TOOLS` until their
-  REST calls are checked on a server.
+- Supported: WBS nodes (adding with `p6_create_wbs`, renaming, recoding, reordering and moving with
+  `p6_update_wbs`, deleting an empty node with `p6_delete_wbs`, see 15), activity fields written by
+  `p6_update_activities`, creating activities (`p6_add_activities`, with their WBS), moving activities to
+  another WBS (`p6_move_activities`), deleting an activity (`p6_delete_activity`), relationships (add, update,
+  delete), assignment units (`p6_update_assignments`), adding an assignment (`p6_add_assignments`), deleting
+  one (`p6_delete_assignments`) and swapping the resource or role of an existing assignment (`new_resource` /
+  `new_role`, mapped to an `update` of TASKRSRC). Activity UDF values are not: the UDF tools are outside
+  `server.EPPM_EDIT_TOOLS` until their REST calls are checked on a server.
 - Refused in EPPM mode (the tools stay listed only for the standalone database): `p6_update_activity_codes`,
   `p6_import_xer`, `p6_create_eps`, `p6_delete_project`, `p6_set_schedule_options` (until the REST schedule
   options object is confirmed), `p6_backup_database` of the server (local backups only). See 14 for what was
@@ -199,10 +200,12 @@ window short.
   that the body has an XER ERMHDR header. No live Release 26 server has been tested.
 - REST has no transaction across calls. So the dry run checks everything first (mapping, conflicts, user
   rights by a read of each object), and the apply sends the calls in a fixed order: relationship deletes,
-  assignment deletes, activity updates, activity creates, relationship creates, relationship updates,
-  assignment creates, assignment updates, activity deletes (a created activity is on the server before the
+  assignment deletes, WBS creates, activity updates, activity creates, relationship creates, relationship
+  updates, assignment creates, assignment updates, WBS updates, activity deletes, WBS deletes (a created WBS
+  node is on the server before the activities and child nodes that point to it; a WBS node is deleted after
+  its children, its activities and the nodes moved out of it; a created activity is on the server before the
   relationships and assignments that point to it), grouped per object type and verb where the API takes
-  arrays.
+  arrays. WBS deletes are ordered descendants first whatever the order of the pending list.
 - The first failed call stops the push. A push journal (`push_<ts>.jsonl` beside the working copy) records
   each applied change, so the result says exactly what reached the server and a new push resumes with the rest.
 - After an apply: the pushed entries are marked in the journal, the edit log gets a `push_eppm` entry, and the
@@ -501,3 +504,37 @@ Notes:
   with no predecessor (early 12-01, finish 12-04, total float 5 d after the final schedule). The temporary
   A1020 assignment and the L1000 activity, its relationships and its assignment were removed.
 - Only this one 25.12 deployment was used; Release 26 and OCI/OAuth were not tested live.
+
+## 15. WBS nodes: create, edit, move and delete (live test server, 2026-12-23)
+
+Server: the same P6 EPPM 25.12 test deployment at `http://192.168.14.18:8206` (context `p6ws`, database
+`P6EPPM`), project `P6MCP-T01` (ObjectId 369). Before the test the project held three WBS rows returned by
+`GET /wbs?Filter=ProjectObjectId :eq: 369` — `ROOT` "Root WBS" (ObjectId 3683, parent 3681, SequenceNumber 10)
+and its children `T1` 设计阶段 (3684, seq 10) and `T2` 采购阶段 (3685, seq 20) — and six activities (A1000-A1030
+35845-35848, L1010 35851, A1040 35855, relationships 1231-1233). The pull also brings the project node row
+`P6MCP-T01` (3681, parent 3667, `proj_node_flag` Y) from the XER export; it is the root of the working copy's
+WBS tree. Driven through `p6_eppm_pull` and the product's tools (`p6_create_wbs`, `p6_add_activities`,
+`p6_update_wbs`, `p6_delete_activity`, `p6_delete_wbs`, `p6_eppm_push`) over the REST route; every result was
+read back from the server with REST reads and compared with `p6_list_wbs`.
+
+| Scenario | Result |
+|---|---|
+| Create nodes and activities under them | `p6_create_wbs`: `T3` 施工阶段 under `ROOT` (sequence 30, after T2's 20), `T3A` 土建施工 and `T3B` 安装施工 under `ROOT.T3` (10, 20), `T4` 调试阶段 under `ROOT` (40) — working-copy ids 2000000000-2000000003. `p6_add_activities`: C3000 土方开挖 5 d in T3A, C3010 基础施工 6 d in T3A (FS after C3000), C3020 设备安装 4 d in T3B (FS after C3010), C4000 联动试车 3 d in T4 (FS after C3020). The push dry run listed 11 calls: POST /wbs T3 (ParentObjectId 3683, SequenceNumber 30), T3A (ParentObjectId 2000000000, the local id of T3), T3B, T4 (ParentObjectId 3683, 40), then POST /activity C3000 (WBSObjectId 2000000001), C3010, C3020 (2000000002), C4000 (2000000003), then POST /relationship C3000 -> C3010, C3010 -> C3020, C3020 -> C4000. The apply returned `new_ids` PROJWBS 2000000000 -> 3694, 2000000001 -> 3695, 2000000002 -> 3696, 2000000003 -> 3697; TASK 2000000000 -> 35852, 2000000001 -> 35853, 2000000002 -> 35854, 2000000003 -> 35865; TASKPRED 2000000000 -> 1236, 2000000001 -> 1237, 2000000002 -> 1238. Read back: T3 3694 (parent 3683, seq 30), T3A 3695 (parent 3694, seq 10), T3B 3696 (parent 3694, seq 20), T4 3697 (parent 3683, seq 40); activities 35852 / 35853 in 3695, 35854 in 3696, 35865 in 3697 with PlannedDuration 40 / 48 / 32 / 24 h; relationships 1236 (35852 -> 35853), 1237 (35853 -> 35854), 1238 (35854 -> 35865), Finish to Start, lag 0.0. The working copy was remapped to the server ids (no local id left); `p6_list_wbs` rollups: T3 3 activities, T3A 2, T3B 1, T4 1, ROOT 10; pending 0. |
+| Edit, recode, reorder, move | `p6_update_wbs`: T3B -> code `T3I`, name 安装工程; T4 -> parent `ROOT.T3`, sequence 30; T2 -> sequence 5. The push dry run showed PUT /wbs {ObjectId 3696, Code 'T3I', Name '安装工程'}, PUT /wbs {ObjectId 3697, ParentObjectId 3694, SequenceNumber 30}, PUT /wbs {ObjectId 3685, SequenceNumber 5}; the apply sent the three and answered `applied`. Read back: T2 seq 5, T3I 3696 (parent 3694, seq 20), T4 3697 (parent 3694, seq 30), T1 3684 (seq 10); the local list matched; pending 0. |
+| Delete activities, then nodes | `p6_delete_activity` for C4000, C3020, C3010, C3000 (each dry run gave "DELETE ACTIVITY P6MCP-T01 <Activity ID>"); their relationships went locally with them and the pending list held only the four TASK deletes. `p6_delete_wbs` on T3 was refused ("WBS P6MCP-T01.ROOT.T3 has child nodes (...): delete or move them first."). The push sent 4 DELETE /activity (C4000, C3020, C3010, C3000): applied; relationships 1236-1238 are gone from the server (cascade). Then `p6_delete_wbs` T3A ("DELETE WBS P6MCP-T01 ROOT.T3.T3A"), T3I, T4 and T3, each a dry run and an apply: applied. |
+| Delete a branch in one push | The first push dry run of the five pending changes (T2 seq 20, delete T3A, T3I, T4, T3) was refused: conflict "WBS T3 '施工阶段': the WBS holds 3 child node(s) and 0 activities on the server now: P6 EPPM would delete them with it" — the guard counted children that the same push was deleting. Fixed in `eppm.push.plan`: children and activities that this push removes first (activity and WBS moves and deletes are sent before any WBS delete) are not counted, and WBS deletes are ordered descendants first whatever the order of the pending list. The same pending list then pushed 5 calls: PUT /wbs T2 SequenceNumber 20, DELETE /wbs T3A 3695, T3I 3696, T4 3697, T3 3694 (children before their parent); applied, pending 0. The guard still refuses a node while the server holds a child or activity this push does not remove (unit test, section 8). |
+| Top-level node, default parent | `p6_create_wbs` T9 顶层测试节点 with no `parent`: placed under the project node (`P6MCP-T01.T9`, sequence 20 after ROOT's 10). The push sent POST /wbs {Code 'T9', Name '顶层测试节点', ParentObjectId 3681, SequenceNumber 20, ProjectObjectId 369}; the server accepted it and answered 3698; read back: 3698 T9, parent 3681, seq 20, next to ROOT. Deleted again: DELETE /wbs?ObjectId=3698, applied. |
+
+Notes:
+
+- `GET /wbs` with `ProjectObjectId :eq: 369` does not return the project node row (3681); the XER export of
+  the pull does. A node created without `parent` is therefore sent with `ParentObjectId` 3681 and becomes a
+  top-level WBS node beside ROOT: accepted by the server (measured above). `ParentObjectId` must be a PROJWBS
+  ObjectId; the project's own ObjectId (369) answered 400 "The Project was deleted by another user" in the
+  earlier probe.
+- Not exercised live: a node deleted in the same push as its activities or as a child moved out, and a node
+  changed on the server after the pull (conflict). Unit tests cover them (section 8). No WBS summary
+  activity was in the project, so no F9 was involved; the test did not schedule the project.
+- Leftover test data on the server: none. Final REST read: WBS 3683 ROOT (parent 3681, seq 10), 3684 T1
+  (seq 10), 3685 T2 (seq 20); activities 35845-35848, 35851, 35855; relationships 1231-1233 — as before the
+  test. The test deployment is a private 25.12 instance; Release 26 and OCI/OAuth were not tested live.

@@ -51,6 +51,8 @@ Limit = Annotated[int, Field(ge=1, le=MAX_ROWS, description="Rows per page (max 
 Offset = Annotated[int, Field(ge=0, description="Rows to skip (next_offset of the previous page).")]
 ProjectId = Annotated[str, Field(min_length=1, description="Project ID (p6_list_projects).")]
 ActivityId = Annotated[str, Field(min_length=1, description="Activity ID (task_code).")]
+WbsRef = Annotated[str, Field(min_length=1, description="WBS code as p6_list_wbs shows it, or a WBS name unique in "
+                                                        "the project.")]
 Status = Literal["not_started", "in_progress", "completed"]  # constants.STATUSES: rows show the TK_ codes
 RelType = Literal["FS", "SS", "FF", "SF"]
 Direction = Literal["pred", "succ", "both"]
@@ -238,9 +240,10 @@ def _eppm_refusal(tool: str) -> str:
     if tool == "p6_update_activity_codes":
         return _t("Activity code values are not sent to the P6 EPPM server by the push in this version ({tool} is "
                   "not available on a P6 EPPM working copy): change them in P6 EPPM, then pull again.", tool=tool)
-    return _t("{tool} is not available on a P6 EPPM working copy: the push to the server sends activity edits, "
-              "moves, additions and deletions, relationships, and resource assignment additions, deletions, edits "
-              "and resource or role swaps only. Do it in P6 EPPM, then pull again.", tool=tool)
+    return _t("{tool} is not available on a P6 EPPM working copy: the push to the server sends WBS node additions, "
+              "changes, moves and deletions, activity edits, moves, additions and deletions, relationships, and "
+              "resource assignment additions, deletions, edits and resource or role swaps only. Do it in P6 EPPM, "
+              "then pull again.", tool=tool)
 
 
 TOOL_HINTS: dict[str, dict[str, bool]] = {}
@@ -307,6 +310,8 @@ def _confirm_text(tool: str, params: dict) -> str:
         return "DELETE PROJECT " + ", ".join([p] if isinstance(p, str) else [str(x) for x in p or []])
     if tool == "p6_delete_activity":
         return f"DELETE ACTIVITY {params.get('project')} {params.get('task_code')}"
+    if tool == "p6_delete_wbs":
+        return f"DELETE WBS {params.get('project')} {params.get('wbs')}"
     if tool == "p6_restore_backup":
         return f"RESTORE {params.get('name')}"
     if tool == "p6_eppm_push":
@@ -1122,6 +1127,41 @@ class WbsMove(TypedDict):
 
 
 WbsMoves = Annotated[list[WbsMove], Field(min_length=1, description="Activities to move to another WBS.")]
+
+
+class _NewWbsKeys(TypedDict):
+    wbs_code: str
+    wbs_name: str
+
+
+class NewWbsNode(_NewWbsKeys, total=False):
+    """A WBS node to add: wbs_code (the WBS ID shown with the WBS, unique among its brothers), wbs_name, parent
+    (a WBS code as p6_list_wbs shows it, or a WBS name unique in the project; default the project node; a node
+    added earlier in the same call may be the parent) and sequence (order among its brothers; default after
+    them)."""
+    parent: str
+    sequence: int
+
+
+NewWbsNodes = Annotated[list[NewWbsNode], Field(min_length=1, description="WBS nodes to add, parents before "
+                                                                    "children.")]
+
+
+class _WbsEditKeys(TypedDict):
+    wbs: str
+
+
+class WbsEdit(_WbsEditKeys, total=False):
+    """A WBS node to change: wbs (its WBS code as p6_list_wbs shows it, or a WBS name unique in the project) and
+    the new values: wbs_code (a new WBS ID, unique among its brothers), wbs_name, parent (move the node there)
+    and/or sequence (an integer 0 or more)."""
+    wbs_code: str
+    wbs_name: str
+    parent: str
+    sequence: int
+
+
+WbsEdits = Annotated[list[WbsEdit], Field(min_length=1, description="WBS nodes to change.")]
 
 
 # ----------------------------------------------------------------- activity UDF values

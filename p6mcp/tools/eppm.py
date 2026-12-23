@@ -328,12 +328,14 @@ def p6_eppm_push(schedule: bool = False, new_data_date: Optional[DateTimeStr] = 
     """P6 EPPM mode: send the pending changes of the working copy to the server (see p6_eppm_status).
     The dry run reads every changed object on the server and lists the calls; a change made on the
     server since the pull is a conflict and refuses the push (pull again, or drop the local change).
-    Calls go one object at a time in a fixed order (relationship deletes, assignment deletes, activity
-    updates and WBS moves, new activities, new and updated relationships, new and updated assignments,
-    activity deletes) and the first failure stops the push: the result and the journal say what reached
-    the server, and a new push sends the rest. An activity or assignment added in the working copy is
-    created by the server; its ObjectId (new_ids) is written into the working copy, and relationships or
-    assignments of the new activity that follow in the same push name the server's id.
+    Calls go one object at a time in a fixed order (relationship deletes, assignment deletes, new WBS
+    nodes, activity updates and WBS moves, new activities, new and updated relationships, new and updated
+    assignments, WBS node edits and moves, activity deletes, WBS node deletes) and the first failure stops
+    the push: the result and the journal say what reached the server, and a new push sends the rest. A
+    WBS node, activity or assignment added in the working copy is created by the server; its ObjectId
+    (new_ids) is written into the working copy, and relationships, assignments, activities or child WBS
+    nodes of it that follow in the same push name the server's id. A WBS node is deleted on the server
+    only when the server still has no child node and no activity in it (P6 EPPM deletes them with it).
     schedule: once every call has succeeded, also schedule the pushed projects on the server with P6's
     own scheduler (as p6_eppm_schedule: new_data_date moves the data date, YYYY-MM-DD [HH:MM]; pull_after
     pulls them again so the tools read the new dates); the same confirmation covers both steps, and a push
@@ -654,7 +656,67 @@ def _eppm_revert(con, c: dict) -> dict:
                     "log": [{"operation": "add_relationship", "proj_id": c.get("proj_id"), "table": "TASKPRED",
                              "keys": lkeys, "before": None, "after": {k: row.get(k) for k in REL_LOG_COLS},
                              "summary": "discard: " + plan}]}
+    if t == "PROJWBS":
+        wid, code = int(keys["wbs_id"]), lb.get("wbs_short_name", keys["wbs_id"])
+        row = con.execute("SELECT * FROM PROJWBS WHERE wbs_id = ?", (wid,)).fetchone()
+        wkeys = {"wbs_id": wid, "wbs_short_name": lb.get("wbs_short_name"), "wbs_name": lb.get("wbs_name")}
+        if act == "update":
+            if row is None:
+                raise ValueError(_t("WBS {code} is no longer in the working copy", code=code))
+            cols = [k for k in fields if k in _cols(con, "PROJWBS")]
+            sets = {k: fields[k]["pulled"] for k in cols}
+            before = {k: row[k] for k in cols}
+            full = {**sets, **{k: v for k, v in stamp("PROJWBS").items() if k in _cols(con, "PROJWBS")}}
+            con.execute(f"UPDATE PROJWBS SET {', '.join(k + '=?' for k in full)} WHERE wbs_id=?",
+                        [*full.values(), wid])
+            plan = _t("WBS {code}: {items}", code=code,
+                      items=", ".join(f"{k} {before[k]!r} -> {sets[k]!r}" for k in cols))
+            return {"plan": plan, "projects": [c.get("proj_id")],
+                    "log": [{"operation": "update_wbs", "proj_id": c.get("proj_id"), "table": "PROJWBS",
+                             "keys": wkeys, "before": before, "after": sets, "summary": "discard: " + plan}]}
+        if act == "create":  # added locally: removed (the changes under it are dropped first)
+            if row is None:
+                raise ValueError(_t("WBS {code} is no longer in the working copy", code=code))
+            kids = con.execute("SELECT COUNT(*) FROM PROJWBS WHERE parent_wbs_id = ?", (wid,)).fetchone()[0]
+            tasks = con.execute("SELECT COUNT(*) FROM TASK WHERE wbs_id = ?", (wid,)).fetchone()[0]
+            if kids or tasks:
+                raise ValueError(_t("WBS {code} still has {n} child node(s) and {m} activities in the working copy: "
+                                    "drop those changes in the same call, or drop ['all'].", code=code, n=kids,
+                                    m=tasks))
+            full = {k: row[k] for k in row.keys()}
+            con.execute("DELETE FROM PROJWBS WHERE wbs_id = ?", (wid,))
+            plan = _t("WBS {code}: added locally, removed", code=code)
+            return {"plan": plan, "projects": [c.get("proj_id")],
+                    "log": [{"operation": "delete_wbs", "proj_id": c.get("proj_id"), "table": "PROJWBS",
+                             "keys": wkeys, "before": {**full, "full": full}, "after": None,
+                             "summary": "discard: " + plan}]}
+        if act == "delete":  # deleted locally: put back from the snapshot the delete logged
+            snap = c.get("restore")
+            if not isinstance(snap, dict) or snap.get("wbs_id") is None:
+                raise ValueError(_t("WBS {code}: the delete logged no snapshot to put it back from (written by an "
+                                    "older version): pull again with discard_pending=True to get it back.", code=code))
+            if row is not None:
+                raise ValueError(_t("WBS {code}: id {wid} is in use again in the working copy; pull again to get it "
+                                    "back.", code=code, wid=wid))
+            cols = _cols(con, "PROJWBS")
+            rec = {k: v for k, v in snap.items() if k in cols}
+            con.execute(f"INSERT INTO PROJWBS ({', '.join(chr(34) + k + chr(34) for k in rec)}) VALUES "
+                        f"({', '.join('?' * len(rec))})", list(rec.values()))
+            after = {k: rec.get(k) for k in ("wbs_short_name", "wbs_name", "parent_wbs_id", "seq_num")}
+            plan = _t("WBS {code}: deleted locally, put back", code=code)
+            return {"plan": plan, "projects": [c.get("proj_id")],
+                    "log": [{"operation": "add_wbs", "proj_id": c.get("proj_id"), "table": "PROJWBS",
+                             "keys": wkeys, "before": None, "after": after, "summary": "discard: " + plan}]}
     raise ValueError(_t("{id}: a {table} {action} cannot be dropped (pull again)", id=c.get("id"), table=t, action=act))
+
+
+def _wbs_depends(x: dict, wid: int) -> bool:
+    """Whether pending change x puts a WBS node or an activity under the locally added WBS node wid."""
+    col = "wbs_id" if x["table"] == "TASK" else "parent_wbs_id" if x["table"] == "PROJWBS" else None
+    if col is None or x["action"] == "delete":
+        return False
+    v = ((x.get("fields") or {}).get(col) or {}).get("local")
+    return v is not None and not isinstance(v, bool) and str(v).lstrip("-").isdigit() and int(v) == int(wid)
 
 
 @_tool(annotations={"readOnlyHint": False, "destructiveHint": True, "idempotentHint": True, "openWorldHint": False})
@@ -693,6 +755,18 @@ def p6_eppm_discard(changes: list[str], confirm: bool = False) -> dict:
                 raise ValueError(_t("activity {code} has pending relationships or assignments of its own ({ids}): "
                                     "drop them in the same call, or drop ['all'].", code=c["labels"].get("task_code", tid),
                                     ids=", ".join(deps[:10])))
+    for c in sel:  # a WBS node added locally: the pending nodes and activities under it go with it
+        if c["table"] == "PROJWBS" and c["action"] == "create":
+            wid = c["keys"]["wbs_id"]
+            deps = [x["id"] for x in pend if x["id"] not in chosen and _wbs_depends(x, wid)]
+            if deps:
+                code = (c.get("labels") or {}).get("wbs_short_name", wid)
+                raise ValueError(_t("WBS {code} has pending nodes or activities under it ({ids}): drop them in the "
+                                    "same call, or drop ['all'].", code=code, ids=", ".join(deps[:10])))
+    # children and the changes of other tables first, then the locally added WBS nodes deepest first (a child's
+    # local id is always higher than its parent's), so that a node is only removed once nothing names it
+    sel = sorted(sel, key=lambda c: (1, -int(c["keys"]["wbs_id"]))
+                 if c["table"] == "PROJWBS" and c["action"] == "create" else (0, 0))
     with _write_session(confirm) as (con, backup):
         plan, log, projects = [], [], set()
         for c in sel:
