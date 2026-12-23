@@ -12,7 +12,7 @@ from fastapi import Depends, Form, HTTPException, Query, Request
 from fastapi.responses import FileResponse, PlainTextResponse, RedirectResponse, Response
 from pydantic import BaseModel, Field
 
-from . import payments
+from . import payments, presence
 from .db import iso, now
 from .main import app, db, member, settings, signer
 from .security import entitlement_payload, epay_sign, epay_verify, token_hash
@@ -104,7 +104,8 @@ def start_device(data: DeviceStart, request: Request):
 
 
 @app.post("/api/v1/auth/token")
-def poll_device(data: DevicePoll):
+def poll_device(data: DevicePoll, request: Request):
+    ip, chain = presence.client_ip(request)
     with db.transaction(immediate=True) as con:
         try:
             result = exchange_device_code(con, data.device_code, data.device_id)
@@ -118,11 +119,17 @@ def poll_device(data: DevicePoll):
                 raise HTTPException(428, "authorization_pending")
             raise HTTPException(400, "授权码无效、过期或已使用")
         signed = signer.sign(result.pop("entitlement_claims"))
+        try:  # 客户端活动：登录即记一条（服务端时间与 IP，不依赖客户端上报）
+            presence.note_session(con, result["session_id"], ip=ip, ip_chain=chain, kind="login",
+                                  user_agent=request.headers.get("user-agent", ""))
+        except Exception:  # noqa: BLE001 - 统计失败绝不能影响登录
+            pass
     return {**result, "entitlement": signed}
 
 
 @app.post("/api/v1/auth/refresh")
-def refresh(data: RefreshRequest):
+def refresh(data: RefreshRequest, request: Request):
+    ip, chain = presence.client_ip(request)
     con = db.connect()
     try:
         con.execute("BEGIN IMMEDIATE")
@@ -133,6 +140,11 @@ def refresh(data: RefreshRequest):
             con.commit()
             raise HTTPException(401, str(exc)) from exc
         signed = signer.sign(result.pop("entitlement_claims"))
+        try:  # 客户端活动：令牌刷新同样记一条
+            presence.note_session(con, result["session_id"], ip=ip, ip_chain=chain, kind="refresh",
+                                  user_agent=request.headers.get("user-agent", ""))
+        except Exception:  # noqa: BLE001
+            pass
         con.commit()
     except BaseException:
         if con.in_transaction:
@@ -504,3 +516,32 @@ def download_update(
     except ValueError as exc:
         raise HTTPException(500, "更新包哈希不匹配，已停止下载") from exc
     return FileResponse(path, filename=release["file_name"], media_type="application/octet-stream")
+
+
+@app.post("/api/v1/presence/report")
+async def presence_report(request: Request):
+    """客户端活动上报。令牌可有可无：有则为授权使用并绑定账号，无令牌或令牌无效也照常归档并标记。"""
+    raw = await request.body()
+    if len(raw) > presence.MAX_BODY:
+        raise HTTPException(413, "报告过大")
+    try:
+        payload = json.loads(raw.decode("utf-8"))
+        report = presence.parse(payload)
+    except (ValueError, UnicodeDecodeError) as exc:
+        raise HTTPException(400, str(exc) if isinstance(exc, presence.ReportError) else "报告格式错误") from exc
+    ip, chain = presence.client_ip(request)
+    if not presence.allow_report(ip or "unknown"):
+        raise HTTPException(429, "上报过于频繁")
+    session = None
+    header = request.headers.get("authorization", "")
+    supplied = header[:7].lower() == "bearer "
+    if supplied:
+        try:
+            with db.read() as con:
+                session = bearer_session(con, header[7:].strip())
+        except Exception:  # noqa: BLE001 - 无效令牌按匿名上报处理
+            session = None
+    with db.transaction(immediate=True) as con:
+        presence.record(con, report, ip=ip, ip_chain=chain, session=session,
+                        user_agent=request.headers.get("user-agent", ""), token_supplied=supplied)
+    return {"ok": True}

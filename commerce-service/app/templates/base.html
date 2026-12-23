@@ -7,7 +7,7 @@
   <meta name="viewport" content="width=device-width,initial-scale=1">
   <title>{% block title %}PrimaPilot 服务中心{% endblock %}</title>
   <link rel="icon" href="/static/favicon.svg" type="image/svg+xml">
-  <link rel="stylesheet" href="/static/app.css?v=6">
+  <link rel="stylesheet" href="/static/app.css?v=8">
   <link rel="stylesheet" href="/static/plaza.css?v=2">
   <script src="/static/app.js?v=2" defer></script>
 </head>
@@ -20,6 +20,7 @@
     <div class="nav-label">运营管理</div>
     {{ navlink('/admin', 'dashboard', '经营概览', request.url.path == '/admin') }}
     {{ navlink('/admin/users', 'users', '用户与分组', request.url.path == '/admin/users') }}
+    {{ navlink('/admin/activity', 'activity', '客户端活动', request.url.path.startswith('/admin/activity')) }}
     {{ navlink('/admin/skills', 'skills', '技能内容', request.url.path == '/admin/skills') }}
     <div class="nav-label">商业化</div>
     {{ navlink('/admin/commerce', 'orders', '商品与订单', request.url.path == '/admin/commerce') }}

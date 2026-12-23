@@ -1,0 +1,48 @@
+{% extends "base.html" %}
+{% block admin_heading %}设备活动详情{% endblock %}
+{% block admin_content %}
+<p class="page-intro"><a class="act-back" href="/admin/activity">← 返回客户端活动</a></p>
+<section class="panel">
+  <div class="panel-heading"><h2>{{ item.device_name or '未命名设备' }}</h2><span><span class="status {{ 'paid' if item.licensed else 'pending' }}">{{ '当前已授权' if item.licensed else '当前未授权' }}</span></span></div>
+  <dl class="activity-dl">
+    <div><dt>安装标识</dt><dd class="mono">{{ item.install_id }}</dd></div>
+    <div><dt>设备指纹哈希</dt><dd class="mono">{{ item.hwid or '—' }}{% if item.hwids and item.hwids != item.hwid %}<small>历史指纹 {{ item.hwids }}</small>{% endif %}</dd></div>
+    <div><dt>绑定账号</dt><dd>{{ item.email or '—' }}</dd></div>
+    <div><dt>套餐</dt><dd>{{ item.plan or '—' }}</dd></div>
+    <div><dt>客户端版本</dt><dd>{{ item.app_version or '—' }}{% if item.channel %} · {{ item.channel }}{% endif %}</dd></div>
+    <div><dt>运行方式</dt><dd>{{ item.packaging_label }}</dd></div>
+    <div><dt>操作系统</dt><dd>{{ item.os_name }} {{ item.os_version }}{% if item.arch %} · {{ item.arch }}{% endif %}</dd></div>
+    <div><dt>最近 IP</dt><dd class="mono">{{ item.last_ip or '—' }}{% if item.first_ip and item.first_ip != item.last_ip %}<small class="mono">首次 IP {{ item.first_ip }}</small>{% endif %}</dd></div>
+    <div><dt>首次活动（北京时间）</dt><dd class="nowrap">{{ item.first_seen_at|localtime }}</dd></div>
+    <div><dt>最近活动（北京时间）</dt><dd class="nowrap">{{ item.last_seen_at|localtime }}</dd></div>
+    <div><dt>活动条数</dt><dd>{{ item.events }}</dd></div>
+    <div><dt>工具调用 / 被拒绝</dt><dd>{{ item.tool_calls }} / {{ item.denied_calls }}</dd></div>
+  </dl>
+  <div class="activity-flags">{% for f in item.flag_list %}<span class="flag {{ 'warn' if f.suspicious else 'calm' }}">{{ f.label }} <small class="mono">{{ f.key }}</small></span>{% else %}<span class="muted">没有异常标记</span>{% endfor %}{% if item.suspicious %}<span class="tag">疑似设备</span>{% endif %}</div>
+  <form class="activity-note" method="post" action="/admin/activity/{{ item.install_id }}/note">
+    <label class="sr-only" for="activity-note">备注</label>
+    <input id="activity-note" type="text" name="note" value="{{ item.note }}" maxlength="300" placeholder="备注，例如：已核实为内测白名单 / 已联系用户">
+    <button class="btn secondary" type="submit">保存备注</button>
+  </form>
+  {% if item.note %}<p class="muted activity-note-meta">上次备注：{{ item.note }}{% if item.note_by %} · {{ item.note_by }}{% endif %}{% if item.noted_at %} · {{ item.noted_at|localtime }}{% endif %}</p>{% endif %}
+</section>
+<section class="panel top-space">
+  <div class="panel-heading"><h2>最近活动</h2><span>最多显示最近 200 条</span></div>
+  <div class="table-wrap"><table class="mini-table activity-events">
+    <thead><tr><th>时间</th><th>活动</th><th>授权</th><th>IP</th><th>版本 / 方式</th><th>工具调用</th><th>标记</th></tr></thead>
+    <tbody>{% for e in events %}<tr>
+      <td class="mono nowrap">{{ e.received_at|localtime }}</td>
+      <td class="nowrap"><span class="act-kind">{{ kind_labels.get(e.kind, e.kind) }}</span>{% if e.detail.transport %}<small class="mono">{{ e.detail.transport }}</small>{% endif %}{% if e.detail.blocked %}<span class="flag warn">启动被拦截</span>{% endif %}</td>
+      <td><span class="status {{ 'paid' if e.licensed else 'pending' }}">{{ '已授权' if e.licensed else '未授权' }}</span></td>
+      <td class="mono nowrap">{{ e.ip or '—' }}{% if e.ip_chain and e.ip_chain != e.ip %}<small class="mono ip-chain" title="{{ e.ip_chain }}">代理链 {{ e.ip_chain }}</small>{% endif %}</td>
+      <td class="nowrap">{{ e.app_version or '—' }}<small>{{ packaging_labels.get(e.packaging, e.packaging or '—') }}</small></td>
+      <td class="act-tools">{% if e.tool_calls %}<span class="act-count">{{ e.tool_calls }}</span><span class="tool-tags">{% for t in e.tools_items %}<span>{{ t.tool }} ×{{ t.count }}</span>{% endfor %}</span>{% else %}<span class="act-count zero">0</span>{% endif %}{% if e.denied_calls %}<span class="flag warn">被拒 {{ e.denied_calls }}</span><span class="tool-tags denied">{% for t in e.denied_items %}<span>{{ t.tool }} ×{{ t.count }}</span>{% endfor %}</span>{% endif %}</td>
+      <td class="act-flags-cell">{% for f in e.flag_list %}<span class="flag calm">{{ f }}</span>{% endfor %}</td>
+    </tr>{% else %}<tr><td colspan="7" class="empty">该设备尚无活动记录</td></tr>{% endfor %}</tbody>
+  </table></div>
+</section>
+<section class="panel top-space">
+  <div class="panel-heading"><h2>工具调用分布</h2><span>该设备累计 · 共 {{ item.tool_calls }} 次调用{% if item.denied_calls %}，被拒 {{ item.denied_calls }} 次{% endif %}</span></div>
+  <div class="activity-bars tools-bars">{% for row in item.tools %}<div class="activity-bar-row"><span class="mono" title="{{ row.tool }}">{{ row.tool }}</span><div class="activity-bar"><span class="w{{ row.bar }}"></span></div><span>{{ row.calls }} 次</span></div>{% else %}<p class="muted">暂无工具调用</p>{% endfor %}</div>
+</section>
+{% endblock %}

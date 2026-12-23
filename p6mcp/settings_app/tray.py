@@ -173,6 +173,13 @@ class TrayApp(QObject):
         if self.tray is not None:
             self.updater.start()
         self.tick()
+        # Usage statistics (install id, version, licence state only; never P6 data): one report at start,
+        # then a heartbeat every HEARTBEAT_SECONDS while the tray runs. They leave on a worker thread.
+        from p6mcp import activity
+        self._activity_timer = QTimer(self)
+        self._activity_timer.timeout.connect(activity.heartbeat)
+        self._activity_timer.start(int(activity.HEARTBEAT_SECONDS * 1000))
+        activity.app_start()
 
     # -- status
     def status_text(self, st: supervisor.State) -> str:
@@ -378,6 +385,8 @@ class TrayApp(QObject):
         self.timer.stop()
         self.remote.stop()
         self.supervisor.stop()
+        from p6mcp import activity
+        activity.shutdown()  # flush the tool counters and wait briefly for reports still in flight
         if self.tray is not None:
             self.tray.hide()
         self.server.close()

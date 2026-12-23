@@ -1,0 +1,75 @@
+{% extends "base.html" %}
+{% block admin_heading %}客户端活动{% endblock %}
+{% block admin_content %}
+<p class="page-intro">客户端运行概况：活跃设备、版本分布与工具调用频次，用于改进产品体验与授权服务。统计只包含安装标识、版本、操作系统、授权状态与各工具调用次数，不涉及项目、作业、资源或文件内容。</p>
+<div class="activity-toolbar">
+  <div class="activity-chips" aria-label="统计窗口">
+    {% for d in (7, 30, 90) %}<a class="chip {{ 'active' if days == d else '' }}" href="/admin/activity?days={{ d }}&status={{ status }}{% if q %}&q={{ q|urlencode }}{% endif %}">近 {{ d }} 天</a>{% endfor %}
+  </div>
+  <span class="muted">按北京时间自然日汇总，页面时间均为北京时间</span>
+</div>
+<div class="stat-grid">
+  <div class="stat"><span>今日活跃设备</span><strong>{{ stats.cards.today_devices }}</strong><small>今天有活动记录的安装</small></div>
+  <div class="stat"><span>近 {{ days }} 天活跃设备</span><strong>{{ stats.cards.period_devices }}</strong><small>按安装标识去重</small></div>
+  <div class="stat"><span>已授权活跃设备</span><strong>{{ stats.cards.licensed_devices }}</strong><small>账号订阅处于服务期内</small></div>
+  <div class="stat"><span>未授权活跃设备</span><strong>{{ stats.cards.unlicensed_devices }}</strong><small>窗口内没有任何已授权记录</small></div>
+</div>
+<div class="stat-grid three">
+  <div class="stat"><span>疑似设备（累计）</span><strong>{{ stats.cards.suspicious_total }}</strong><small>出现未授权调用、源码运行、指纹变化等标记</small></div>
+  <div class="stat"><span>近 {{ days }} 天工具调用</span><strong>{{ stats.cards.tool_calls }}</strong><small>所有客户端合计次数</small></div>
+  <div class="stat"><span>累计安装记录</span><strong>{{ stats.cards.installs_total }}</strong><small>历史上报过的不同安装标识</small></div>
+</div>
+<div class="content-grid">
+  <section class="panel">
+    <div class="panel-heading"><h2>每日活跃设备</h2><span>近 {{ days }} 天</span></div>
+    <div class="activity-bars">{% for row in stats.trend %}<div class="activity-bar-row"><span class="mono">{{ row.day }}</span><div class="activity-bar"><span class="w{{ row.bar }}"></span></div><span>{{ row.devices }} 台 · {{ row.calls }} 次</span></div>{% else %}<p class="muted">暂无活动记录</p>{% endfor %}</div>
+  </section>
+  <section class="panel">
+    <div class="panel-heading"><h2>版本分布</h2><span>窗口内活跃设备</span></div>
+    <div class="activity-kv">{% for row in stats.versions %}<div><span class="mono">{{ row.name or '未上报' }}</span><strong>{{ row.devices }}</strong></div>{% else %}<p class="muted">暂无数据</p>{% endfor %}</div>
+    <div class="panel-heading activity-sub"><h2>运行方式</h2></div>
+    <div class="activity-kv">{% for row in stats.packaging %}<div><span>{{ row.label }}</span><strong>{{ row.devices }}</strong></div>{% else %}<p class="muted">暂无数据</p>{% endfor %}</div>
+  </section>
+  <section class="panel span-two">
+    <div class="panel-heading"><h2>工具调用排行</h2><span>近 {{ days }} 天 · 前 24 项</span></div>
+    <div class="table-wrap"><table class="mini-table"><thead><tr><th>工具</th><th class="num">调用次数</th><th class="num">被授权校验拒绝</th></tr></thead><tbody>{% for row in stats.tools %}<tr><td class="mono">{{ row.tool }}</td><td class="num">{{ row.calls }}</td><td class="num">{{ row.denied }}</td></tr>{% else %}<tr><td colspan="3" class="empty">暂无工具调用记录</td></tr>{% endfor %}</tbody></table></div>
+  </section>
+  <section class="panel">
+    <div class="panel-heading"><h2>标记说明</h2></div>
+    <div class="activity-legend">{% for key, label in flag_labels.items() %}<div><span class="flag {{ 'warn' if key in ('no_account', 'unlicensed_use', 'expired_use', 'source_run', 'hwid_changed', 'device_mismatch') else 'calm' }}">{{ label }}</span><small class="mono">{{ key }}</small></div>{% endfor %}</div>
+  </section>
+</div>
+<section class="panel admin-table-panel">
+  <div class="panel-heading"><h2>设备列表</h2><span>共 {{ rows|length }} 台 · 近 {{ days }} 天内有活动，按疑似与最近活动排序</span></div>
+  <div class="activity-toolbar activity-toolbar-pad">
+    <form class="activity-filter" method="get" action="/admin/activity">
+      <input type="hidden" name="days" value="{{ days }}">
+      <label class="sr-only" for="activity-q">搜索设备</label>
+      <input id="activity-q" type="search" name="q" value="{{ q }}" placeholder="搜索安装标识、账号、IP、设备名或指纹">
+      <label class="sr-only" for="activity-status">按状态筛选</label>
+      <select id="activity-status" name="status">
+        <option value="all" {% if status == 'all' %}selected{% endif %}>全部设备</option>
+        <option value="suspicious" {% if status == 'suspicious' %}selected{% endif %}>仅疑似设备</option>
+        <option value="licensed" {% if status == 'licensed' %}selected{% endif %}>已授权</option>
+        <option value="unlicensed" {% if status == 'unlicensed' %}selected{% endif %}>未授权</option>
+      </select>
+      <button class="btn secondary" type="submit">筛选</button>
+      {% if q or status != 'all' %}<a class="btn secondary" href="/admin/activity?days={{ days }}">重置</a>{% endif %}
+    </form>
+  </div>
+  <div class="table-wrap"><table class="activity-table">
+    <thead><tr><th>设备</th><th>账号</th><th>状态与标记</th><th>版本</th><th>方式</th><th>最近 IP</th><th>最近活动</th><th class="num">调用</th><th></th></tr></thead>
+    <tbody>{% for r in rows %}<tr>
+      <td class="act-device"><strong>{{ r.device_name or '未命名设备' }}</strong><small class="mono">{{ r.install_id }}</small>{% if r.hwid %}<small class="mono" title="{{ r.hwid }}">指纹 {{ r.hwid[:12] }}…</small>{% endif %}<small class="nowrap">{{ r.os_name }} {{ r.os_version }}{% if r.arch %} · {{ r.arch }}{% endif %}</small></td>
+      <td class="act-account">{{ r.email or '—' }}{% if r.plan %}<small>{{ r.plan }}</small>{% endif %}<small class="nowrap">首次 {{ r.first_seen_at|localtime }}</small></td>
+      <td class="act-status"><div class="act-pills"><span class="status {{ 'paid' if r.licensed else 'pending' }}">{{ '已授权' if r.licensed else '未授权' }}</span>{% if r.suspicious %}<span class="tag">疑似</span>{% endif %}</div>{% if r.flag_list %}<div class="act-flags">{% for f in r.flag_list %}<span class="flag {{ 'warn' if f.suspicious else 'calm' }}">{{ f.label }}</span>{% endfor %}</div>{% endif %}{% if r.note %}<small class="act-note">备注：{{ r.note }}</small>{% endif %}</td>
+      <td class="nowrap">{{ r.app_version or '—' }}</td>
+      <td class="nowrap">{{ r.packaging_label }}</td>
+      <td class="mono nowrap">{{ r.last_ip or '—' }}{% if r.first_ip and r.first_ip != r.last_ip %}<small class="mono">首次 {{ r.first_ip }}</small>{% endif %}</td>
+      <td class="nowrap">{{ r.last_seen_at|localtime }}<small>共 {{ r.events }} 条</small></td>
+      <td class="num nowrap">{{ r.tool_calls }}{% if r.denied_calls %}<small>被拒 {{ r.denied_calls }}</small>{% endif %}</td>
+      <td class="nowrap"><a class="act-link" href="/admin/activity/{{ r.install_id }}">详情 →</a></td>
+    </tr>{% else %}<tr><td colspan="9" class="empty">{% if q or status != 'all' %}没有符合条件的设备{% else %}近 {{ days }} 天内还没有客户端活动记录{% endif %}</td></tr>{% endfor %}</tbody>
+  </table></div>
+</section>
+{% endblock %}

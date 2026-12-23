@@ -11,7 +11,7 @@ from uuid import uuid4
 from fastapi import Depends, File, Form, HTTPException, Request, UploadFile
 from fastapi.responses import FileResponse, JSONResponse
 
-from . import payments
+from . import payments, presence
 from .db import iso
 from .main import admin, app, db, flash, render, settings, signer
 from .security import hash_password
@@ -60,6 +60,7 @@ AUDIT_LABELS = {
     "release.revoke": "撤回软件版本",
     "release.download_policy": "设置公开下载",
     "device.revoke": "解绑设备",
+    "activity.note": "编辑设备活动备注",
 }
 
 
@@ -1094,3 +1095,35 @@ def audit_page(request: Request, user=Depends(admin)):
     with db.read() as con:
         rows = audit_rows(con.execute("SELECT * FROM audit ORDER BY id DESC LIMIT 300").fetchall())
     return render(request, "admin/audit.html", rows=rows, user=user)
+
+
+@app.get("/admin/activity")
+def activity_page(request: Request, user=Depends(admin), q: str = "", status: str = "all", days: int = 7):
+    """客户端活动：版本分布、每日活跃与设备列表（含未授权使用与疑似破解的标记）。"""
+    days = max(1, min(int(days or 7), 90))
+    status = status if status in presence.INSTALL_STATUSES else "all"
+    with db.read() as con:
+        stats = presence.overview(con, days)
+        rows = presence.installs(con, q=q, status=status, days=days)
+    return render(request, "admin/activity.html", stats=stats, rows=rows, q=q, status=status, days=days,
+                  flag_labels=presence.FLAG_LABELS, user=user)
+
+
+@app.get("/admin/activity/{install_id}")
+def activity_detail(request: Request, install_id: str, user=Depends(admin)):
+    with db.read() as con:
+        detail = presence.install_detail(con, install_id)
+    if detail is None:
+        raise HTTPException(404, "设备活动记录不存在")
+    return render(request, "admin/activity_detail.html", item=detail["install"], events=detail["events"],
+                  kind_labels=presence.KIND_LABELS, packaging_labels=presence.PACKAGING_LABELS, days=1, user=user)
+
+
+@app.post("/admin/activity/{install_id}/note")
+def activity_note(request: Request, install_id: str, note: str = Form(""), user=Depends(admin)):
+    with db.transaction(immediate=True) as con:
+        saved = presence.set_note(con, install_id, note, user["email"])
+    if not saved:
+        raise HTTPException(404, "设备活动记录不存在")
+    db.audit(user["email"], "activity.note", install_id, {"note": note[:300]})
+    return flash(request, "已保存该设备的备注")

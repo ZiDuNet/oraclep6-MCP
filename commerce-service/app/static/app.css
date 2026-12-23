@@ -155,7 +155,8 @@ tbody tr:hover { background: #fbfdfe; }
 .top-space { margin-top: 24px; }
 .admin-layout { display: grid; grid-template-columns: var(--sidebar) minmax(0, 1fr); min-height: 100vh; }
 .sidebar { position: sticky; top: 0; height: 100vh; background: var(--navy); color: #d1dce4; padding: 25px 17px 20px; display: flex; flex-direction: column; z-index: 10; }
-.sidebar .brand { color: #fff; margin: 0 9px 30px; }
+.sidebar .brand { color: #fff; margin: 0 9px 30px; font-size: 15px; }
+.sidebar .brand-copy { white-space: nowrap; }
 .sidebar .brand small { color: #9cb2c2; }
 .sidebar-top { display: block; }
 .sidebar-toggle { display: none; }
@@ -448,4 +449,82 @@ details summary { cursor: pointer; font-weight: 600; color: var(--blue); }
   .download-action small { max-width: none; }
   .download-guide { grid-template-columns: 1fr; }
   .device-summary { grid-template-columns: 1fr; }
+}
+
+/* 客户端活动（后台） */
+.nowrap { white-space: nowrap; }
+.num { text-align: right; }
+.activity-toolbar { display: flex; flex-wrap: wrap; gap: 12px; align-items: center; justify-content: space-between; margin-bottom: 18px; }
+.activity-toolbar-pad { padding: 0 23px 16px; margin-bottom: 0; }
+.activity-chips { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
+.activity-chips .chip { display: inline-flex; align-items: center; text-decoration: none; line-height: 1.4; }
+.activity-filter { display: flex; flex-wrap: wrap; gap: 10px; align-items: center; margin: 0; }
+.activity-filter input[type="search"] { width: 320px; max-width: 100%; margin: 0; }
+.activity-filter select { width: 160px; margin: 0; }
+.activity-bars { display: grid; gap: 9px; }
+.activity-bar-row { display: grid; grid-template-columns: 92px minmax(0, 1fr) auto; gap: 12px; align-items: center; font-size: 12px; color: var(--muted); }
+.activity-bar-row > :last-child { white-space: nowrap; text-align: right; min-width: 76px; }
+.activity-bar { height: 9px; border-radius: 999px; background: #e6edf3; overflow: hidden; }
+.activity-bar > span { display: block; height: 100%; border-radius: 999px; background: linear-gradient(90deg, var(--cyan), var(--blue)); }
+.w0 { width: 0; } .w5 { width: 5%; } .w10 { width: 10%; } .w15 { width: 15%; } .w20 { width: 20%; } .w25 { width: 25%; }
+.w30 { width: 30%; } .w35 { width: 35%; } .w40 { width: 40%; } .w45 { width: 45%; } .w50 { width: 50%; } .w55 { width: 55%; }
+.w60 { width: 60%; } .w65 { width: 65%; } .w70 { width: 70%; } .w75 { width: 75%; } .w80 { width: 80%; } .w85 { width: 85%; }
+.w90 { width: 90%; } .w95 { width: 95%; } .w100 { width: 100%; }
+.tools-bars .activity-bar-row { grid-template-columns: minmax(0, 220px) minmax(0, 1fr) auto; }
+.tools-bars .activity-bar-row > .mono { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; word-break: normal; color: var(--ink); }
+.activity-kv { display: grid; gap: 6px; font-size: 13px; }
+.activity-kv > div { display: flex; justify-content: space-between; gap: 12px; padding-bottom: 5px; border-bottom: 1px solid #edf1f4; }
+.activity-kv > div:last-child { border-bottom: 0; padding-bottom: 0; }
+.activity-sub { margin-top: 18px; }
+.activity-legend { display: grid; gap: 7px; font-size: 12px; }
+.activity-legend > div { display: flex; justify-content: space-between; gap: 10px; align-items: center; }
+.flag { display: inline-block; padding: 2px 7px; border-radius: 4px; font-size: 11px; background: #eef2f5; color: var(--muted); margin: 1px 4px 1px 0; white-space: nowrap; line-height: 1.5; }
+.flag.warn { background: #fbeadf; color: #9c4310; font-weight: 600; }
+.flag.calm { background: #eaf5ef; color: var(--green); }
+.activity-dl { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 14px 20px; margin: 0 0 16px; }
+.activity-dl > div { min-width: 0; }
+.activity-dl dt { font-size: 11px; color: var(--muted); }
+.activity-dl dd { margin: 3px 0 0; font-size: 13px; word-break: break-all; }
+.activity-dl dd.nowrap { word-break: normal; }
+.activity-dl dd small { display: block; color: var(--muted); font-size: 11px; }
+.activity-flags { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; margin: 0 0 14px; }
+.activity-flags .flag small { display: inline; font-size: 10px; opacity: .7; }
+.activity-note { display: flex; gap: 10px; align-items: center; margin: 0 0 8px; }
+.activity-note input { flex: 1; margin: 0; max-width: 520px; }
+.activity-note .btn { flex: none; }
+.activity-note-meta { margin: -2px 0 0; font-size: 12px; }
+.act-back { font-weight: 600; }
+/* 设备列表 */
+.activity-table { min-width: 1120px; }
+.activity-table td { vertical-align: top; }
+.act-device { min-width: 230px; }
+.act-device strong { display: block; font-size: 13.5px; }
+.act-device small { line-height: 1.6; }
+.act-account { min-width: 150px; }
+.act-account small { line-height: 1.6; }
+.act-status { min-width: 250px; }
+.act-pills { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; }
+.act-pills .tag { margin: 0; }
+.act-flags { display: flex; flex-wrap: wrap; margin-top: 6px; }
+.act-note { margin-top: 6px; white-space: normal; }
+.act-link { display: inline-block; font-weight: 600; padding-top: 1px; }
+/* 设备详情：事件列表 */
+.activity-events { min-width: 980px; }
+.activity-events td { vertical-align: top; }
+.activity-events td small { line-height: 1.55; }
+.act-tools { min-width: 230px; max-width: 340px; }
+.act-count { font-weight: 700; }
+.act-count.zero { font-weight: 400; color: var(--muted); }
+.tool-tags { display: flex; flex-wrap: wrap; gap: 1px 10px; margin-top: 1px; }
+.tool-tags span { white-space: nowrap; word-break: normal; font-family: "Cascadia Mono", Consolas, monospace; font-size: 11px; color: #3d5365; }
+.tool-tags.denied span { color: #9c4310; }
+.ip-chain { display: block; white-space: normal; word-break: break-all; max-width: 240px; }
+.act-flags-cell { min-width: 92px; }
+@media (max-width: 900px) {
+  .activity-dl { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .activity-filter input[type="search"] { width: 100%; }
+}
+@media (max-width: 800px) {
+  .activity-table { min-width: 0; }
+  .act-status, .act-device, .act-account { min-width: 0; }
 }

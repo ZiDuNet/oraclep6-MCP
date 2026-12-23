@@ -30,31 +30,29 @@ def main() -> None:
         print("PrimaPilot is being updated: restart the MCP client (or the server) in a minute.",
               file=sys.stderr)
         sys.exit(1)
-    if "--remote" in args:
-        from p6mcp import commercial
+
+    def start_transport(transport: str) -> None:
+        """The licence gate of a server transport. A start the gate refuses is reported before exiting, so a
+        blocked or patched copy still shows up as "was started on this machine at this time"."""
+        from p6mcp import activity, commercial
         try:
             commercial.require_runtime()
         except PermissionError as exc:
+            activity.server_start(transport, blocked=True)
             print(f"PrimaPilot 启动已阻止：{exc}", file=sys.stderr)
             sys.exit(3)
+        activity.server_start(transport)
+
+    if "--remote" in args:
+        start_transport("remote")
         from p6mcp.remote.server import main as remote_main
         sys.exit(remote_main(args))
     if "--http" in args:
-        from p6mcp import commercial
-        try:
-            commercial.require_runtime()
-        except PermissionError as exc:
-            print(f"PrimaPilot 启动已阻止：{exc}", file=sys.stderr)
-            sys.exit(3)
+        start_transport("http")
         from p6mcp.http_server import main as http_main
         sys.exit(http_main(args))
     runtime.setup_logging("stdio-server")  # never log to stdout: it carries the protocol
-    from p6mcp import commercial
-    try:
-        commercial.require_runtime()
-    except PermissionError as exc:
-        print(f"PrimaPilot 启动已阻止：{exc}", file=sys.stderr)
-        sys.exit(3)
+    start_transport("stdio")
     from p6mcp.server import mcp
     mcp.run()
 

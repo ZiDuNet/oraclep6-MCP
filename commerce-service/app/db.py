@@ -109,6 +109,41 @@ CREATE TABLE IF NOT EXISTS audit (
     id INTEGER PRIMARY KEY, actor TEXT NOT NULL, action TEXT NOT NULL, subject TEXT NOT NULL DEFAULT '',
     detail_json TEXT NOT NULL DEFAULT '{}', created_at TEXT NOT NULL
 );
+CREATE TABLE IF NOT EXISTS presence_installs (
+    install_id TEXT PRIMARY KEY, hwid TEXT NOT NULL DEFAULT '', hwids TEXT NOT NULL DEFAULT '',
+    first_seen_at TEXT NOT NULL, last_seen_at TEXT NOT NULL,
+    first_ip TEXT NOT NULL DEFAULT '', last_ip TEXT NOT NULL DEFAULT '',
+    user_id INTEGER, email TEXT NOT NULL DEFAULT '', plan TEXT NOT NULL DEFAULT '',
+    app_version TEXT NOT NULL DEFAULT '', channel TEXT NOT NULL DEFAULT '', packaging TEXT NOT NULL DEFAULT '',
+    os_name TEXT NOT NULL DEFAULT '', os_version TEXT NOT NULL DEFAULT '', arch TEXT NOT NULL DEFAULT '',
+    device_name TEXT NOT NULL DEFAULT '',
+    licensed INTEGER NOT NULL DEFAULT 0, ever_licensed INTEGER NOT NULL DEFAULT 0,
+    events INTEGER NOT NULL DEFAULT 0, tool_calls INTEGER NOT NULL DEFAULT 0,
+    denied_calls INTEGER NOT NULL DEFAULT 0, tool_totals_json TEXT NOT NULL DEFAULT '{}',
+    suspicious INTEGER NOT NULL DEFAULT 0, flags TEXT NOT NULL DEFAULT '',
+    note TEXT NOT NULL DEFAULT '', note_by TEXT NOT NULL DEFAULT '', noted_at TEXT NOT NULL DEFAULT ''
+);
+CREATE INDEX IF NOT EXISTS presence_installs_seen ON presence_installs(last_seen_at);
+CREATE TABLE IF NOT EXISTS presence_events (
+    id INTEGER PRIMARY KEY, received_at TEXT NOT NULL, install_id TEXT NOT NULL, hwid TEXT NOT NULL DEFAULT '',
+    user_id INTEGER, device_id INTEGER, licensed INTEGER NOT NULL DEFAULT 0,
+    ip TEXT NOT NULL DEFAULT '', ip_chain TEXT NOT NULL DEFAULT '', kind TEXT NOT NULL DEFAULT '',
+    app_version TEXT NOT NULL DEFAULT '', packaging TEXT NOT NULL DEFAULT '',
+    os_name TEXT NOT NULL DEFAULT '', os_version TEXT NOT NULL DEFAULT '', device_name TEXT NOT NULL DEFAULT '',
+    tool_calls INTEGER NOT NULL DEFAULT 0, denied_calls INTEGER NOT NULL DEFAULT 0,
+    flags TEXT NOT NULL DEFAULT '', detail_json TEXT NOT NULL DEFAULT '{}'
+);
+CREATE INDEX IF NOT EXISTS presence_events_time ON presence_events(received_at);
+CREATE INDEX IF NOT EXISTS presence_events_install ON presence_events(install_id, id);
+CREATE TABLE IF NOT EXISTS presence_days (
+    day TEXT NOT NULL, install_id TEXT NOT NULL, licensed INTEGER NOT NULL DEFAULT 0,
+    events INTEGER NOT NULL DEFAULT 0, tool_calls INTEGER NOT NULL DEFAULT 0,
+    PRIMARY KEY(day, install_id)
+);
+CREATE TABLE IF NOT EXISTS presence_tools (
+    day TEXT NOT NULL, tool TEXT NOT NULL, calls INTEGER NOT NULL DEFAULT 0, denied INTEGER NOT NULL DEFAULT 0,
+    PRIMARY KEY(day, tool)
+);
 """
 
 

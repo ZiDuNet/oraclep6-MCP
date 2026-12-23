@@ -260,9 +260,14 @@ DESTRUCTIVE_DOC = " It deletes or replaces data: the apply also needs confirmati
 def _before_call(tool: str) -> _config.Settings:
     """Settings of this call; raises when the policy refuses the tool or no database is usable."""
     st = _refresh()
-    from p6mcp import commercial
+    from p6mcp import activity, commercial
     source = "xer" if st.xer_files else "eppm" if st.eppm else "pmdb" if st.pmdb else "database"
-    commercial.require_tool(tool, source)
+    activity.tool_called(tool)  # counts the call (name only); the statistics never block or raise
+    try:
+        commercial.require_tool(tool, source)
+    except PermissionError:
+        activity.tool_denied(tool)
+        raise
     standalone_xer = tool in _policy.XER_WORKSPACE_WRITE_TOOLS
     if st.xer_files and _policy.is_write(tool) and not standalone_xer:
         raise ValueError(XER_READ_ONLY)
@@ -606,8 +611,13 @@ def _register_prompts() -> None:
         if _state.STARTUP.eppm and not _eppm_skill_ok(cmd):
             continue
         def fn(_cmd=cmd, **values) -> str:
-            from p6mcp import commercial
-            commercial.require_tool("p6_skill_prompt", "skill")
+            from p6mcp import activity, commercial
+            activity.tool_called("p6_skill_prompt")
+            try:
+                commercial.require_tool("p6_skill_prompt", "skill")
+            except PermissionError:
+                activity.tool_denied("p6_skill_prompt")
+                raise
             return _skills.prompt_text(_cmd, values)
         P = inspect.Parameter
         fn.__signature__ = inspect.Signature(
