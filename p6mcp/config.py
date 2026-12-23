@@ -61,7 +61,9 @@ DEFAULTS: dict[str, Any] = {
     "eppm_profiles": [],          # P6 EPPM servers [{name, base_url, context, database, user, auth, ca_bundle,
                                   #   proxy (system/none/custom), proxy_url, proxy_user,
                                   #   timeout_s, sql {driver, host, port, service, user, schema, table_prefix}
-                                  #   or null, confirmed, tested_at, ...}]; passwords in the Credential Manager
+                                  #   or null, write_scope (plan/extended/admin), allow_delete,
+                                  #   max_changes_per_push, allowed_projects (p6mcp.eppm.safety), confirmed,
+                                  #   tested_at, ...}]; passwords in the Credential Manager
     "eppm_active": None,          # name of the active entry of eppm_profiles (data_source eppm)
     # 3.9: P6 Professional on SQL Server or Oracle (p6mcp.pmdb). No schema_version bump: an older version keeps the
     # keys as unknown ones; only data_source pmdb itself is refused there (config_error), as any unknown value.
@@ -392,6 +394,7 @@ def _check_eppm(out: dict) -> list[str]:
             errs.append(f"{at}.timeout_s must be a whole number of seconds between 5 and 900")
         if not isinstance(p.get("confirmed", False), bool):
             errs.append(f"{at}.confirmed must be true or false")
+        errs += _check_eppm_safety(p, at)
         sql = p.get("sql")
         if sql is not None:
             if not isinstance(sql, dict):
@@ -413,6 +416,26 @@ def _check_eppm(out: dict) -> list[str]:
     act = out["eppm_active"]
     if act is not None and act not in names:
         errs.append(f"eppm_active {act!r} is not in eppm_profiles")
+    return errs
+
+
+def _check_eppm_safety(p: dict, at: str) -> list[str]:
+    """The optional write safety keys of a P6 EPPM server profile (p6mcp.eppm.safety); absent = the default."""
+    from p6mcp.eppm import safety
+    errs = []
+    if "write_scope" in p and p["write_scope"] not in safety.SCOPES:
+        errs.append(f"{at}.write_scope must be one of {list(safety.SCOPES)}")
+    if "allow_delete" in p and not isinstance(p["allow_delete"], bool):
+        errs.append(f"{at}.allow_delete must be true or false")
+    if "max_changes_per_push" in p:
+        mx = p["max_changes_per_push"]
+        if not isinstance(mx, int) or isinstance(mx, bool) or not 1 <= mx <= safety.MAX_CHANGES_LIMIT:
+            errs.append(f"{at}.max_changes_per_push must be a whole number between 1 and "
+                        f"{safety.MAX_CHANGES_LIMIT}")
+    if "allowed_projects" in p:
+        ap = p["allowed_projects"]
+        if not isinstance(ap, list) or any(not _text(x) for x in ap):
+            errs.append(f"{at}.allowed_projects must be a list of Project IDs (text)")
     return errs
 
 

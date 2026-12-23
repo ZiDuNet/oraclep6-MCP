@@ -60,6 +60,7 @@ class Grant:
     plan: Optional[str]
     expires: float
     owner: Optional[str] = None  # shared remote session id, None for local clients
+    extra: Optional[str] = None  # what the dry run adds to the confirmation text (a push with deletions)
 
 
 class TokenError(ValueError):
@@ -78,14 +79,23 @@ class TokenStore:
         while len(self._grants) >= MAX_TOKENS:
             del self._grants[min(self._grants, key=lambda k: self._grants[k].expires)]
 
-    def issue(self, tool: str, params: dict, db_path: str, plan: Optional[str], owner: Optional[str] = None) -> Grant:
+    def issue(self, tool: str, params: dict, db_path: str, plan: Optional[str], owner: Optional[str] = None,
+              extra: Optional[str] = None) -> Grant:
         now = time.monotonic()
         g = Grant("p6c_" + secrets.token_urlsafe(18), tool, digest(canonical(params)), db_key(db_path), plan,
-                  now + self.ttl, owner)
+                  now + self.ttl, owner, extra or None)
         with self._lock:
             self._purge(now)
             self._grants[g.token] = g
         return g
+
+    def extra(self, token: Optional[str]) -> Optional[str]:
+        """What the dry run added to the confirmation text of this token (None: no token, or nothing added)."""
+        if not token:
+            return None
+        with self._lock:
+            g = self._grants.get(token)
+            return g.extra if g is not None else None
 
     def check(self, tool: str, params: dict, db_path: str, token: Optional[str],
               owner: Optional[str] = None) -> Grant:

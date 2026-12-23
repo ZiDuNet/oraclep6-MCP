@@ -279,6 +279,13 @@ def _before_call(tool: str) -> _config.Settings:
         raise ValueError(PMDB_READ_ONLY)
     if st.eppm and _policy.is_write(tool) and tool not in EPPM_EDIT_TOOLS and not standalone_xer:
         raise ValueError(_eppm_refusal(tool))
+    if st.eppm and _policy.is_write(tool):  # the write scope of this server (p6mcp.eppm.safety)
+        prof = _config.eppm_profile(st.raw, st.eppm)
+        if prof is not None:
+            from p6mcp.eppm import safety
+            scope_why = safety.edit_refusal(prof, tool)
+            if scope_why:
+                raise ValueError(scope_why)
     why = _policy.refusal(tool, st.tool_profile, st.allow_writes, _shop_on(st))
     if why:
         raise ValueError(why)
@@ -304,8 +311,9 @@ def _plan_gate(plan: Sequence, confirm: bool) -> Optional[str]:
     return None
 
 
-def _confirm_text(tool: str, params: dict) -> str:
-    """Text a destructive call must repeat (built from its arguments, so it names what goes)."""
+def _confirm_text(tool: str, params: dict, extra: Optional[str] = None) -> str:
+    """Text a destructive call must repeat (built from its arguments, so it names what goes).
+    extra: what the dry run asks in addition, kept with the confirmation token (a push that deletes: AND DELETE n)."""
     if tool == "p6_delete_project":
         p = params.get("project")
         return "DELETE PROJECT " + ", ".join([p] if isinstance(p, str) else [str(x) for x in p or []])
@@ -316,7 +324,8 @@ def _confirm_text(tool: str, params: dict) -> str:
     if tool == "p6_restore_backup":
         return f"RESTORE {params.get('name')}"
     if tool == "p6_eppm_push":
-        return f"PUSH TO {_state.SETTINGS.eppm}" + (" AND SCHEDULE" if params.get("schedule") else "")
+        return (f"PUSH TO {_state.SETTINGS.eppm}" + (extra or "")
+                + (" AND SCHEDULE" if params.get("schedule") else ""))
     raise KeyError(tool)
 
 
@@ -387,12 +396,12 @@ def _gated(fn: Callable) -> Callable:
                 _CALL.reset(tok)
             if isinstance(res, dict) and res.get("dry_run") and not res.get("would_refuse"):
                 g = TOKENS.issue(name, params, scope(), ctx["plan"] or _confirm.plan_digest(res.get("would_do") or []),
-                                 owner=_confirm.OWNER.get())
+                                 owner=_confirm.OWNER.get(), extra=ctx.get("confirm_extra"))
                 res["confirmation_token"] = g.token
                 res["token_expires_in_s"] = int(TOKENS.ttl)
                 closed = not (settings_only or _state.SETTINGS.eppm)
                 if destructive:  # the text to type stays English: it is compared literally
-                    res["confirmation_text_required"] = want = _confirm_text(name, params)
+                    res["confirmation_text_required"] = want = _confirm_text(name, params, ctx.get("confirm_extra"))
                     res["next"] = (_t("Show this plan to the user. Only after their explicit yes, call {name} again "
                                       "with the same arguments plus dry_run=false, confirmation_token=\"{token}\", "
                                       "confirmation_text=\"{text}\". P6 must be closed.", name=name, token=g.token,
@@ -411,7 +420,7 @@ def _gated(fn: Callable) -> Callable:
         if name in LIST_WITHOUT and params.get(LIST_WITHOUT[name]) is None:  # nothing to apply: the listing
             return fn(**params, confirm=False)
         if destructive:
-            want = _confirm_text(name, params)
+            want = _confirm_text(name, params, TOKENS.extra(confirmation_token))
             if (confirmation_text or "").strip() != want:
                 raise ValueError(_t("{name} deletes or replaces data: pass confirmation_text=\"{want}\" exactly, as "
                                     "the dry run asks.", name=name, want=want))

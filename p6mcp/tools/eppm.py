@@ -14,7 +14,7 @@ from p6mcp.eppm import store as _eppm_store
 from p6mcp.core import state as _state
 from p6mcp.core.state import _cols_cache, _engine_cache_clear, _refresh, _schema_cache
 from p6mcp.core.constants import REL_TYPES_REV
-from p6mcp.registry import DateTimeStr, _plan_gate, _tool
+from p6mcp.registry import _CALL, DateTimeStr, _plan_gate, _tool
 from p6mcp.core.db import _alive, _check_page, _cols, _connect, _now_str, _parse_dt, _slice, _stamp_cols
 from p6mcp.core.editlog import _log_entries, _log_ts, _log_write, _undone_fn
 from p6mcp.core.writes import ACT_SNAPSHOT, REL_LOG_COLS, _act_delete_rows, _commit, _write_session
@@ -366,21 +366,28 @@ def p6_eppm_push(schedule: bool = False, new_data_date: Optional[DateTimeStr] = 
     if schedule and not names:
         raise ValueError(_t("The pending changes name no pulled project to schedule: push without schedule, then use "
                             "p6_eppm_schedule."))
+    touched = _eppm_pushed_projects(changes, m)
     try:
         with _eppm_session(p) as sess:
             pl = _push.plan(sess, changes, _eppm_store.LOCAL_ID_BASE)
             targets = _eppm_targets(sess, names) if schedule else []
             sched_plan = _eppm_schedule_lines(p, targets, dd, after_push=True) + (
                 [_t("Then pull them again into the working copy")] if pull_after else []) if schedule else []
+            from p6mcp.eppm import safety
             view = {"calls": len(pl["calls"]),
                     "risk": pl["risk"], "reschedule_needed": pl["reschedule_needed"],
+                    "write_safety": safety.report(p, pl["calls"]),
                     "already_done": [{"what": x["label"], "why": x["reason"]} for x in pl["already_done"]],
                     "conflicts": [{"what": x["label"], "why": x["reason"], "id": x["change"].get("id")}
                                   for x in pl["conflicts"]],
                     "unsupported": [f"{c['table']} {c['action']}" for c in pl["unsupported"]],
                     "not_sent_fields": {x["label"]: x["not_sent"] for x in pl["calls"] if x.get("not_sent")}}
             reasons = ([_t("conflict: {what}: {why}", what=x["what"], why=x["why"]) for x in view["conflicts"]]
-                       + [_t("not supported by the push: {what}", what=u) for u in view["unsupported"]])
+                       + [_t("not supported by the push: {what}", what=u) for u in view["unsupported"]]
+                       + safety.push_refusals(p, pl["calls"], touched))
+            ctx = _CALL.get()
+            if ctx is not None:  # the confirmation text of a destructive push that deletes: PUSH TO <srv> AND DELETE <n>
+                ctx["confirm_extra"] = safety.confirm_suffix(pl["calls"])
             mismatch = _plan_gate(pl["plan"] + sched_plan, confirm)
             if not confirm:
                 out = {"dry_run": True, "server": p["name"], "would_do": pl["plan"] + sched_plan, **view}
@@ -397,6 +404,12 @@ def p6_eppm_push(schedule: bool = False, new_data_date: Optional[DateTimeStr] = 
                 return {"applied": False, "error": mismatch}
             if reasons:
                 return {"applied": False, "error": _t("The push is refused: {reasons}", reasons=_join("; ", reasons))}
+            try:
+                snapshot = _eppm_store.snapshot(p["name"], keep=max(1, int(_state.SETTINGS.backup_retention or 10)))
+            except OSError as e:
+                return {"applied": False, "server": p["name"],
+                        "error": _t("No snapshot of the working copy could be made before the push ({error}): nothing "
+                                    "was sent to the server.", error=e)}
             journal = os.path.join(_eppm_store.store_dir(p["name"]), f"push_{datetime.now():%Y%m%d_%H%M%S}.jsonl")
             res = _push.apply(sess, pl["calls"], journal)
             mine = _eppm_pushed_stamps(sess, res["sent"], res["created"])
@@ -416,7 +429,7 @@ def p6_eppm_push(schedule: bool = False, new_data_date: Optional[DateTimeStr] = 
     done = [e for x in res["sent"] + pl["already_done"] for e in x["change"]["entries"]]
     record = {"at": datetime.now().isoformat(timespec="seconds"), "sent": len(res["sent"]),
               "already_done": len(pl["already_done"]), "failed": (res["failed"] or {}).get("label"),
-              "journal": journal}
+              "journal": journal, "snapshot": snapshot}
     _eppm_store.update_manifest(p["name"], pushed_entries=done, push=record, pushed_activities=mine, id_map=id_map)
     try:
         _log_write([{"ts": _log_ts(), "commit": uuid.uuid4().hex[:12], "db": os.path.basename(_state.DB_PATH),
@@ -428,6 +441,7 @@ def p6_eppm_push(schedule: bool = False, new_data_date: Optional[DateTimeStr] = 
     _refresh()
     out = {"applied": res["failed"] is None, "server": p["name"], "sent": [x["label"] for x in res["sent"]],
            "already_done": [x["label"] for x in pl["already_done"]], "journal": journal,
+           "snapshot": snapshot,
            "new_ids": {f"{table}:{local}": server for (table, local), server in sorted(created.items())},
            "next": _t("The server is not rescheduled: schedule the project in P6 EPPM (or with p6_eppm_schedule), "
                       "then pull it again to read the new dates.")}

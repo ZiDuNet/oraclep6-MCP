@@ -203,6 +203,9 @@ REMOTE_FILE_TOOLS = frozenset(REMOTE_DOWNLOAD_TOOLS) | REMOTE_UPLOAD_TOOLS
 assert REMOTE_FILE_TOOLS <= LOCAL_PATH_TOOLS
 REMOTE_NEVER = ((LOCAL_PATH_TOOLS - REMOTE_FILE_TOOLS) | SHOP_TOOLS
                 | frozenset(t for t, k in TOOL_KIND.items() if k in (DESTRUCTIVE, CONFIG)))
+# A schedule of a P6 EPPM project rewrites the dates of every activity on the server: never from a remote client,
+# whatever its grant (the push that carries edits is destructive and already never remote).
+REMOTE_NEVER |= frozenset({"p6_eppm_schedule"})
 REMOTE_AS_WRITE = frozenset({"p6_eppm_pull", "p6_pmdb_refresh"})
 REMOTE_NO_PATH_ARGS = {"p6_schedule_options": ("xer_path",), "p6_export_dashboard": ("template",),
                        "p6_export_report": ("template",)}  # listed remotely, but these arguments are refused

@@ -591,3 +591,69 @@ Notes:
 - Leftover test data on the server: none. Final REST read: `activityStep`, `activityNote`, `activityExpense`
   of A1040 empty; activities 35845-35848, 35851, 35855; WBS 3683 ROOT, 3684 T1, 3685 T2; relationships
   1231-1233. The test deployment is a private 25.12 instance; Release 26 and OCI/OAuth were not tested live.
+
+
+## 17. Write safety of a server profile: scope, deletions, limits, snapshot (2026-12-23)
+
+What a push may do to a server is set per server profile (`eppm_profiles[i]` in `config.json`), checked by
+`p6mcp/eppm/safety.py`. All four keys are optional; a profile saved before them (no key) gets the default, so
+every existing profile behaves as "plan edits, no deletions, 200 calls at most, every pulled project".
+
+| key | default | what it does |
+|---|---|---|
+| `write_scope` | `plan` | `plan`: the pushes of 4.7.0 and before (WBS nodes, activities, relationships, resource assignments, steps / notebook notes / expenses) and the server schedule. `extended`: also UDFs, activity codes, schedule options, calendars, baselines and the out-of-sequence fix. `admin`: also enterprise resources, EPS nodes, deleting a project and an XER import that replaces project data. |
+| `allow_delete` | `false` | `false`: a push that deletes an activity or a WBS node (the `high` risk of its risk summary) is refused. |
+| `max_changes_per_push` | `200` | the most REST calls one push may send (1..10000). |
+| `allowed_projects` | `[]` | Project IDs a push may touch, compared without case; empty = every project pulled into the working copy. |
+
+Where it is checked:
+
+- **At the edit tool** (`registry._before_call`, after the EPPM edit-tool check): a tool in `safety.TOOL_SCOPE`
+  is refused on the working copy of a server whose `write_scope` is below what the tool needs, with the scope
+  it needs and the one the server has. The working copy is not changed. (Until that tool is added to
+  `EPPM_EDIT_TOOLS` the older refusal "not available on a P6 EPPM working copy" comes first.)
+- **At the push** (`p6_eppm_push`, inside the plan the dry run and the apply both build): every planned call
+  needs the scope of its table (`safety.TABLE_SCOPE`) and of the tools that made the change (each pending change
+  now names them, `pending.net` -> `changes[].tools`; `p6_fix_out_of_sequence` writes TASKPRED rows but needs
+  `extended`, for example). The reasons are added to the dry run's `refuse_reasons` (with `would_refuse`), and
+  the apply refuses with the same text, so a scope lowered after the edits still holds. Deleting calls
+  (`risk == "high"`) need `allow_delete`; more calls than `max_changes_per_push` are refused; a change of a
+  project not in `allowed_projects` is refused.
+- **Confirmation text**: a push that would delete objects asks for `PUSH TO <server> AND DELETE <n>` (n = the
+  deleting calls of the plan; ` AND SCHEDULE` follows when `schedule=True`). The suffix is kept with the
+  confirmation token (`confirm.TokenStore.issue(extra=...)`), so the apply checks the same text the dry run
+  showed; a push without deletions keeps `PUSH TO <server>`.
+- **Dry run report**: `write_safety` in the dry run result = `{write_scope, needed_scope, allow_delete,
+  max_changes_per_push, allowed_projects, deletes}`: what the server allows and what the planned calls need.
+- **Snapshot before the push**: right before the calls are sent, `store.snapshot(profile)` copies the working
+  copy to `<store>/snapshots/eppm_<stamp>.db` (the newest `backup_retention` copies kept, default 10); the
+  result and the manifest `pushes[-1]` carry its path as `snapshot`. A snapshot that cannot be written stops the
+  push before any call is sent (`applied: false`, nothing pending is lost).
+- **Remote clients**: `policy.REMOTE_NEVER` now also holds `p6_eppm_schedule` (a server schedule rewrites the
+  dates of every activity on the server). `p6_eppm_push`, the deletes and the restores were already never
+  remote.
+- **Settings**: the four keys are accepted by `settings_logic.update_eppm_profile` (they are not connection
+  settings: the tested connection stays confirmed) and validated by `config._check_eppm`
+  (`_check_eppm_safety`).
+
+What is NOT covered: the PrimaPilot Settings window has no controls for the four keys yet (the EPPM panel is
+being reworked separately); they are set in `config.json` or through `update_eppm_profile`. `extended` and
+`admin` have no push tables yet: the tools that need them stay refused as "not available on a P6 EPPM working
+copy" until their REST calls are implemented and verified.
+
+Tests (`tests/test_eppm_push.py`): default refuses a delete and the refusal keeps the token away; `allow_delete`
+turns it into `PUSH TO srv AND DELETE 1` and a wrong text is refused; a push without deletes keeps `PUSH TO
+srv`; `max_changes_per_push`; `allowed_projects` (case ignored); `safety` unit cases (scopes, `need_of`,
+`confirm_suffix`, `edit_refusal`); config and `settings_logic` validation; snapshot before the push, a failed
+snapshot sends nothing, retention keeps the newest `backup_retention`. `tests/test_remote.py`:
+`p6_eppm_schedule` is never listed remotely.
+
+Live check on the 25.12 test server (2026-12-23, 192.168.14.18:8206, project P6MCP-T01), through the product's
+own tools: a new activity `ZSAFE1` pushed under the default profile (dry run `risk` medium 1, `write_safety`
+plan / allow_delete false / deletes 0, text `PUSH TO srv`; snapshot written, pending 0); a pull; the activity
+deleted locally -> dry run `would_refuse`, `risk.high` 1, `deletes` 1, no token; `allow_delete=true` -> dry run
+text `PUSH TO srv AND DELETE 1`; a first apply with `PUSH TO srv` was refused ("pass confirmation_text="PUSH TO
+srv AND DELETE 1" exactly"); the apply with that text sent one DELETE, wrote a new snapshot, manifest `pushes[-1]`
+has `snapshot`, pending 0; REST readback: the project has its six activities again (A1000, A1010, A1020, A1030,
+A1040, L1010), no ZSAFE1. `max_changes_per_push`, `allowed_projects`, an `extended` scope tool and a failed
+snapshot were verified by the unit tests and the fake server only. No leftover test data.

@@ -436,6 +436,17 @@ stay outside this repository.
   `_eppm_revert_detail`. A pull (REST) adds MEMOTYPE / COSTTYPE from `GET /notebookTopic` /
   `GET /expenseCategory` (`store._catalogs`) and `xerstore._support_tables` creates the detail tables.
   Tests: `tests/test_eppm_push.py` (5 detail cases); live record in `docs/EPPM_PLAN.md` section 16.
+  Write safety (4.7.x): `eppm/safety.py` reads four optional keys of a server profile (`write_scope` plan /
+  extended / admin, `allow_delete`, `max_changes_per_push`, `allowed_projects`; default plan, False, 200, []),
+  validated in `config._check_eppm_safety`, accepted by `settings_logic.update_eppm_profile` without clearing
+  `confirmed`. `registry._before_call` calls `safety.edit_refusal(profile, tool)` for tools in `TOOL_SCOPE`;
+  `p6_eppm_push` adds `safety.push_refusals(profile, calls, touched)` to its reasons and reports
+  `write_safety`; pending changes carry `tools` (from the edit log entries). A push with deletions asks for
+  `PUSH TO <srv> AND DELETE <n>`: the suffix goes through `registry._CALL` ctx `confirm_extra` ->
+  `TokenStore.issue(extra=)`, read back by `TokenStore.extra()` in `_confirm_text`. `store.snapshot(profile,
+  keep)` copies the working copy to `<store>/snapshots/` before `push.apply` (failure = no push).
+  `policy.REMOTE_NEVER` adds `p6_eppm_schedule`. Tests: `tests/test_eppm_push.py` (7 safety cases).
+  Live record: `docs/EPPM_PLAN.md` section 17.
 
 - P6 Professional on SQL Server or Oracle (plan item P1, read only; `p6mcp/pmdb.py`): config `data_source: pmdb`,
   `pmdb_profiles` ({name, driver mssql/oracle, host, port, service = SQL Server database or Oracle service, schema =

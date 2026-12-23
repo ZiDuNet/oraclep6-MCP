@@ -163,9 +163,12 @@ def update_eppm_profile(data: dict, name: str, new_name: Optional[str] = None, *
         if data.get("eppm_active") == name:
             data["eppm_active"] = new_name
     before = eppm.digest(entry)
+    from p6mcp.eppm import safety
     for k, v in changes.items():
-        if k not in eppm.CONNECTION_KEYS + ("timeout_s",):
+        if k not in eppm.CONNECTION_KEYS + ("timeout_s",) + safety.SAFETY_KEYS:
             raise config.ConfigError(f"Unknown P6 EPPM server setting {k!r}")
+        if k == "allowed_projects" and isinstance(v, list):
+            v = [str(x).strip() for x in v if str(x).strip()]
         entry[k] = v.strip() if isinstance(v, str) else v
     if eppm.digest(entry) != before:
         for k in EPPM_TEST_KEYS:

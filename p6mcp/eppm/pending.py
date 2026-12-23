@@ -90,6 +90,8 @@ def net(entries: Iterable[dict], id_map: Optional[dict] = None) -> list[dict]:
         o.setdefault("refs", {}).update({n: v for n, v in (e.get("keys") or {}).items()
                                          if n in REF_KEYS and v is not None and n not in o["keys"]})
         o["edits"] += 1
+        if e.get("tool"):  # what made the change: the write scope its push needs (p6mcp.eppm.safety)
+            o.setdefault("tools", set()).add(str(e["tool"]))
         o["last_ts"] = e.get("ts")
         o.setdefault("entries", []).append(ident(e))
         if kind == "delete":
@@ -154,6 +156,7 @@ def net(entries: Iterable[dict], id_map: Optional[dict] = None) -> list[dict]:
                        for n, v in o.get("refs", {}).items()},
               "labels": o["labels"],
               "project": o["project"], "proj_id": o["proj_id"], "fields": fields, "edits": o["edits"],
+              "tools": sorted(o.get("tools", ())),
               "first_edit": str(o["first_ts"])[:19], "last_edit": str(o["last_ts"])[:19],
               "entries": o["entries"], "rollups": rollups}
         if o.get("restore") is not None:  # what p6_eppm_discard puts back (not shown by p6_eppm_status)

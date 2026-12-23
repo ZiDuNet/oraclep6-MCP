@@ -111,6 +111,28 @@ def store_path(profile_name: str) -> str:
     return os.path.join(store_dir(profile_name), f"eppm_{_safe(profile_name)}.db")
 
 
+SNAPSHOT_DIR = "snapshots"
+
+
+def snapshot(profile_name: str, keep: int = 10) -> str:
+    """Copy the working copy just before a push (the local edits stay recoverable when the push went wrong):
+    <store>/snapshots/eppm_<stamp>.db, the newest `keep` copies kept. Returns the path of the copy."""
+    src = store_path(profile_name)
+    folder = os.path.join(store_dir(profile_name), SNAPSHOT_DIR)
+    os.makedirs(folder, exist_ok=True)
+    dst = os.path.join(folder, f"eppm_{datetime.now():%Y%m%d_%H%M%S_%f}.db")
+    tmp = dst + ".tmp"
+    shutil.copyfile(src, tmp)
+    os.replace(tmp, dst)
+    olds = sorted(f for f in os.listdir(folder) if f.startswith("eppm_") and f.endswith(".db"))
+    for f in (olds[:-keep] if keep > 0 else olds):
+        try:
+            os.remove(os.path.join(folder, f))
+        except OSError:
+            pass
+    return dst
+
+
 def read_manifest(profile_name: str) -> Optional[dict]:
     path = os.path.join(store_dir(profile_name), MANIFEST_FILE)
     try:

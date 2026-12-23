@@ -5,6 +5,35 @@ All notable changes to MCP for Primavera P6 (called P6 MCP before 2.0). The form
 
 ## [Unreleased]
 
+Write safety for P6 EPPM servers: every server profile has a write scope and three limits (checked when an edit
+tool is called on the working copy and again when `p6_eppm_push` plans its calls), a push that deletes objects
+asks for `PUSH TO <server> AND DELETE <n>`, the working copy is snapshotted before every push, and
+`p6_eppm_schedule` is no longer offered to remote clients. Profiles without the new keys keep the defaults
+below (plan edits, no deletions, 200 calls per push, every pulled project); see `docs/EPPM_PLAN.md` section 17.
+
+### Added
+
+- Write safety keys of a P6 EPPM server profile (`p6mcp/eppm/safety.py`), all optional: `write_scope`
+  (`plan` default, `extended`, `admin`), `allow_delete` (`false` default: a push that deletes an activity or a
+  WBS node is refused), `max_changes_per_push` (`200` default) and `allowed_projects` (`[]` default = every
+  pulled project, compared without case). Validated by `config._check_eppm`; accepted by
+  `settings_logic.update_eppm_profile` without clearing the confirmed connection.
+- The `p6_eppm_push` dry run reports `write_safety` = what the server allows and what the planned calls need
+  (`write_scope`, `needed_scope`, `allow_delete`, `max_changes_per_push`, `allowed_projects`, `deletes`), and
+  refuses (dry run `would_refuse`, apply error) a push that is outside the scope, deletes while `allow_delete`
+  is off, has more calls than the limit, or touches a project outside `allowed_projects`. A pending change now
+  carries `tools` (the tools that made it), so a change made by a tool of a higher scope is recognised.
+- `p6_eppm_push` with deletions asks for the confirmation text `PUSH TO <server> AND DELETE <n>` (then
+  ` AND SCHEDULE` with `schedule=True`); a push without deletions keeps `PUSH TO <server>`.
+- Every push first copies the working copy to `<store>/snapshots/eppm_<stamp>.db` (the newest
+  `backup_retention` copies kept); the result and the manifest record carry `snapshot`. A snapshot that cannot
+  be written stops the push before any call is sent.
+
+### Changed
+
+- `p6_eppm_schedule` is never offered to remote clients (`policy.REMOTE_NEVER`): a server schedule rewrites the
+  dates of every activity on the server. `p6_eppm_push`, the deletes and the restores were already local only.
+
 Activity details on a P6 EPPM working copy: steps, notebook notes and expenses are edited with
 `p6_update_steps` / `p6_update_notebooks` / `p6_update_expenses` and sent to the server by `p6_eppm_push`
 (create, update, delete), with the same conflict check, two-step confirmation and first-failure stop as every

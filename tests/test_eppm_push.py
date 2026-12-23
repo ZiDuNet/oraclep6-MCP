@@ -4,6 +4,7 @@ reads by ObjectId, PUT, POST and DELETE as P6 EPPM 25.12 did on the test server 
 
 import base64
 import json
+import os
 import re
 import sqlite3
 import threading
@@ -230,7 +231,7 @@ def push_env(p6, tmp_path, monkeypatch, golden):
     prof = {"name": "srv", "base_url": f"http://127.0.0.1:{srv.server_address[1]}", "context": "p6ws",
             "database": "PMDB", "user": USER, "auth": "login", "ca_bundle": None, "timeout_s": 10,
             "sql": {"driver": "mssql", "host": "db", "port": 1433, "service": "PMDB", "user": "r", "schema": "",
-                    "table_prefix": ""}, "confirmed": True}
+                    "table_prefix": ""}, "allow_delete": True, "confirmed": True}
     vault = {"eppm:srv": PW, "eppm-sql:srv": SPW}
     monkeypatch.setattr("p6mcp.credentials.get", lambda k: vault.get(k))
     monkeypatch.setattr("p6mcp.eppm.sql.driver_module", lambda d: SqliteDriver(golden))
@@ -1357,3 +1358,156 @@ def test_detail_discard_puts_the_working_copy_back(push_env):
     assert rows(wc, "SELECT cost_item_id, cost_name, target_cost FROM PROJCOST WHERE cost_item_id = 2") == \
         [(2, "Site visits", 800.0)]
     assert not [c for c in H.calls if c[0] in ("PUT", "POST", "DELETE")]  # the server was not touched
+
+
+# ----------------------------------------------------------------- write safety of an EPPM server (p6mcp.eppm.safety)
+
+def rename_activity(p6, code, name):
+    """A local edit of the working copy: the name of one activity (one pending update)."""
+    return p6.apply("p6_update_activities", project="DEMO-A", items=[{"task_code": code, "task_name": name}])["applied"]
+
+
+def set_server(p6, **changes):
+    """Change the EPPM server profile of the fixture in place (a value None removes the key)."""
+    prof = dict(p6.cfg["eppm_profiles"][0])
+    for k, v in changes.items():
+        if v is None:
+            prof.pop(k, None)
+        else:
+            prof[k] = v
+    p6.set(eppm_profiles=[prof], eppm_active="srv")
+
+
+def test_write_safety_deletes_refused_by_default(push_env):
+    p6, H = push_env
+    set_server(p6, allow_delete=None)  # a profile without the key: the default, deleting is off
+    assert p6.apply("p6_delete_activity", project="DEMO-A", task_code="A1060")["applied"]
+    dry = p6.call("p6_eppm_push")
+    assert dry["would_refuse"] and "confirmation_token" not in dry
+    assert dry["write_safety"] == {"write_scope": "plan", "needed_scope": "plan", "allow_delete": False,
+                                   "max_changes_per_push": 200, "allowed_projects": [], "deletes": 1}
+    assert dry["risk"]["high"] == 1 and dry["calls"] == 1
+    assert any("allow_delete" in str(r) and "activity A1060" in str(r) for r in dry["refuse_reasons"])
+    assert not H.calls  # the server was not touched
+    # turning deletion on asks for AND DELETE 1 in the confirmation text
+    set_server(p6, allow_delete=True)
+    dry = p6.call("p6_eppm_push")
+    assert not dry.get("would_refuse") and dry["confirmation_text_required"] == "PUSH TO srv AND DELETE 1"
+    assert dry["write_safety"]["deletes"] == 1 and dry["write_safety"]["allow_delete"] is True
+    tok = dry["confirmation_token"]
+    with pytest.raises(ValueError, match="PUSH TO srv AND DELETE 1"):
+        p6.call("p6_eppm_push", dry_run=False, confirmation_token=tok, confirmation_text="PUSH TO srv")
+    assert not H.calls
+    res = p6.call("p6_eppm_push", dry_run=False, confirmation_token=tok, confirmation_text="PUSH TO srv AND DELETE 1")
+    assert res["applied"] and [c[0] for c in H.calls] == ["DELETE"]
+    assert p6.call("p6_eppm_status", check_server=False)["pending"]["count"] == 0
+
+
+def test_write_safety_a_push_without_deletes_keeps_its_confirmation_text(push_env):
+    p6, H = push_env
+    set_server(p6, allow_delete=None)
+    assert rename_activity(p6, "A1010", "N1")
+    dry, res = push(p6)
+    assert dry["confirmation_text_required"] == "PUSH TO srv" and res["applied"]
+    assert dry["write_safety"]["deletes"] == 0 and dry["write_safety"]["allow_delete"] is False
+
+
+def test_write_safety_max_changes_per_push(push_env):
+    p6, H = push_env
+    set_server(p6, max_changes_per_push=1)
+    assert rename_activity(p6, "A1010", "N1")
+    assert rename_activity(p6, "A1020", "N2")
+    dry = p6.call("p6_eppm_push")
+    assert dry["would_refuse"] and dry["calls"] == 2 and "confirmation_token" not in dry
+    assert any("max_changes_per_push" in str(r) for r in dry["refuse_reasons"])
+    assert not H.calls
+    set_server(p6, max_changes_per_push=2)
+    dry, res = push(p6)
+    assert res["applied"] and len(res["sent"]) == 2 and dry["write_safety"]["max_changes_per_push"] == 2
+
+
+def test_write_safety_allowed_projects(push_env):
+    p6, H = push_env
+    set_server(p6, allowed_projects=["OTHER-PROJ"])
+    assert rename_activity(p6, "A1010", "N1")
+    dry = p6.call("p6_eppm_push")
+    assert dry["would_refuse"] and not H.calls
+    assert any("allowed_projects" in str(r) and "DEMO-A" in str(r) for r in dry["refuse_reasons"])
+    assert dry["write_safety"]["allowed_projects"] == ["OTHER-PROJ"]
+    set_server(p6, allowed_projects=["demo-a"])  # Project IDs are compared without case
+    dry, res = push(p6)
+    assert res["applied"]
+
+
+def test_write_safety_scopes_and_needs():
+    from p6mcp import policy
+    from p6mcp.eppm import safety
+    assert safety.limits({}) == {"write_scope": "plan", "allow_delete": False, "max_changes_per_push": 200,
+                                 "allowed_projects": []}
+    assert safety.limits({"write_scope": "bogus", "max_changes_per_push": 0}) == safety.limits({})
+    assert safety.need_of({"table": "TASK"}) == "plan"
+    assert safety.need_of({"table": "UDFVALUE"}) == "extended"
+    assert safety.need_of({"table": "TASKPRED", "tools": ["p6_fix_out_of_sequence"]}) == "extended"
+    assert safety.need_of({"table": "UDFVALUE", "tools": ["p6_eppm_push"]}) == "extended"
+    assert safety.need_of({"table": "PROJECT"}) == "admin"
+    calls = [{"table": "TASK", "action": "update", "risk": "medium", "change": {"table": "TASK"}},
+             {"table": "TASK", "action": "delete", "risk": "high", "change": {"table": "TASK"}}]
+    assert safety.confirm_suffix(calls) == " AND DELETE 1" and safety.confirm_suffix(calls[:1]) == ""
+    assert safety.edit_refusal({"write_scope": "plan"}, "p6_update_udfs") is not None
+    assert safety.edit_refusal({"write_scope": "extended"}, "p6_update_udfs") is None
+    assert safety.edit_refusal({}, "p6_delete_activity") is None
+    assert all(t in policy.TOOL_KIND for t in safety.TOOL_SCOPE)
+    assert set(safety.SCOPES) == {"plan", "extended", "admin"}
+
+
+def test_write_safety_settings_are_validated(p6):
+    from p6mcp import config, settings_logic
+    base = {"name": "s", "base_url": "http://h/p6", "confirmed": True}
+
+    def errs(**kw):
+        return config._check_eppm({"eppm_profiles": [dict(base, **kw)], "eppm_active": None})
+
+    assert errs() == []  # absent keys: the defaults
+    assert errs(write_scope="plan", allow_delete=False, max_changes_per_push=200, allowed_projects=["A"]) == []
+    assert any("write_scope" in e for e in errs(write_scope="root"))
+    assert any("allow_delete" in e for e in errs(allow_delete="yes"))
+    assert any("max_changes_per_push" in e for e in errs(max_changes_per_push=0))
+    assert any("max_changes_per_push" in e for e in errs(max_changes_per_push=True))
+    assert any("allowed_projects" in e for e in errs(allowed_projects=[""]))
+    data = {"eppm_profiles": [dict(base, allow_delete=False)], "eppm_active": "s"}
+    out = settings_logic.update_eppm_profile(data, "s", allow_delete=True, write_scope="extended",
+                                             allowed_projects=[" P1 ", "", "P2"])
+    e = out["eppm_profiles"][0]
+    assert e["allow_delete"] is True and e["write_scope"] == "extended" and e["allowed_projects"] == ["P1", "P2"]
+    assert e["confirmed"] is True  # a safety setting is not a connection setting: the tested connection stands
+    with pytest.raises(config.ConfigError):
+        settings_logic.update_eppm_profile(data, "s", allow_delete_now=True)
+
+
+def test_push_snapshots_the_working_copy_first(push_env, monkeypatch):
+    p6, H = push_env
+    assert rename_activity(p6, "A1010", "N1")
+    dry, res = push(p6)
+    snap = res["snapshot"]
+    assert res["applied"] and os.path.isfile(snap) and os.path.basename(os.path.dirname(snap)) == "snapshots"
+    assert os.path.dirname(os.path.dirname(snap)) == store.store_dir("srv")
+    assert rows(snap, "SELECT task_name FROM TASK WHERE task_code = 'A1010'") == [("N1",)]  # the copy as it was
+    assert store.read_manifest("srv")["pushes"][-1]["snapshot"] == snap
+    # a snapshot that cannot be written stops the push before anything is sent
+    assert rename_activity(p6, "A1010", "N2")
+    calls = len(H.calls)
+
+    def boom(*a, **k):
+        raise OSError("disk full")
+
+    orig = store.snapshot
+    monkeypatch.setattr(store, "snapshot", boom)
+    dry, res = push(p6)
+    assert res["applied"] is False and "disk full" in res["error"] and "nothing was sent" in res["error"]
+    assert len(H.calls) == calls and p6.call("p6_eppm_status", check_server=False)["pending"]["count"] == 1
+    # the newest backup_retention snapshots are kept
+    monkeypatch.setattr(store, "snapshot", orig)
+    p6.set(backup_retention=1)
+    dry, res = push(p6)
+    assert res["applied"]
+    assert len([f for f in os.listdir(os.path.dirname(snap)) if f.endswith(".db")]) == 1
