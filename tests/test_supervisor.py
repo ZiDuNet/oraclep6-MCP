@@ -2,6 +2,7 @@
 
 import os
 import socket
+import subprocess
 import sys
 import time
 import uuid
@@ -137,3 +138,110 @@ def test_server_command():
     cmd = supervisor.server_command(40000)
     assert cmd[-4:] == ["--http", "--managed", "--port", "40000"]
     assert os.path.basename(cmd[0]).lower().startswith("python")
+
+
+# ---- a port held by an earlier PrimaPilot server is taken over; another program's port is not ----
+
+HOLD = ("import socket, time\n"
+        "s = socket.socket(); s.bind(('127.0.0.1', {port})); s.listen()\n"
+        "print('ready', flush=True); time.sleep(120)\n")
+
+
+def _hold(port):
+    proc = subprocess.Popen([sys.executable, "-c", HOLD.format(port=port)], stdout=subprocess.PIPE, text=True)
+    assert proc.stdout.readline().strip() == "ready"
+    return proc
+
+
+def test_a_start_takes_the_port_over_from_a_leftover_server():
+    calls = []
+    sup, _ = make(SLEEP)
+    sup.reclaim = lambda port: calls.append(port) or "p6mcp-server.exe (PID 42)"
+    try:
+        st = sup.tick()
+        assert calls == [40001] and st.state == supervisor.STARTING and sup.proc.poll() is None
+    finally:
+        sup.stop()
+
+
+@pytest.mark.skipif(sys.platform != "win32", reason="Windows only: the listener table and taskkill")
+@pytest.mark.slow
+def test_reclaim_port_stops_only_a_primapilot_server(monkeypatch):
+    from p6mcp import portinfo, settings_logic
+    port = free_port()
+    holder = _hold(port)
+    try:
+        assert not settings_logic.port_free(port)
+        # the program holding the port is not a PrimaPilot server: left alone, the caller explains instead
+        assert supervisor.reclaim_port(port) is None
+        assert settings_logic.port_free(port) is False
+        # a PrimaPilot server of an earlier run (any version, any install folder) holding the port is stopped
+        monkeypatch.setattr(portinfo, "OWN_NAMES", ("python.exe", "pythonw.exe"))
+        stopped = supervisor.reclaim_port(port)
+        assert stopped and "PID" in stopped
+        assert settings_logic.port_free(port)
+    finally:
+        holder.kill()
+        holder.wait(10)
+
+
+@pytest.mark.slow
+def test_gives_up_on_another_programs_port_and_resumes_when_it_is_free(monkeypatch):
+    root = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+    write_error = (f"import sys; sys.path.insert(0, {root!r}); from p6mcp import runtime; "
+                   "runtime.write_status('error', 40001, 'Port 40001 is already in use. Choose another port in "
+                   "MCP service.'); raise SystemExit(3)")
+    clock = Clock()
+    sup = supervisor.Supervisor(settings=lambda: settings(), clock=clock, reclaim=lambda port: None,
+                                command=lambda port: [sys.executable, "-c", write_error])
+    free = {"now": False}
+    monkeypatch.setattr(supervisor, "port_available", lambda port: free["now"])
+    try:
+        sup.tick()
+        for _ in range(supervisor.MAX_FAILS):
+            sup.proc.wait(10)
+            if sup.tick().state == supervisor.ERROR and sup.given_up:
+                break
+            clock.t += 60
+            sup.tick()
+        assert sup.given_up and sup.port_busy and "already in use" in sup.state.error
+        clock.t += 600
+        assert sup.tick().state == supervisor.ERROR and sup.proc is None  # stays stopped while the port is held
+        free["now"] = True  # the other program was closed
+        st = sup.tick()
+        assert sup.proc is not None and not sup.given_up and st.state in (supervisor.STARTING, supervisor.ERROR)
+    finally:
+        sup.stop()
+
+
+@pytest.mark.skipif(sys.platform != "win32", reason="Windows job objects")
+@pytest.mark.slow
+def test_a_child_in_the_job_ends_when_its_parent_is_killed():
+    """A tray app ended from Task Manager (or a crash) must not leave its HTTP server behind holding the port."""
+    root = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+    script = ("import subprocess, sys, time\n"
+              f"sys.path.insert(0, {root!r})\n"
+              "from p6mcp import supervisor\n"
+              "p = subprocess.Popen([sys.executable, '-c', 'import time; time.sleep(120)'])\n"
+              "supervisor._adopt(p)\n"
+              "print(p.pid, flush=True)\n"
+              "time.sleep(120)\n")
+    parent = subprocess.Popen([sys.executable, "-c", script], stdout=subprocess.PIPE, text=True)
+    child = None
+    try:
+        line = parent.stdout.readline().strip()
+        assert line.isdigit(), line
+        child = int(line)
+        time.sleep(0.3)
+        assert runtime.pid_alive(child)
+        parent.kill()
+        parent.wait(10)
+        deadline = time.monotonic() + 10
+        while time.monotonic() < deadline and runtime.pid_alive(child):
+            time.sleep(0.1)
+        assert not runtime.pid_alive(child)
+    finally:
+        if parent.poll() is None:
+            parent.kill()
+        if child and runtime.pid_alive(child):
+            subprocess.run(["taskkill", "/PID", str(child), "/T", "/F"], capture_output=True)

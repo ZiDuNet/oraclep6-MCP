@@ -5,6 +5,19 @@ All notable changes to MCP for Primavera P6 (called P6 MCP before 2.0). The form
 
 ## [Unreleased]
 
+## [4.6.1] - 2026-12-23
+
+4.6.1: the local HTTP service can no longer be locked out of its port by a PrimaPilot server left over from an earlier run or by an older version. All 4.6.0 calls work as they did. 104 tools.
+
+### Fixed
+
+- "Port 39217 is already in use" after the tray app had been ended from Task Manager, had crashed, or after upgrading over a running older version: the old server kept running without its tray app, the new tray gave up after 5 attempts and the port stayed blocked until the old process was killed by hand. Now:
+  - every child the tray starts (HTTP server, NPC tunnel) is placed in a Windows job object and ends with the tray, however the tray ends;
+  - before an HTTP start the port is checked: a PrimaPilot server of an earlier run (any version, any install folder) still holding it is stopped and the port is taken over;
+  - a port held by an unrelated program is never touched: the status names that program (executable and PID) and says what to do, and the tray resumes on its own once that program lets go of the port;
+  - the Check button on the MCP service page names the program holding the port and tells an earlier PrimaPilot server (PID) apart from other programs (a restart takes it over).
+- New module `p6mcp.portinfo`: reads the Windows TCP listener table and the image path of the listening process to tell a PrimaPilot server from other programs.
+
 ## [4.6.0] - 2026-12-23
 
 4.6.0: the MCP clients page finds the AI clients on this PC and installs PrimaPilot into all of them in one click, with 45 supported clients. All 4.5.8 calls work as they did. 104 tools.

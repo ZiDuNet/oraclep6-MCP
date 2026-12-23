@@ -15,7 +15,7 @@ from PySide6.QtWidgets import (QAbstractItemView, QButtonGroup, QComboBox, QFile
                                QHBoxLayout, QHeaderView, QLabel, QLineEdit, QMenu, QPushButton, QSpinBox,
                                QTableWidget, QTableWidgetItem, QVBoxLayout, QWidget)
 
-from p6mcp import config, credentials, dbcheck, policy, runtime, settings_logic, startup
+from p6mcp import config, credentials, dbcheck, policy, runtime, settings_logic, startup, supervisor
 from p6mcp.i18n import tr
 from p6mcp.settings_app import a11y
 from p6mcp.settings_app.cards import ChoiceTabs
@@ -414,7 +414,17 @@ def server_status(data: dict, st=None) -> tuple[str, str]:
     if st.state == "starting":
         return "info", tr("srv.status.starting", port=st.port)
     if st.state == "error":
-        return "error", tr("srv.status.error", err=st.error or "?")
+        err = st.error or "?"
+        if supervisor.PORT_BUSY in err.lower() and st.port:  # say which program holds the port and what to do
+            if not settings_logic.port_free(int(st.port)):
+                from p6mcp import portinfo
+                holder = portinfo.listener(int(st.port))
+                if holder is not None and holder.ours:
+                    return "warn", tr("srv.status.busy_ours", port=st.port, pid=holder.pid)
+                if holder is not None and holder.path:
+                    return "error", tr("srv.status.busy_by", port=st.port, name=holder.name, pid=holder.pid)
+                return "error", tr("srv.status.busy", port=st.port)
+        return "error", tr("srv.status.error", err=err)
     if st.state == "disabled":  # the saved settings still say stdio
         return "warn", tr("srv.status.save_first")
     return "idle", tr("srv.status.stopped")
@@ -618,9 +628,19 @@ class ServerPage(QWidget):
         if running:
             pill(self.port_state, "ok", tr("srv.port.ours"))
             return True
-        free = settings_logic.port_free(self.port.value())
-        pill(self.port_state, "ok" if free else "error", tr("srv.port.free") if free else tr("srv.port.busy"))
-        return free
+        port = self.port.value()
+        if settings_logic.port_free(port):
+            pill(self.port_state, "ok", tr("srv.port.free"))
+            return True
+        from p6mcp import portinfo
+        holder = portinfo.listener(port)
+        if holder is not None and holder.ours:
+            pill(self.port_state, "warn", tr("srv.port.ours_stale", pid=holder.pid))
+        elif holder is not None and holder.path:
+            pill(self.port_state, "error", tr("srv.port.busy_by", name=holder.name, pid=holder.pid))
+        else:
+            pill(self.port_state, "error", tr("srv.port.busy"))
+        return False
 
     def _load_token(self) -> None:
         try:

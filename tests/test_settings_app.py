@@ -548,6 +548,40 @@ def test_server_status_from_the_supervisor(qtbot, env):
     assert "already in use" in srv.status.text()
 
 
+def test_server_status_names_the_program_that_holds_the_port(qtbot, env, monkeypatch):
+    from p6mcp import portinfo, settings_logic, supervisor
+    sup = FakeSupervisor(supervisor.State(supervisor.RUNNING, 40100, 123))
+    config.save({"language": "en", "transport": "http", "http_port": 40100, "core_skills_installed": True})
+    w = SettingsWindow(supervisor=sup)
+    qtbot.addWidget(w)
+    qtbot.waitUntil(lambda: w.page(ClientsPage).job is None, timeout=15000)
+    srv = w.page(ServerPage)
+    busy = supervisor.State(supervisor.ERROR, 40100, None, "Port 40100 is already in use. Choose another port "
+                                                          "in MCP service.")
+    monkeypatch.setattr(settings_logic, "port_free", lambda port, host="127.0.0.1": False)
+    # another program: named, with the way out (close it, or choose another port and restart the service)
+    monkeypatch.setattr(portinfo, "listener", lambda port: portinfo.Listener(4321, r"C:\Tools\other.exe"))
+    w.server_state(busy)
+    assert "other.exe" in srv.status.text() and "4321" in srv.status.text()
+    assert "Restart HTTP service" in srv.status.text() and "another port" in srv.status.text()
+    assert srv.check_port() is False
+    assert "other.exe" in srv.port_state.text() and "4321" in srv.port_state.text()
+    # a PrimaPilot server left over from an earlier run: said so, and a restart takes the port over
+    monkeypatch.setattr(portinfo, "listener",
+                        lambda port: portinfo.Listener(4322, r"C:\Program Files\PrimaPilot\p6mcp-server.exe"))
+    w.server_state(busy)
+    assert "PrimaPilot server" in srv.status.text() and "4322" in srv.status.text()
+    assert srv.check_port() is False
+    assert "earlier PrimaPilot server" in srv.port_state.text() and "4322" in srv.port_state.text()
+    # nothing found (another user's process): the plain message is shown
+    monkeypatch.setattr(portinfo, "listener", lambda port: None)
+    w.server_state(busy)
+    assert "Port 40100 is in use by another program" in srv.status.text()
+    # the service is running again: the check says it is PrimaPilot's own server
+    w.server_state(supervisor.State(supervisor.RUNNING, 40100, 123))
+    assert srv.check_port() is True and "In use by PrimaPilot" in srv.port_state.text()
+
+
 def test_saving_a_skill_restarts_the_managed_http_server(qtbot, env):
     from p6mcp import supervisor
     sup = FakeSupervisor(supervisor.State(supervisor.RUNNING, 40100, 123))
